@@ -1,8 +1,8 @@
 {
-    "version": "1.0.4",
-    "release_date": "2026-11-21",
+    "version": "1.0.5",
+    "release_date": "2026-12-14",
     "repo_owner": "alexcleyssonarq-boop",
     "repo_name": "AutoBIM.extension",
     "branch": "main",
-    "notes": "Novo painel Auditoria & Visualização (Colorir Elementos, Section Box 3D Rápido, Modo Fantasma e Detector de Conflitos), reorganização do painel Documentação com 4 novos comandos (Alinhar Vistas e Títulos, Carimbo e Revisões em Lote, Exportar Pranchas DWG Único/PDF e Quadro de Áreas de Prefeitura) e correção do seletor de busca (_ui_search)."
+    "notes": "Novo painel Criação e Biblioteca com Gerador de Esquadrias (10 portas, 4 janelas e prévia 2D/3D ao vivo), Criador de Materiais PBR e .PAT (34 paginações, texturas procedurais e pintar à mão), Conversor de Blocos 3D (SKP/OBJ/STL/3DM/GLB para .RFA suave com planta 2D limpa, Furar Bancada e conectores) e Biblioteca AutoBIM; revisão de nomes dos painéis."
 }

@@ -1,0 +1,8836 @@
+# -*- coding: utf-8 -*-
+"""Gerador Parametrico de Esquadrias (Portas e Janelas) - AutoBIM:
+Arquitetura modular por subfamilias aninhadas (nao compartilhadas):
+- Porta Hospedeira (OST_Doors):
+  * Marco 3,0 cm em perfil L com rebaixo 1,0 cm (giro) ou marco liso (pivotante/correr),
+    unido e parametrizado via Extrusion Start/End ligados a Largura da Forra, Espessura da Folha e Folga.
+  * Parametros construtivos visiveis nas Propriedades de Tipo de TODAS as familias:
+    Largura (folha), Altura (folha), Largura bruta, Altura bruta, Largura da Forra,
+    Espessura da Folha, Altura da Macaneta, Espessura do Marco, Rebaixo do Marco,
+    Largura da Guarnicao, Espessura da Guarnicao, Folga Inferior, Folga de Instalacao,
+    alem de parametros especificos do Visor / Frisos / Pivo.
+  * Projecao de abertura ABNT tracejada em Cortes/Elevacoes ('V' ou duplo 'V' no eixo do pivo).
+- Subfamilia 1 (Painel/Folha): modelos Lisa, Frisada (baixo-relevo horizontal), Visor
+  (abertura superior centralizada com moldura suave em chanfro 45 graus nos dois lados),
+  Pivotante e Correr, 100% oculta em Planta.
+- Subfamilia 2 (Guarnicao Interior / Exterior): chanfro 45 graus nos cantos superiores,
+  visivel em Planta e 3D apenas no nivel de detalhe Alto (Fine) com controle booleano independente.
+- Subfamilia 3 (Fechadura / Puxador Barra): 2 tipos intercambiaveis via <Tipo de familia>
+  (Macaneta Quadrada/Redonda ou Puxador Barra Quadrado/Tubular na Pivotante) na Altura da Macaneta.
+- Subfamilia 4 (Abertura em Planta 2D): MaskingRegion branca + arcos tracejados (simples ou duplo na Pivotante).
+"""
+
+import codecs
+import glob
+import json
+import math
+import os
+import re
+import unicodedata
+import clr
+
+clr.AddReference("System")
+clr.AddReference("PresentationFramework")
+clr.AddReference("PresentationCore")
+clr.AddReference("System.Windows.Forms")
+
+try:
+    unicode
+except NameError:
+    unicode = str
+
+try:
+    from System import Byte, Array, TimeSpan
+    from System.Collections.Generic import List as NetList
+except Exception:
+    Byte = None
+    Array = None
+    TimeSpan = None
+    NetList = None
+
+try:
+    clr.AddReference("WindowsBase")
+    from System.Windows.Media.Imaging import BitmapImage, BitmapCacheOption
+    from System.Windows.Media import Color as WpfColor, SolidColorBrush, Stretch as WpfStretch
+    from System.Windows import (
+        Visibility as WpfVisibility,
+        Thickness as WpfThickness,
+        CornerRadius as WpfCornerRadius,
+        HorizontalAlignment as WpfHAlign,
+        VerticalAlignment as WpfVAlign,
+        TextWrapping as WpfTextWrap,
+        FontWeights as WpfFontWeights,
+    )
+    from System.Windows.Controls import (
+        Border as WpfBorder,
+        StackPanel as WpfStackPanel,
+        TextBlock as WpfTextBlock,
+        Image as WpfImage,
+        Button as WpfButton,
+        WrapPanel as WpfWrapPanel,
+    )
+    from System.Windows.Input import Cursors as WpfCursors
+    from System.Windows.Threading import DispatcherTimer
+    from System.IO import MemoryStream
+except Exception:
+    BitmapImage = None
+    BitmapCacheOption = None
+    WpfColor = None
+    SolidColorBrush = None
+    WpfStretch = None
+    WpfVisibility = None
+    WpfThickness = None
+    WpfCornerRadius = None
+    WpfHAlign = None
+    WpfVAlign = None
+    WpfTextWrap = None
+    WpfFontWeights = None
+    WpfBorder = None
+    WpfStackPanel = None
+    WpfTextBlock = None
+    WpfImage = None
+    WpfButton = None
+    WpfWrapPanel = None
+    WpfCursors = None
+    DispatcherTimer = None
+    MemoryStream = None
+
+from System.Windows.Forms import FolderBrowserDialog, DialogResult as WinFormsDialogResult
+from Autodesk.Revit.DB import *
+from Autodesk.Revit.DB.Structure import StructuralType
+from pyrevit import forms, script
+
+
+doc = None
+uidoc = None
+view = None
+
+FT = 1.0 / 0.3048
+CM = 1.0 / 30.48
+MM = 1.0 / 304.8
+EXT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+DEFAULT_OUT_DIR = os.path.join(EXT_ROOT, "generated_families")
+SETTINGS_PATH = os.path.join(os.path.dirname(__file__), "_esquadrias_gen_settings.json")
+
+SUBCAT_GIRO_NOME = u"Arco de Giro"
+LINEPAT_GIRO_NOME = u"AutoBIM_Tracejado_Giro"
+SUBCAT_PROJ_NOME = u"Projeção de Abertura"
+LINEPAT_PROJ_NOME = u"AutoBIM_Tracejado_Projecao"
+
+ACABAMENTOS_COR = [
+    ("madeira_nat", u"AutoBIM - Madeira Nogueira", (165, 118, 84)),
+    ("branco", u"AutoBIM - Pintura Branca", (244, 244, 240)),
+    ("mogno", u"AutoBIM - Mogno Fosco", (135, 78, 52)),
+    ("grafite", u"AutoBIM - Metal Grafite", (68, 72, 78)),
+]
+
+FECHADURA_TIPOS = [
+    ("quadrada", u"Maçaneta e rosetas quadradas - Chave - Cromado"),
+    ("redonda", u"Maçaneta e rosetas redondas - Chave - Cromado"),
+]
+
+PUXADOR_TIPOS = [
+    ("quadrada", u"Puxador Barra Quadrada Inox - Chave - Cromado"),
+    ("redonda", u"Puxador Barra Tubular Redonda Inox - Chave - Cromado"),
+]
+
+CONCHA_TIPOS = [
+    ("quadrada", u"Fechadura Bico de Papagaio e Concha Retangular - Inox"),
+    ("redonda", u"Fechadura Bico de Papagaio e Concha Oval - Inox"),
+]
+
+
+def _init_ctx():
+    global doc, uidoc, view
+    uidoc = __revit__.ActiveUIDocument
+    doc = uidoc.Document
+    view = doc.ActiveView
+
+
+def _carregar_prefs():
+    try:
+        if os.path.exists(SETTINGS_PATH):
+            with codecs.open(SETTINGS_PATH, "r", encoding="utf-8") as f:
+                return json.load(f)
+    except Exception:
+        pass
+    return {}
+
+
+def _salvar_prefs(dados):
+    try:
+        atual = _carregar_prefs()
+        atual.update(dados)
+        with codecs.open(SETTINGS_PATH, "w", encoding="utf-8") as f:
+            json.dump(atual, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
+
+# ==============================================================================
+# HELPERS PUROS (TESTAVEIS SEM REVIT)
+# ==============================================================================
+
+def _parse_float_br(texto, default=0.0):
+    s = unicode(texto or u"").strip().replace(u",", u".")
+    try:
+        return float(s)
+    except Exception:
+        return default
+
+
+def _migrar_para_cm_texto(val_raw, default_cm_str=u"110"):
+    """Converte preferencias legadas em metros (ex.: '1,10') para centimetros ('110')."""
+    if val_raw is None or not unicode(val_raw).strip():
+        return unicode(default_cm_str)
+    v = _parse_float_br(val_raw, -1.0)
+    if v <= 0.0:
+        return unicode(default_cm_str)
+    if v < 10.0:
+        v = v * 100.0
+    if abs(v - round(v)) < 1e-4:
+        return unicode(int(round(v)))
+    return u"{:.1f}".format(v).replace(u".", u",")
+
+
+NOMES_FAMILIA_PORTA = {
+    "lisa": u"AutoBIM_PORTA MADEIRA - Giro - 1 Folha Lisa",
+    "frisada": u"AutoBIM_PORTA MADEIRA - Giro - 1 Folha Frisada",
+    "visor": u"AutoBIM_PORTA MADEIRA - Giro - 1 Folha com Visor",
+    "pivotante": u"AutoBIM_PORTA MADEIRA - Pivotante - 1 Folha",
+    "correr": u"AutoBIM_PORTA MADEIRA - Correr - 1 Folha",
+    "correr_2f": u"AutoBIM_PORTA - Correr - 2 Folhas",
+    "camarao_2f": u"AutoBIM_PORTA MADEIRA - Camarão - 2 Folhas",
+    "camarao_4f": u"AutoBIM_PORTA MADEIRA - Camarão - 4 Folhas",
+    "balcao_giro_2f": u"AutoBIM_PORTA MADEIRA - Balcão Giro - 2 Folhas",
+    "balcao_correr_2f": u"AutoBIM_PORTA MADEIRA - Balcão Correr - 2 Folhas",
+}
+
+NOMES_FAMILIA_JANELA = {
+    "correr_2f": u"AutoBIM_JANELA - Correr - 2 Folhas",
+    "maxim_ar": u"AutoBIM_JANELA - Maxim-ar",
+    "fixa": u"AutoBIM_JANELA - Fixa",
+    "basculante": u"AutoBIM_JANELA - Basculante",
+}
+
+
+def _nome_tipo_esquadria(w_m, h_m):
+    return u"{:02d}x{:02d} cm".format(int(round(w_m * 100.0)), int(round(h_m * 100.0)))
+
+
+def _slug_tipo_esquadria(w_m, h_m):
+    return u"{:02d}x{:02d}cm".format(int(round(w_m * 100.0)), int(round(h_m * 100.0)))
+
+
+def _nome_familia_esquadria(categoria, modelo):
+    if categoria == "porta":
+        return NOMES_FAMILIA_PORTA.get(modelo, u"AutoBIM_PORTA - " + unicode(modelo))
+    return NOMES_FAMILIA_JANELA.get(modelo, u"AutoBIM_JANELA - " + unicode(modelo))
+
+
+def _poligono_chanfrado_xz(cx, cz, w, h, chanfro):
+    """Retorna lista de 8 pontos (x, z) de um retangulo centrado em (cx, cz) com cantos chanfrados."""
+    hw = float(w) * 0.5
+    hh = float(h) * 0.5
+    c = min(float(chanfro), hw * 0.45, hh * 0.45)
+    x0, x1 = cx - hw, cx + hw
+    z0, z1 = cz - hh, cz + hh
+    return [
+        (x0 + c, z0),
+        (x1 - c, z0),
+        (x1, z0 + c),
+        (x1, z1 - c),
+        (x1 - c, z1),
+        (x0 + c, z1),
+        (x0, z1 - c),
+        (x0, z0 + c),
+    ]
+
+
+def _calcular_metricas_porta_giro(
+    w_livre_m,
+    h_livre_m,
+    folha_cm=3.5,
+    batente_cm=3.0,
+    rebaixo_cm=1.0,
+    folga_inst_cm=0.20,
+    folga_inf_cm=0.70,
+    guarn_larg_cm=4.0,
+    guarn_esp_cm=1.0,
+    prof_batente_cm=15.0,
+    modelo="lisa",
+    recuo_pivo_cm=15.0,
+    grid_cols=2,
+    grid_rows=5,
+    balcao_mold_cm=10.0,
+    balcao_trav_cm=4.0,
+):
+    """Calcula todas as dimensoes em pes (FT) separando Vao Livre, Vao Bruto e Folha."""
+    w_livre_ft = float(w_livre_m) * FT
+    h_livre_ft = float(h_livre_m) * FT
+    bw_ft = max(2.0, float(batente_cm)) * CM
+    bd_ft = max(6.0, float(prof_batente_cm)) * CM
+    ft_ft = max(2.5, float(folha_cm)) * CM
+
+    eh_correr_1f = (modelo == "correr")
+    eh_correr_2f = (modelo == "correr_2f")
+    eh_balcao_giro = (modelo == "balcao_giro_2f")
+    eh_balcao_correr = (modelo == "balcao_correr_2f")
+    eh_balcao = (eh_balcao_giro or eh_balcao_correr)
+    eh_camarao_2f = (modelo == "camarao_2f")
+    eh_camarao_4f = (modelo == "camarao_4f")
+    eh_camarao = (eh_camarao_2f or eh_camarao_4f)
+    eh_pivot = (modelo == "pivotante")
+    sem_rebaixo_fixo = (eh_correr_1f or eh_correr_2f or eh_balcao_correr or eh_camarao or eh_pivot)
+
+    reb_x = 0.0 if sem_rebaixo_fixo else min(float(rebaixo_cm) * CM, bw_ft * 0.45)
+    folga_inst = max(0.0, float(folga_inst_cm)) * CM
+    folga_inf = max(0.0, float(folga_inf_cm)) * CM
+    gw_ft = max(2.0, float(guarn_larg_cm)) * CM
+    ge_ft = max(0.5, float(guarn_esp_cm)) * CM
+
+    w_bruto_ft = w_livre_ft + 2.0 * bw_ft
+    h_bruto_ft = h_livre_ft + bw_ft
+    rebaixo_prof_ft = ft_ft + folga_inst
+
+    n_cols = max(1, int(grid_cols)) if eh_balcao else 1
+    n_rows = max(1, int(grid_rows)) if eh_balcao else 1
+    if eh_balcao:
+        mold_folha_ft = min(max(4.0, float(balcao_mold_cm)) * CM, w_livre_ft * 0.20)
+    elif eh_correr_2f:
+        mold_folha_ft = min(7.0 * CM, w_livre_ft * 0.20)
+    else:
+        mold_folha_ft = min(max(4.0, float(balcao_mold_cm)) * CM, w_livre_ft * 0.28)
+    trav_grid_ft = min(max(1.5, float(balcao_trav_cm)) * CM, w_livre_ft * 0.15)
+
+    transpasse_ft = mold_folha_ft if (eh_correr_2f or eh_balcao_correr) else 0.0
+    fresta_ft = 0.20 * CM if (eh_camarao or eh_balcao_giro) else 0.0
+    n_folhas = 4 if eh_camarao_4f else (2 if (eh_camarao_2f or eh_correr_2f or eh_balcao) else 1)
+
+    if eh_correr_1f:
+        folha_w_ft = min(w_livre_ft + 5.0 * CM, w_bruto_ft - 1.0 * CM)
+        folha_h_ft = h_livre_ft + min(2.0 * CM, max(0.0, bw_ft - folga_inf - 0.3 * CM))
+    elif eh_correr_2f or eh_balcao_correr:
+        folha_w_ft = 0.5 * (w_livre_ft + transpasse_ft)
+        folha_h_ft = h_livre_ft - folga_inf - folga_inst
+    elif eh_balcao_giro:
+        folha_w_ft = 0.5 * (w_livre_ft + 2.0 * reb_x - 2.0 * folga_inst - fresta_ft)
+        folha_h_ft = h_livre_ft + reb_x - folga_inf - folga_inst
+    elif eh_camarao_2f:
+        folha_w_ft = (w_livre_ft - 2.0 * folga_inst - fresta_ft) * 0.5
+        folha_h_ft = h_livre_ft - folga_inf - folga_inst
+    elif eh_camarao_4f:
+        folha_w_ft = (w_livre_ft - 2.0 * folga_inst - 3.0 * fresta_ft) * 0.25
+        folha_h_ft = h_livre_ft - folga_inf - folga_inst
+    elif eh_pivot:
+        folha_w_ft = w_livre_ft - 2.0 * folga_inst
+        folha_h_ft = h_livre_ft - folga_inf - folga_inst
+    else:
+        folha_w_ft = w_livre_ft + 2.0 * reb_x - 2.0 * folga_inst
+        folha_h_ft = h_livre_ft + reb_x - folga_inf - folga_inst
+
+    recuo_pivo_ft = min(max(6.0 * CM, float(recuo_pivo_cm) * CM), folha_w_ft * 0.35) if eh_pivot else 0.0
+
+    # Vaos de instalacao das guarnicoes ancorados no Vao Bruto para manter recobrimento sobre a parede
+    if sem_rebaixo_fixo:
+        guarn_ext_w_ft = w_bruto_ft - 2.0 * (1.75 * CM)
+        guarn_ext_h_ft = h_bruto_ft - 1.75 * CM
+        guarn_int_w_ft = guarn_ext_w_ft
+        guarn_int_h_ft = guarn_ext_h_ft
+    else:
+        guarn_ext_w_ft = w_bruto_ft - 2.0 * (2.25 * CM)
+        guarn_ext_h_ft = h_bruto_ft - 2.25 * CM
+        guarn_int_w_ft = w_bruto_ft - 2.0 * (1.25 * CM)
+        guarn_int_h_ft = h_bruto_ft - 1.25 * CM
+
+    return {
+        "w_livre_ft": w_livre_ft,
+        "h_livre_ft": h_livre_ft,
+        "w_bruto_ft": w_bruto_ft,
+        "h_bruto_ft": h_bruto_ft,
+        "bw_ft": bw_ft,
+        "bd_ft": bd_ft,
+        "ft_ft": ft_ft,
+        "reb_x": reb_x,
+        "rebaixo_prof_ft": rebaixo_prof_ft,
+        "folga_inst": folga_inst,
+        "folga_inf": folga_inf,
+        "folha_w_ft": folha_w_ft,
+        "folha_h_ft": folha_h_ft,
+        "n_folhas": n_folhas,
+        "transpasse_ft": transpasse_ft,
+        "fresta_ft": fresta_ft,
+        "recuo_pivo_ft": recuo_pivo_ft,
+        "grid_cols": n_cols,
+        "grid_rows": n_rows,
+        "mold_folha_ft": mold_folha_ft,
+        "trav_grid_ft": trav_grid_ft,
+        "gw_ft": gw_ft,
+        "ge_ft": ge_ft,
+        "guarn_ext_w_ft": guarn_ext_w_ft,
+        "guarn_ext_h_ft": guarn_ext_h_ft,
+        "guarn_int_w_ft": guarn_int_w_ft,
+        "guarn_int_h_ft": guarn_int_h_ft,
+    }
+
+
+def _poligonos_marco_rebaixo_xy(w_bruto_ft, bw_ft, bd_ft, rebaixo_prof_ft, reb_x, com_rebaixo=True):
+    """Retorna (pts_esq, pts_dir, y_reb) no plano XY dentro de [-w_bruto_ft/2, +w_bruto_ft/2]."""
+    by0 = -bd_ft * 0.5
+    by1 = bd_ft * 0.5
+    xL0 = -w_bruto_ft * 0.5
+    xR1 = w_bruto_ft * 0.5
+
+    if not com_rebaixo or reb_x <= 1e-6:
+        pts_esq = [(xL0, by0), (xL0 + bw_ft, by0), (xL0 + bw_ft, by1), (xL0, by1)]
+        pts_dir = [(xR1 - bw_ft, by0), (xR1, by0), (xR1, by1), (xR1 - bw_ft, by1)]
+        return pts_esq, pts_dir, by1
+
+    y_reb = max(by0 + 1.5 * CM, by1 - rebaixo_prof_ft)
+    xL_stop = xL0 + bw_ft
+    xL_reb = xL_stop - reb_x
+    xR_stop = xR1 - bw_ft
+    xR_reb = xR_stop + reb_x
+
+    pts_esq = [
+        (xL0, by0),
+        (xL_stop, by0),
+        (xL_stop, y_reb),
+        (xL_reb, y_reb),
+        (xL_reb, by1),
+        (xL0, by1),
+    ]
+    pts_dir = [
+        (xR_stop, by0),
+        (xR1, by0),
+        (xR1, by1),
+        (xR_reb, by1),
+        (xR_reb, y_reb),
+        (xR_stop, y_reb),
+    ]
+    return pts_esq, pts_dir, y_reb
+
+
+def _planejar_guarnicao_local(vao_w_ft, vao_h_ft, gw_ft=4.0 * CM, ge_ft=1.0 * CM):
+    """Calcula os 3 elementos retangulares da guarnicao no plano XY/XZ local."""
+    hw = float(vao_w_ft) * 0.5
+    vh = float(vao_h_ft)
+    gw = max(1.0 * CM, float(gw_ft))
+    ge = max(0.3 * CM, float(ge_ft))
+
+    montantes = [
+        (-hw - gw, -hw, 0.0, ge, 0.0, vh + gw),
+        (hw, hw + gw, 0.0, ge, 0.0, vh + gw),
+    ]
+    travessa = [
+        (-hw, hw, 0.0, ge, vh, vh + gw),
+    ]
+    return {"montantes": montantes, "travessa": travessa}
+
+
+def _planejar_guarnicao_chanfro_45(vao_w_ft, vao_h_ft, gw_ft=4.0 * CM, ge_ft=1.0 * CM):
+    """Calcula 3 poligonos trapezoidais no plano XZ com encaixe em meia-esquadria de 45 graus
+    nos dois cantos superiores (montante esquerdo, montante direito e travessa superior).
+    """
+    hw = float(vao_w_ft) * 0.5
+    vh = float(vao_h_ft)
+    gw = max(1.0 * CM, float(gw_ft))
+    ge = max(0.3 * CM, float(ge_ft))
+
+    mont_esq = [
+        (-hw - gw, 0.0),
+        (-hw, 0.0),
+        (-hw, vh),
+        (-hw - gw, vh + gw),
+    ]
+    mont_dir = [
+        (hw, 0.0),
+        (hw + gw, 0.0),
+        (hw + gw, vh + gw),
+        (hw, vh),
+    ]
+    travessa = [
+        (-hw, vh),
+        (hw, vh),
+        (hw + gw, vh + gw),
+        (-hw - gw, vh + gw),
+    ]
+    return [
+        {"peca": "vert", "pts_xz": mont_esq, "esp_y": ge, "rect_xy": (-hw - gw, 0.0, -hw, ge)},
+        {"peca": "vert", "pts_xz": mont_dir, "esp_y": ge, "rect_xy": (hw, 0.0, hw + gw, ge)},
+        {"peca": "topo", "pts_xz": travessa, "esp_y": ge, "rect_xy": None},
+    ]
+
+
+def _planejar_moldura_visor_45(vx0, vx1, vz0, vz1, mw_ft, proj_ft, fy0, fy1):
+    """Gera anel escalonado de moldura suave em meia-esquadria 45 graus nos dois lados do visor."""
+    mw = max(0.8 * CM, float(mw_ft))
+    proj = max(0.08 * CM, float(proj_ft))
+    mw_in = mw * 0.45
+    proj_in = proj * 0.55
+
+    anel_ext = [
+        [(vx0 - mw, vz0 - mw), (vx0, vz0), (vx0, vz1), (vx0 - mw, vz1 + mw)],
+        [(vx1, vz0), (vx1 + mw, vz0 - mw), (vx1 + mw, vz1 + mw), (vx1, vz1)],
+        [(vx0 - mw, vz0 - mw), (vx1 + mw, vz0 - mw), (vx1, vz0), (vx0, vz0)],
+        [(vx0, vz1), (vx1, vz1), (vx1 + mw, vz1 + mw), (vx0 - mw, vz1 + mw)],
+    ]
+    anel_int = [
+        [(vx0 - mw_in, vz0 - mw_in), (vx0, vz0), (vx0, vz1), (vx0 - mw_in, vz1 + mw_in)],
+        [(vx1, vz0), (vx1 + mw_in, vz0 - mw_in), (vx1 + mw_in, vz1 + mw_in), (vx1, vz1)],
+        [(vx0 - mw_in, vz0 - mw_in), (vx1 + mw_in, vz0 - mw_in), (vx1, vz0), (vx0, vz0)],
+        [(vx0, vz1), (vx1, vz1), (vx1 + mw_in, vz1 + mw_in), (vx0 - mw_in, vz1 + mw_in)],
+    ]
+
+    pecas = []
+    for lado_sinal in (1.0, -1.0):
+        yf = fy1 if lado_sinal > 0 else fy0
+        y_base0, y_base1 = (yf, yf + proj * 0.6) if lado_sinal > 0 else (yf - proj * 0.6, yf)
+        y_deg0, y_deg1 = (y_base1, y_base1 + proj_in) if lado_sinal > 0 else (y_base0 - proj_in, y_base0)
+        for poly in anel_ext:
+            pecas.append({"pts_xz": poly, "y0": y_base0, "y1": y_base1})
+        for poly in anel_int:
+            pecas.append({"pts_xz": poly, "y0": y_deg0, "y1": y_deg1})
+    return pecas
+
+
+def _planejar_ferragens_porta(x_borda, fy0, fy1, z_eixo, formato="quadrada"):
+    """Gera o conjunto completo de fechadura e macaneta (SEM dobradicas):
+    - Distancia de broca: 5,50 cm da borda
+    - Entre-eixos macaneta -> cilindro: 7,00 cm
+    - Suporta formato 'quadrada' (roseta 5,2x5,2 cm chanfrada) e 'redonda' (roseta D=5,2 cm)
+    - Inclui testa metalica da maquina (largura 1,40 cm) e lingueta na borda da folha.
+    """
+    pecas = []
+    hz = float(z_eixo)
+    kz = hz - 7.0 * CM
+    hx = float(x_borda) - 5.5 * CM
+
+    ros_t = 0.6 * CM
+    neck_l = 2.8 * CM
+    lev_l = 12.2 * CM
+    lev_h = 1.7 * CM
+    lev_d = 0.9 * CM
+
+    for sinal in (1.0, -1.0):
+        y_face = fy1 if sinal > 0 else fy0
+        ry0 = y_face if sinal > 0 else (y_face - ros_t)
+        ry1 = (y_face + ros_t) if sinal > 0 else y_face
+        ny0 = ry1 if sinal > 0 else (ry0 - neck_l)
+        ny1 = (ry1 + neck_l) if sinal > 0 else ry0
+        ly0 = (ny1 - lev_d) if sinal > 0 else ny0
+        ly1 = ny1 if sinal > 0 else (ny0 + lev_d)
+
+        if formato == "redonda":
+            pecas.append({"tipo": "cilindro_y", "cx": hx, "cz": hz, "r": 2.6 * CM, "y0": ry0, "y1": ry1})
+            pecas.append({"tipo": "cilindro_y", "cx": hx, "cz": hz, "r": 0.85 * CM, "y0": ny0, "y1": ny1})
+            pecas.append({
+                "tipo": "poly",
+                "pts_xz": _poligono_chanfrado_xz(hx - lev_l * 0.5 + 0.8 * CM, hz, lev_l, 1.5 * CM, 0.45 * CM),
+                "y0": ly0,
+                "y1": ly1,
+            })
+            pecas.append({"tipo": "cilindro_y", "cx": hx, "cz": kz, "r": 2.6 * CM, "y0": ry0, "y1": ry1})
+        else:
+            pecas.append({
+                "tipo": "poly",
+                "pts_xz": _poligono_chanfrado_xz(hx, hz, 5.2 * CM, 5.2 * CM, 0.35 * CM),
+                "y0": ry0,
+                "y1": ry1,
+            })
+            pecas.append({
+                "tipo": "poly",
+                "pts_xz": _poligono_chanfrado_xz(hx, hz, 1.65 * CM, 1.65 * CM, 0.35 * CM),
+                "y0": ny0,
+                "y1": ny1,
+            })
+            pecas.append({
+                "tipo": "poly",
+                "pts_xz": _poligono_chanfrado_xz(hx - lev_l * 0.5 + 0.8 * CM, hz, lev_l, lev_h, 0.18 * CM),
+                "y0": ly0,
+                "y1": ly1,
+            })
+            pecas.append({
+                "tipo": "poly",
+                "pts_xz": _poligono_chanfrado_xz(hx, kz, 5.2 * CM, 5.2 * CM, 0.35 * CM),
+                "y0": ry0,
+                "y1": ry1,
+            })
+
+        cy0 = ry1 if sinal > 0 else (ry0 - 0.22 * CM)
+        cy1 = (ry1 + 0.22 * CM) if sinal > 0 else ry0
+        pecas.append({
+            "tipo": "poly",
+            "pts_xz": _poligono_chanfrado_xz(hx, kz, 1.5 * CM, 2.6 * CM, 0.55 * CM),
+            "y0": cy0,
+            "y1": cy1,
+        })
+        sy0 = cy1 if sinal > 0 else (cy0 - 0.08 * CM)
+        sy1 = (cy1 + 0.08 * CM) if sinal > 0 else cy0
+        pecas.append({
+            "tipo": "box",
+            "box": (hx - 0.12 * CM, hx + 0.12 * CM, sy0, sy1, kz - 0.55 * CM, kz + 0.55 * CM),
+        })
+
+    ym = 0.5 * (fy0 + fy1)
+    pecas.append({
+        "tipo": "box",
+        "box": (x_borda - 0.20 * CM, x_borda + 0.02 * CM, ym - 0.70 * CM, ym + 0.70 * CM, kz - 3.5 * CM, hz + 5.0 * CM),
+    })
+    pecas.append({
+        "tipo": "box",
+        "box": (x_borda + 0.02 * CM, x_borda + 0.85 * CM, ym - 0.45 * CM, ym + 0.45 * CM, hz - 1.1 * CM, hz + 1.1 * CM),
+    })
+
+    return pecas
+
+
+def _planejar_puxador_barra_pivotante(
+    x_borda,
+    fy0,
+    fy1,
+    z_eixo,
+    comp_barra_ft=100.0 * CM,
+    formato="quadrada",
+):
+    """Gera puxador barra vertical deslocado para o interior da folha + fechadura rolete na borda."""
+    pecas = []
+    x_chave = float(x_borda) - 4.0 * CM
+    x_barra = float(x_borda) - 11.5 * CM
+    comp = max(40.0 * CM, float(comp_barra_ft))
+    z_m = float(z_eixo)
+    z_b0 = z_m - comp * 0.5
+    z_b1 = z_m + comp * 0.5
+    kz = z_m - 10.0 * CM
+
+    sup_proj = 3.2 * CM
+    bar_w = 3.5 * CM if formato == "quadrada" else 3.0 * CM
+    bar_d = 1.5 * CM if formato == "quadrada" else 2.2 * CM
+    bar_ch = 0.20 * CM if formato == "quadrada" else 1.10 * CM
+    sup_off = min(10.0 * CM, comp * 0.22)
+    ros_t = 0.5 * CM
+
+    for sinal in (1.0, -1.0):
+        y_face = fy1 if sinal > 0 else fy0
+        sy0 = y_face if sinal > 0 else (y_face - sup_proj)
+        sy1 = (y_face + sup_proj) if sinal > 0 else y_face
+        by0_p = sy1 if sinal > 0 else (sy0 - bar_d)
+        by1_p = (sy1 + bar_d) if sinal > 0 else sy0
+
+        for z_sup in (z_b0 + sup_off, z_b1 - sup_off):
+            if formato == "redonda":
+                pecas.append({"tipo": "cilindro_y", "cx": x_barra, "cz": z_sup, "r": 1.1 * CM, "y0": sy0, "y1": sy1})
+            else:
+                pecas.append({
+                    "tipo": "poly",
+                    "pts_xz": _poligono_chanfrado_xz(x_barra, z_sup, 2.2 * CM, 2.2 * CM, 0.25 * CM),
+                    "y0": sy0,
+                    "y1": sy1,
+                })
+
+        pecas.append({
+            "tipo": "poly",
+            "pts_xz": _poligono_chanfrado_xz(x_barra, z_m, bar_w, comp, bar_ch),
+            "y0": by0_p,
+            "y1": by1_p,
+        })
+
+        ry0 = y_face if sinal > 0 else (y_face - ros_t)
+        ry1 = (y_face + ros_t) if sinal > 0 else y_face
+        if formato == "redonda":
+            pecas.append({"tipo": "cilindro_y", "cx": x_chave, "cz": kz, "r": 1.6 * CM, "y0": ry0, "y1": ry1})
+        else:
+            pecas.append({
+                "tipo": "poly",
+                "pts_xz": _poligono_chanfrado_xz(x_chave, kz, 3.2 * CM, 3.2 * CM, 0.25 * CM),
+                "y0": ry0,
+                "y1": ry1,
+            })
+
+        cy0 = ry1 if sinal > 0 else (ry0 - 0.22 * CM)
+        cy1 = (ry1 + 0.22 * CM) if sinal > 0 else ry0
+        pecas.append({
+            "tipo": "poly",
+            "pts_xz": _poligono_chanfrado_xz(x_chave, kz, 1.4 * CM, 2.4 * CM, 0.50 * CM),
+            "y0": cy0,
+            "y1": cy1,
+        })
+        ky0 = cy1 if sinal > 0 else (cy0 - 0.08 * CM)
+        ky1 = (cy1 + 0.08 * CM) if sinal > 0 else cy0
+        pecas.append({
+            "tipo": "box",
+            "box": (x_chave - 0.12 * CM, x_chave + 0.12 * CM, ky0, ky1, kz - 0.50 * CM, kz + 0.50 * CM),
+        })
+
+    ym = 0.5 * (fy0 + fy1)
+    pecas.append({
+        "tipo": "box",
+        "box": (x_borda - 0.20 * CM, x_borda + 0.02 * CM, ym - 0.70 * CM, ym + 0.70 * CM, kz - 4.0 * CM, kz + 8.0 * CM),
+    })
+    pecas.append({
+        "tipo": "box",
+        "box": (x_borda + 0.02 * CM, x_borda + 0.55 * CM, ym - 0.45 * CM, ym + 0.45 * CM, kz + 3.5 * CM, kz + 5.5 * CM),
+    })
+    return pecas
+
+
+def _planejar_fechadura_concha_correr(x_borda, fy0, fy1, z_eixo, formato="quadrada"):
+    """Gera conjunto de fechadura bico de papagaio + puxador concha 22x5,5 cm em ambas as faces."""
+    pecas = []
+    hx = float(x_borda) - 4.0 * CM
+    hz = float(z_eixo)
+    kz = hz - 6.5 * CM
+    esp_t = 0.25 * CM
+    ch_ext = 2.4 * CM if formato == "redonda" else 0.25 * CM
+    ch_int = 1.1 * CM if formato == "redonda" else 0.18 * CM
+
+    for sinal in (1.0, -1.0):
+        y_face = fy1 if sinal > 0 else fy0
+        ry0 = y_face if sinal > 0 else (y_face - esp_t)
+        ry1 = (y_face + esp_t) if sinal > 0 else y_face
+        pecas.append({
+            "tipo": "poly",
+            "pts_xz": _poligono_chanfrado_xz(hx, hz, 5.5 * CM, 22.0 * CM, ch_ext),
+            "y0": ry0,
+            "y1": ry1,
+        })
+        gy0 = ry1 if sinal > 0 else (ry0 - 0.15 * CM)
+        gy1 = (ry1 + 0.15 * CM) if sinal > 0 else ry0
+        pecas.append({
+            "tipo": "poly",
+            "pts_xz": _poligono_chanfrado_xz(hx, hz + 2.5 * CM, 2.6 * CM, 12.5 * CM, ch_int),
+            "y0": gy0,
+            "y1": gy1,
+        })
+        if formato == "redonda":
+            pecas.append({"tipo": "cilindro_y", "cx": hx, "cz": kz, "r": 0.9 * CM, "y0": gy0, "y1": gy1})
+        else:
+            pecas.append({
+                "tipo": "poly",
+                "pts_xz": _poligono_chanfrado_xz(hx, kz, 1.8 * CM, 1.8 * CM, 0.20 * CM),
+                "y0": gy0,
+                "y1": gy1,
+            })
+        ky0 = gy1 if sinal > 0 else (gy0 - 0.08 * CM)
+        ky1 = (gy1 + 0.08 * CM) if sinal > 0 else gy0
+        pecas.append({
+            "tipo": "box",
+            "box": (hx - 0.11 * CM, hx + 0.11 * CM, ky0, ky1, kz - 0.45 * CM, kz + 0.45 * CM),
+        })
+
+    ym = 0.5 * (fy0 + fy1)
+    pecas.append({
+        "tipo": "box",
+        "box": (x_borda - 0.20 * CM, x_borda + 0.02 * CM, ym - 0.80 * CM, ym + 0.80 * CM, hz - 11.0 * CM, hz + 11.0 * CM),
+    })
+    pecas.append({
+        "tipo": "box",
+        "box": (x_borda + 0.02 * CM, x_borda + 0.65 * CM, ym - 0.40 * CM, ym + 0.40 * CM, hz - 1.5 * CM, hz + 1.5 * CM),
+    })
+    return pecas
+
+
+def _retangulo_segmento_2d(ax, ay, bx, by, esp):
+    """Retorna poligono de 4 vertices (x, y) centrado no segmento A->B com espessura esp."""
+    dx = float(bx) - float(ax)
+    dy = float(by) - float(ay)
+    comp = math.hypot(dx, dy)
+    if comp <= 1e-6:
+        return [(ax, ay), (ax + esp, ay), (ax + esp, ay + esp), (ax, ay + esp)]
+    nx = (-dy / comp) * (float(esp) * 0.5)
+    ny = (dx / comp) * (float(esp) * 0.5)
+    return [
+        (ax - nx, ay - ny),
+        (bx - nx, by - ny),
+        (bx + nx, by + ny),
+        (ax + nx, ay + ny),
+    ]
+
+
+def _par_camarao_polys_2d(x_ancora, direcao_x, w_folha, ft, y_eixo=0.0, ang_graus=45.0):
+    """Calcula os 2 poligonos inclinados em V articulados na quina traseira sem cruzamento ou invasao lateral."""
+    rad = math.radians(float(ang_graus))
+    ca = math.cos(rad)
+    sa = math.sin(rad)
+    wf = float(w_folha)
+    dx = float(direcao_x)
+    t = float(ft)
+    x0 = float(x_ancora)
+    y_back = float(y_eixo) - 0.5 * t
+    p1_a = (x0 + dx * (t * sa), y_back)
+    p1_b = (x0 + dx * (wf * ca + t * sa), y_back + wf * sa)
+    p1_c = (x0 + dx * (wf * ca), y_back + wf * sa + t * ca)
+    p1_d = (x0, y_back + t * ca)
+    p2_a = p1_b
+    p2_b = (x0 + dx * (2.0 * wf * ca + t * sa), y_back)
+    p2_c = (x0 + dx * (2.0 * wf * ca + 2.0 * t * sa), y_back + t * ca)
+    p2_d = (x0 + dx * (wf * ca + 2.0 * t * sa), y_back + wf * sa + t * ca)
+    polys = [
+        [p1_a, p1_b, p1_c, p1_d],
+        [p2_a, p2_b, p2_c, p2_d],
+    ]
+    return polys, None
+
+
+def _planejar_simbologia_2d_porta(
+    x_l0,
+    x_l1,
+    by1,
+    ft_ft,
+    modelo="lisa",
+    z_l0=0.0,
+    z_l1=2.10 * FT,
+    recuo_pivo_ft=0.0,
+    y_pivo=0.0,
+    w_livre_ft=None,
+    by0=None,
+    transpasse_ft=7.0 * CM,
+    n_folhas=1,
+    fresta_ft=0.20 * CM,
+    folha_w_ft=None,
+):
+    """Calcula geometria 2D de planta (folha aberta com mascara + arcos/trilhos sem sobreposicao)
+    e simbologia de elevacao/corte ('V' ABNT, duplo 'V' na pivotante/camarao ou setas de correr).
+    """
+    lw = max(0.30, float(x_l1 - x_l0))
+    w_livre = float(w_livre_ft) if w_livre_ft is not None else lw
+    ft = max(0.05, float(ft_ft))
+    zm = 0.5 * (float(z_l0) + float(z_l1))
+    linhas_planta_tracejadas = []
+
+    if modelo == "correr":
+        y0_c = float(by1) + 2.0 * CM
+        y_bando_out = y0_c + ft + 3.0 * CM
+        folha_rect = (x_l0, y0_c, x_l1, y0_c + ft)
+        folhas_polys = [[
+            (x_l0, y0_c),
+            (x_l1, y0_c),
+            (x_l1, y0_c + ft),
+            (x_l0, y0_c + ft),
+        ]]
+        x_tr_fim = x_l0 + 2.0 * lw - 3.0 * CM
+        linhas_planta_tracejadas.append(((x_l0, y_bando_out), (x_tr_fim, y_bando_out)))
+        linhas_planta_tracejadas.append(((x_tr_fim, y_bando_out), (x_tr_fim, float(by1))))
+        y_seta = y_bando_out + 4.0 * CM
+        s0 = (x_l0 + lw * 0.22, y_seta)
+        s1 = (x_l0 + lw * 0.78, y_seta)
+        xm = 0.5 * (x_l0 + x_l1)
+        d = 2.0 * CM * math.cos(math.pi * 0.25)
+        linhas_elev = [
+            ((xm - 6.0 * CM, zm), (xm + 6.0 * CM, zm)),
+            ((xm + 6.0 * CM, zm), (xm + 6.0 * CM - d, zm + d)),
+            ((xm + 6.0 * CM, zm), (xm + 6.0 * CM - d, zm - d)),
+        ]
+        return {
+            "tipo": "correr",
+            "folha_rect": folha_rect,
+            "folhas_polys": folhas_polys,
+            "linhas_planta_tracejadas": linhas_planta_tracejadas,
+            "arco": None,
+            "arcos": [],
+            "seta": (s0, s1),
+            "linhas_elevacao": linhas_elev,
+        }
+
+    if modelo in ("correr_2f", "balcao_correr_2f"):
+        x_esq = -w_livre * 0.5
+        x_dir = w_livre * 0.5
+        trans = float(transpasse_ft)
+        w_f = float(folha_w_ft) if folha_w_ft is not None else 0.5 * (w_livre + trans)
+        y1_c = -2.2 * CM
+        y2_c = 2.2 * CM
+        x1_1 = 0.5 * trans
+        x2_0 = -0.5 * trans
+        poly1 = [
+            (x_esq, y1_c - ft * 0.5),
+            (x1_1, y1_c - ft * 0.5),
+            (x1_1, y1_c + ft * 0.5),
+            (x_esq, y1_c + ft * 0.5),
+        ]
+        poly2 = [
+            (x2_0, y2_c - ft * 0.5),
+            (x_dir, y2_c - ft * 0.5),
+            (x_dir, y2_c + ft * 0.5),
+            (x2_0, y2_c + ft * 0.5),
+        ]
+        y_seta2 = y1_c - ft * 0.5 - 1.5 * CM
+        s0 = (x_esq + 0.12 * w_livre, y_seta2)
+        s1 = (x_esq + 0.35 * w_livre, y_seta2)
+        xm_d = x_dir * 0.5
+        d = 2.0 * CM * math.cos(math.pi * 0.25)
+        linhas_elev = [
+            ((xm_d + 6.0 * CM, zm), (xm_d - 6.0 * CM, zm)),
+            ((xm_d - 6.0 * CM, zm), (xm_d - 6.0 * CM + d, zm + d)),
+            ((xm_d - 6.0 * CM, zm), (xm_d - 6.0 * CM + d, zm - d)),
+        ]
+        return {
+            "tipo": modelo,
+            "folha_rect": (x_esq, y1_c - ft * 0.5, x1_1, y1_c + ft * 0.5),
+            "folhas_polys": [poly1, poly2],
+            "linhas_planta_tracejadas": linhas_planta_tracejadas,
+            "arco": None,
+            "arcos": [],
+            "seta": (s0, s1),
+            "linhas_elevacao": linhas_elev,
+        }
+
+    if modelo == "balcao_giro_2f":
+        w_f = max(0.20, float(folha_w_ft) if folha_w_ft is not None else 0.5 * (w_livre - float(fresta_ft)))
+        fresta_h = 0.5 * float(fresta_ft)
+        x_e0 = -fresta_h - w_f
+        x_d1 = fresta_h + w_f
+        y_base = float(by1)
+        poly_esq = [
+            (x_e0, y_base),
+            (x_e0 + ft, y_base),
+            (x_e0 + ft, y_base + w_f),
+            (x_e0, y_base + w_f),
+        ]
+        poly_dir = [
+            (x_d1 - ft, y_base),
+            (x_d1, y_base),
+            (x_d1, y_base + w_f),
+            (x_d1 - ft, y_base + w_f),
+        ]
+        razao = min(0.45, ft / w_f)
+        th_end = math.acos(razao)
+        th_mid = 0.5 * th_end
+        arc_esq = (
+            (x_e0 + w_f, y_base),
+            (x_e0 + ft, y_base + math.sqrt(max(1e-6, w_f * w_f - ft * ft))),
+            (x_e0 + w_f * math.cos(th_mid), y_base + w_f * math.sin(th_mid)),
+        )
+        arc_dir = (
+            (x_d1 - w_f, y_base),
+            (x_d1 - ft, y_base + math.sqrt(max(1e-6, w_f * w_f - ft * ft))),
+            (x_d1 - w_f * math.cos(th_mid), y_base + w_f * math.sin(th_mid)),
+        )
+        linhas_elev = [
+            ((x_e0, float(z_l0)), (0.0, zm)),
+            ((x_e0, float(z_l1)), (0.0, zm)),
+            ((x_d1, float(z_l0)), (0.0, zm)),
+            ((x_d1, float(z_l1)), (0.0, zm)),
+        ]
+        return {
+            "tipo": "balcao_giro_2f",
+            "folha_rect": (x_e0, y_base, x_e0 + ft, y_base + w_f),
+            "folhas_polys": [poly_esq, poly_dir],
+            "linhas_planta_tracejadas": [],
+            "arco": arc_esq,
+            "arcos": [arc_esq, arc_dir],
+            "seta": None,
+            "linhas_elevacao": linhas_elev,
+        }
+
+    if modelo in ("camarao_2f", "camarao_4f"):
+        x_esq = -w_livre * 0.5
+        x_dir = w_livre * 0.5
+        n_f = 4 if modelo == "camarao_4f" else 2
+        wf = float(folha_w_ft) if folha_w_ft is not None else ((w_livre - (n_f - 1) * float(fresta_ft)) / float(n_f))
+        folhas_polys = []
+        linhas_elev = []
+        linhas_elev_solidas = []
+
+        def _seta_cam_elev(xc_s, sinal_s):
+            dx_m = 2.5 * CM
+            dx_a = 1.3 * CM
+            dz_p = 0.8 * CM
+            xp = xc_s + sinal_s * dx_m
+            xc = xc_s - sinal_s * dx_m
+            xa = xc_s + sinal_s * dx_a
+            return [
+                ((xc, zm), (xp, zm)),
+                ((xa, zm + dz_p), (xp, zm)),
+                ((xa, zm - dz_p), (xp, zm)),
+            ]
+
+        polys_esq, _ = _par_camarao_polys_2d(x_esq, 1.0, wf, ft, y_eixo=0.0, ang_graus=45.0)
+        folhas_polys.extend(polys_esq)
+
+        if modelo == "camarao_2f":
+            linhas_elev.extend([
+                ((x_esq, float(z_l0)), (0.0, zm)),
+                ((x_esq, float(z_l1)), (0.0, zm)),
+                ((0.0, float(z_l0)), (x_dir, zm)),
+                ((0.0, float(z_l1)), (x_dir, zm)),
+            ])
+            linhas_elev_solidas.extend(_seta_cam_elev(-0.25 * w_livre, -1.0))
+            linhas_elev_solidas.extend(_seta_cam_elev(0.25 * w_livre, -1.0))
+        else:
+            polys_dir, _ = _par_camarao_polys_2d(x_dir, -1.0, wf, ft, y_eixo=0.0, ang_graus=45.0)
+            folhas_polys.extend(polys_dir)
+            x_j_esq = -0.25 * w_livre
+            x_j_dir = 0.25 * w_livre
+            linhas_elev.extend([
+                ((x_esq, float(z_l0)), (x_j_esq, zm)),
+                ((x_esq, float(z_l1)), (x_j_esq, zm)),
+                ((x_j_esq, float(z_l0)), (0.0, zm)),
+                ((x_j_esq, float(z_l1)), (0.0, zm)),
+                ((x_j_dir, float(z_l0)), (0.0, zm)),
+                ((x_j_dir, float(z_l1)), (0.0, zm)),
+                ((x_dir, float(z_l0)), (x_j_dir, zm)),
+                ((x_dir, float(z_l1)), (x_j_dir, zm)),
+            ])
+            linhas_elev_solidas.extend(_seta_cam_elev(-0.375 * w_livre, -1.0))
+            linhas_elev_solidas.extend(_seta_cam_elev(-0.125 * w_livre, -1.0))
+            linhas_elev_solidas.extend(_seta_cam_elev(0.125 * w_livre, 1.0))
+            linhas_elev_solidas.extend(_seta_cam_elev(0.375 * w_livre, 1.0))
+
+        return {
+            "tipo": modelo,
+            "folha_rect": (x_esq, 0.0, x_esq + ft, wf),
+            "folhas_polys": folhas_polys,
+            "linhas_planta_tracejadas": [],
+            "arco": None,
+            "arcos": [],
+            "seta": None,
+            "linhas_elevacao": linhas_elev,
+            "linhas_elevacao_solidas": linhas_elev_solidas,
+        }
+
+    if modelo == "pivotante":
+        xp = float(x_l0) + max(4.0 * CM, float(recuo_pivo_ft))
+        yp = float(y_pivo)
+        r_maior = max(0.20, float(x_l1) - xp)
+        r_menor = max(0.05, xp - float(x_l0))
+        folha_rect = (xp - ft * 0.5, yp - r_menor, xp + ft * 0.5, yp + r_maior)
+
+        dx_h = ft * 0.5
+        # Arco principal (+Y) do nariz da porta ate a borda interna da folha aberta
+        th_end1 = math.acos(min(0.45, dx_h / r_maior))
+        th_mid1 = 0.5 * th_end1
+        arc_maior = (
+            (xp + r_maior, yp),
+            (xp + dx_h, yp + math.sqrt(max(1e-6, r_maior * r_maior - dx_h * dx_h))),
+            (xp + r_maior * math.cos(th_mid1), yp + r_maior * math.sin(th_mid1)),
+        )
+
+        # Arco secundario (-Y) do calcanhar da porta ate a borda externa da folha aberta
+        th_end2 = math.acos(min(0.65, dx_h / r_menor))
+        th_mid2 = math.pi + 0.5 * th_end2
+        arc_menor = (
+            (xp - r_menor, yp),
+            (xp - dx_h, yp - math.sqrt(max(1e-6, r_menor * r_menor - dx_h * dx_h))),
+            (xp + r_menor * math.cos(th_mid2), yp + r_menor * math.sin(th_mid2)),
+        )
+
+        # Elevacao/Corte: duplo 'V' assimetrico convergindo no eixo do pivo (sem linha vertical central)
+        linhas_elev = [
+            ((xp, float(z_l0)), (x_l1, zm)),
+            ((xp, float(z_l1)), (x_l1, zm)),
+            ((xp, float(z_l0)), (x_l0, zm)),
+            ((xp, float(z_l1)), (x_l0, zm)),
+        ]
+        return {
+            "tipo": "pivotante",
+            "folha_rect": folha_rect,
+            "folhas_polys": [],
+            "linhas_planta_tracejadas": [],
+            "arco": arc_maior,
+            "arcos": [arc_maior, arc_menor],
+            "seta": None,
+            "linhas_elevacao": linhas_elev,
+        }
+
+    hx = float(x_l0)
+    y_base = float(by1)
+    folha_rect = (hx, y_base, hx + ft, y_base + lw)
+
+    razao = min(0.45, ft / lw)
+    theta_end = math.acos(razao)
+    theta_mid = 0.5 * theta_end
+
+    p_start = (hx + lw, y_base)
+    p_end = (hx + ft, y_base + math.sqrt(max(1e-6, lw * lw - ft * ft)))
+    p_mid = (hx + lw * math.cos(theta_mid), y_base + lw * math.sin(theta_mid))
+    arc_giro = (p_start, p_end, p_mid)
+
+    linhas_elev = [
+        ((x_l0, float(z_l0)), (x_l1, zm)),
+        ((x_l0, float(z_l1)), (x_l1, zm)),
+    ]
+
+    return {
+        "tipo": "giro",
+        "folha_rect": folha_rect,
+        "folhas_polys": [],
+        "linhas_planta_tracejadas": [],
+        "arco": arc_giro,
+        "arcos": [arc_giro],
+        "seta": None,
+        "linhas_elevacao": linhas_elev,
+    }
+
+
+def _planejar_caixas_porta(
+    w_m,
+    h_m,
+    modelo="lisa",
+    folha_cm=3.5,
+    batente_cm=3.0,
+    prof_batente_cm=15.0,
+    guarnicao=True,
+    guarn_larg_cm=4.0,
+    guarn_esp_cm=1.0,
+    formato_macaneta="quadrada",
+    alt_macaneta_m=1.10,
+    visor_larg_cm=45.0,
+    visor_alt_cm=55.0,
+    visor_peit_cm=135.0,
+    visor_mold_cm=2.0,
+    frisos_qtd=5,
+    friso_larg_cm=1.0,
+    recuo_pivo_cm=15.0,
+    puxador_comp_cm=100.0,
+    grid_cols=2,
+    grid_rows=5,
+    balcao_mold_cm=10.0,
+    balcao_trav_cm=4.0,
+    **kwargs
+):
+    """Calcula toda a geometria 3D e 2D em pes para porta centrada em X=0, Y=0, Z=[0, H_bruto]."""
+    met = _calcular_metricas_porta_giro(
+        w_m,
+        h_m,
+        folha_cm=folha_cm,
+        batente_cm=batente_cm,
+        rebaixo_cm=1.0,
+        folga_inst_cm=0.20,
+        folga_inf_cm=0.70,
+        guarn_larg_cm=guarn_larg_cm,
+        guarn_esp_cm=guarn_esp_cm,
+        prof_batente_cm=prof_batente_cm,
+        modelo=modelo,
+        recuo_pivo_cm=recuo_pivo_cm,
+        grid_cols=grid_cols,
+        grid_rows=grid_rows,
+        balcao_mold_cm=balcao_mold_cm,
+        balcao_trav_cm=balcao_trav_cm,
+    )
+    W_bruto = met["w_bruto_ft"]
+    H_bruto = met["h_bruto_ft"]
+    bw = met["bw_ft"]
+    bd = met["bd_ft"]
+    ft = met["ft_ft"]
+    reb_x = met["reb_x"]
+    folga_inf = met["folga_inf"]
+    folga_inst = met["folga_inst"]
+    eh_correr_1f = (modelo == "correr")
+    eh_correr_2f = (modelo == "correr_2f")
+    eh_balcao_giro = (modelo == "balcao_giro_2f")
+    eh_balcao_correr = (modelo == "balcao_correr_2f")
+    eh_balcao = (eh_balcao_giro or eh_balcao_correr)
+    eh_correr_duplo = (eh_correr_2f or eh_balcao_correr)
+    eh_camarao = (modelo in ("camarao_2f", "camarao_4f"))
+    eh_pivot = (modelo == "pivotante")
+    com_rebaixo = not (eh_correr_1f or eh_correr_duplo or eh_camarao or eh_pivot)
+
+    by0, by1 = -bd * 0.5, bd * 0.5
+    reb_2f_x = min(0.8 * CM, bw * 0.35) if eh_correr_duplo else 0.0
+    if eh_correr_duplo:
+        xL_stop = -met["w_livre_ft"] * 0.5
+        xR_stop = met["w_livre_ft"] * 0.5
+        xL0 = -W_bruto * 0.5
+        xR1 = W_bruto * 0.5
+        xL_rec = xL_stop - reb_2f_x
+        xR_rec = xR_stop + reb_2f_x
+        pts_esq = [
+            (xL0, by0),
+            (xL_rec, by0),
+            (xL_rec, 0.0),
+            (xL_stop, 0.0),
+            (xL_stop, by1),
+            (xL0, by1),
+        ]
+        pts_dir = [
+            (xR_stop, by0),
+            (xR1, by0),
+            (xR1, by1),
+            (xR_rec, by1),
+            (xR_rec, 0.0),
+            (xR_stop, 0.0),
+        ]
+        y_reb = 0.0
+    else:
+        pts_esq, pts_dir, y_reb = _poligonos_marco_rebaixo_xy(
+            W_bruto, bw, bd, met["rebaixo_prof_ft"], reb_x, com_rebaixo=com_rebaixo
+        )
+    batente_montantes_xy = [
+        {"pts_xy": pts_esq, "z0": 0.0, "z1": H_bruto},
+        {"pts_xy": pts_dir, "z0": 0.0, "z1": H_bruto},
+    ]
+
+    xL0 = -W_bruto * 0.5
+    xR1 = W_bruto * 0.5
+    xL_stop = -met["w_livre_ft"] * 0.5
+    xR_stop = met["w_livre_ft"] * 0.5
+    xL_reb = xL_stop - reb_x
+    xR_reb = xR_stop + reb_x
+
+    # Partes parametricas em XZ (base Forra_Meia_Neg..y_reb + aba rebaixo y_reb..Forra_Meia_Pos)
+    batente_partes_param = []
+    if not com_rebaixo:
+        batente_partes_param.append({"peca": "vert", "lado": "esq", "x0": xL0, "x1": xL_stop, "y_mode": "forra_full", "z0": 0.0, "z1": H_bruto})
+        batente_partes_param.append({"peca": "vert", "lado": "dir", "x0": xR_stop, "x1": xR1, "y_mode": "forra_full", "z0": 0.0, "z1": H_bruto})
+        batente_partes_param.append({"peca": "topo", "lado": "top", "x0": xL_stop, "x1": xR_stop, "y_mode": "forra_full", "z0": met["h_livre_ft"], "z1": H_bruto})
+        batente_travessa = [
+            (xL_stop, xR_stop, by0, by1, met["h_livre_ft"], H_bruto, None, None, None, "top"),
+        ]
+    else:
+        batente_partes_param.append({"peca": "vert", "lado": "esq_base", "x0": xL0, "x1": xL_stop, "y_mode": "forra_base", "z0": 0.0, "z1": H_bruto})
+        batente_partes_param.append({"peca": "vert", "lado": "esq_reb", "x0": xL0, "x1": xL_reb, "y_mode": "forra_reb", "z0": 0.0, "z1": H_bruto})
+        batente_partes_param.append({"peca": "vert", "lado": "dir_base", "x0": xR_stop, "x1": xR1, "y_mode": "forra_base", "z0": 0.0, "z1": H_bruto})
+        batente_partes_param.append({"peca": "vert", "lado": "dir_reb", "x0": xR_reb, "x1": xR1, "y_mode": "forra_reb", "z0": 0.0, "z1": H_bruto})
+        batente_partes_param.append({"peca": "topo", "lado": "top_base", "x0": xL_stop, "x1": xR_stop, "y_mode": "forra_base", "z0": met["h_livre_ft"], "z1": H_bruto})
+        batente_partes_param.append({"peca": "topo", "lado": "top_reb", "x0": xL_reb, "x1": xR_reb, "y_mode": "forra_reb", "z0": met["h_livre_ft"] + reb_x, "z1": H_bruto})
+        batente_travessa = [
+            (xL_stop, xR_stop, by0, y_reb, met["h_livre_ft"], H_bruto, None, None, None, "top"),
+            (xL_reb, xR_reb, y_reb, by1, met["h_livre_ft"] + reb_x, H_bruto, None, None, None, "top"),
+        ]
+
+    batente = [
+        (xL0, xL_stop, by0, by1, 0.0, H_bruto, "left", "in_left", "bot", "top"),
+        (xR_stop, xR1, by0, by1, 0.0, H_bruto, "in_right", "right", "bot", "top"),
+    ] + list(batente_travessa)
+
+    # Guarnicoes (Alisar) 4x1 cm na face interna (+Y) e externa (-Y) com chanfro 45 graus nos cantos
+    guarnicoes_int_vert = []
+    guarnicoes_int_topo = []
+    guarnicoes_ext_vert = []
+    guarnicoes_ext_topo = []
+    guarnicoes_chanfro_45 = []
+    guarnicoes_int_local = []
+    guarnicoes_ext_local = []
+    if guarnicao:
+        g_int = _planejar_guarnicao_local(met["guarn_int_w_ft"], met["guarn_int_h_ft"], met["gw_ft"], met["ge_ft"])
+        for x0, x1, _, ge, z0, z1 in g_int["montantes"]:
+            guarnicoes_int_vert.append((x0, x1, by1, by1 + ge, z0, z1, None, None, "bot", None))
+        for x0, x1, _, ge, z0, z1 in g_int["travessa"]:
+            guarnicoes_int_topo.append((x0, x1, by1, by1 + ge, z0, z1, None, None, None, None))
+        guarnicoes_int_local = _planejar_guarnicao_chanfro_45(
+            met["guarn_int_w_ft"], met["guarn_int_h_ft"], met["gw_ft"], met["ge_ft"]
+        )
+        for item_c in guarnicoes_int_local:
+            guarnicoes_chanfro_45.append({
+                "lado": "int",
+                "peca": item_c["peca"],
+                "pts_xz": item_c["pts_xz"],
+                "y0": by1,
+                "y1": by1 + item_c["esp_y"],
+                "rect_xy": item_c.get("rect_xy"),
+            })
+
+        g_ext = _planejar_guarnicao_local(met["guarn_ext_w_ft"], met["guarn_ext_h_ft"], met["gw_ft"], met["ge_ft"])
+        for x0, x1, _, ge, z0, z1 in g_ext["montantes"]:
+            guarnicoes_ext_vert.append((x0, x1, by0 - ge, by0, z0, z1, None, None, "bot", None))
+        for x0, x1, _, ge, z0, z1 in g_ext["travessa"]:
+            guarnicoes_ext_topo.append((x0, x1, by0 - ge, by0, z0, z1, None, None, None, None))
+        guarnicoes_ext_local = _planejar_guarnicao_chanfro_45(
+            met["guarn_ext_w_ft"], met["guarn_ext_h_ft"], met["gw_ft"], met["ge_ft"]
+        )
+        for item_c in guarnicoes_ext_local:
+            guarnicoes_chanfro_45.append({
+                "lado": "ext",
+                "peca": item_c["peca"],
+                "pts_xz": item_c["pts_xz"],
+                "y0": by0 - item_c["esp_y"],
+                "y1": by0,
+                "rect_xy": item_c.get("rect_xy"),
+            })
+
+    guarnicoes_vert = list(guarnicoes_int_vert) + list(guarnicoes_ext_vert)
+    guarnicoes_topo = list(guarnicoes_int_topo) + list(guarnicoes_ext_topo)
+    guarnicoes = list(guarnicoes_vert) + list(guarnicoes_topo)
+
+    x_l0 = -met["folha_w_ft"] * 0.5
+    x_l1 = met["folha_w_ft"] * 0.5
+    z_l0 = folga_inf
+    z_l1 = folga_inf + met["folha_h_ft"]
+
+    if eh_correr_1f:
+        fy0 = by1 + 2.0 * CM
+        fy1 = fy0 + ft
+        folha_y_mode = "correr"
+    elif eh_correr_duplo:
+        fy0 = -2.2 * CM - ft * 0.5
+        fy1 = 2.2 * CM + ft * 0.5
+        folha_y_mode = "dupla_correr"
+    elif eh_pivot or eh_camarao:
+        fy0 = -ft * 0.5
+        fy1 = ft * 0.5
+        folha_y_mode = "pivot"
+    else:
+        fy0 = y_reb
+        fy1 = by1 - folga_inst
+        folha_y_mode = "giro"
+
+    ym_folha = 0.5 * (fy0 + fy1)
+    folha = []
+    folha_com_furo = None
+    folhas_com_furo = []
+    vidro = []
+    molduras_visor = []
+    visor_bounds = None
+    batedores_pivotante = []
+    trilho_sistema = []
+    travessas_grid = []
+
+    if eh_pivot:
+        bat_esp = min(1.0 * CM, bw * 0.45)
+        bat_prof = min(2.5 * CM, max(1.2 * CM, (bd - ft) * 0.45))
+        folga_bat = 0.05 * CM
+        xp = x_l0 + met["recuo_pivo_ft"]
+        batedores_pivotante = [
+            {
+                "box": (xL_stop, xL_stop + bat_esp, fy1 + folga_bat, fy1 + folga_bat + bat_prof, 0.0, met["h_livre_ft"]),
+                "peca": "vert",
+                "grupo_join": "esq",
+            },
+            {
+                "box": (xL_stop + bat_esp, xp - 0.2 * CM, fy1 + folga_bat, fy1 + folga_bat + bat_prof, met["h_livre_ft"] - bat_esp, met["h_livre_ft"]),
+                "peca": "topo",
+                "grupo_join": "esq",
+            },
+            {
+                "box": (xR_stop - bat_esp, xR_stop, fy0 - folga_bat - bat_prof, fy0 - folga_bat, 0.0, met["h_livre_ft"]),
+                "peca": "vert",
+                "grupo_join": "dir",
+            },
+            {
+                "box": (xp + 0.2 * CM, xR_stop - bat_esp, fy0 - folga_bat - bat_prof, fy0 - folga_bat, met["h_livre_ft"] - bat_esp, met["h_livre_ft"]),
+                "peca": "topo",
+                "grupo_join": "dir",
+            },
+        ]
+
+    if modelo == "frisada":
+        n_f = max(2, int(frisos_qtd))
+        hf = max(0.5, float(friso_larg_cm)) * CM
+        pf = min(0.30 * CM, ft * 0.15)
+        z_ini_f = z_l0 + 22.0 * CM
+        z_fim_f = z_l1 - 22.0 * CM
+        span = max(10.0 * CM, z_fim_f - z_ini_f)
+        passo = span / float(max(1, n_f - 1)) if n_f > 1 else span
+        z_cur = z_l0
+        for idx_f in range(n_f):
+            zf_c = z_ini_f + idx_f * passo
+            zf0 = max(z_cur + 2.0 * CM, zf_c - hf * 0.5)
+            zf1 = min(z_l1 - 5.0 * CM, zf0 + hf)
+            if zf0 > z_cur + 1e-4:
+                folha.append((x_l0, x_l1, fy0, fy1, z_cur, zf0, None, None, None, None, "cheia"))
+            if zf1 > zf0 + 1e-4:
+                folha.append((x_l0, x_l1, fy0 + pf, fy1 - pf, zf0, zf1, None, None, None, None, "friso"))
+            z_cur = zf1
+        if z_l1 > z_cur + 1e-4:
+            folha.append((x_l0, x_l1, fy0, fy1, z_cur, z_l1, None, None, None, None, "cheia"))
+
+    elif modelo == "visor":
+        xm_v = 0.5 * (x_l0 + x_l1)
+        vw = min(max(18.0 * CM, float(visor_larg_cm) * CM), (x_l1 - x_l0) - 24.0 * CM)
+        vh = min(max(20.0 * CM, float(visor_alt_cm) * CM), (z_l1 - z_l0) - 45.0 * CM)
+        vz0 = min(max(z_l0 + 25.0 * CM, float(visor_peit_cm) * CM), z_l1 - vh - 14.0 * CM)
+        vz1 = vz0 + vh
+        vx0, vx1 = xm_v - vw * 0.5, xm_v + vw * 0.5
+        visor_bounds = (vx0, vx1, vz0, vz1)
+
+        folha_com_furo = (x_l0, x_l1, fy0, fy1, z_l0, z_l1, vx0, vx1, vz0, vz1)
+        folhas_com_furo = [folha_com_furo]
+        folha.append((x_l0, vx0, fy0, fy1, z_l0, z_l1, None, None, None, None, "cheia"))
+        folha.append((vx1, x_l1, fy0, fy1, z_l0, z_l1, None, None, None, None, "cheia"))
+        folha.append((vx0, vx1, fy0, fy1, z_l0, vz0, None, None, None, None, "cheia"))
+        folha.append((vx0, vx1, fy0, fy1, vz1, z_l1, None, None, None, None, "cheia"))
+        vidro.append((vx0, vx1, ym_folha - 3.0 * MM, ym_folha + 3.0 * MM, vz0, vz1, None, None, None, None))
+        molduras_visor = _planejar_moldura_visor_45(
+            vx0, vx1, vz0, vz1, float(visor_mold_cm) * CM, 0.25 * CM, fy0, fy1
+        )
+
+    elif eh_correr_duplo or eh_balcao_giro:
+        if eh_balcao_giro:
+            fresta_g = met["fresta_ft"]
+            wf_g = met["folha_w_ft"]
+            pares_folhas_g = (
+                (-0.5 * fresta_g - wf_g, -0.5 * fresta_g, fy0, fy1),
+                (0.5 * fresta_g, 0.5 * fresta_g + wf_g, fy0, fy1),
+            )
+            mw = met["mold_folha_ft"]
+        else:
+            trans = met["transpasse_ft"]
+            y1_0, y1_1 = -2.2 * CM - ft * 0.5, -2.2 * CM + ft * 0.5
+            y2_0, y2_1 = 2.2 * CM - ft * 0.5, 2.2 * CM + ft * 0.5
+            x1_0, x1_1 = xL_stop, 0.5 * trans
+            x2_0, x2_1 = -0.5 * trans, xR_stop
+            pares_folhas_g = ((x1_0, x1_1, y1_0, y1_1), (x2_0, x2_1, y2_0, y2_1))
+            mw = met["mold_folha_ft"] if eh_balcao_correr else min(7.0 * CM, (x1_1 - x1_0) * 0.25)
+
+        tw = met["trav_grid_ft"]
+        n_cols = met["grid_cols"] if eh_balcao else 1
+        n_rows = met["grid_rows"] if eh_balcao else 1
+
+        for fx0, fx1, l_y0, l_y1 in pares_folhas_g:
+            vx0, vx1 = fx0 + mw, fx1 - mw
+            vz0, vz1 = z_l0 + mw, z_l1 - mw
+            folhas_com_furo.append((fx0, fx1, l_y0, l_y1, z_l0, z_l1, vx0, vx1, vz0, vz1))
+            folha.append((fx0, vx0, l_y0, l_y1, z_l0, z_l1, None, None, None, None, "cheia"))
+            folha.append((vx1, fx1, l_y0, l_y1, z_l0, z_l1, None, None, None, None, "cheia"))
+            folha.append((vx0, vx1, l_y0, l_y1, z_l0, vz0, None, None, None, None, "cheia"))
+            folha.append((vx0, vx1, l_y0, l_y1, vz1, z_l1, None, None, None, None, "cheia"))
+            ly_m = 0.5 * (l_y0 + l_y1)
+            vidro.append((vx0, vx1, ly_m - 3.0 * MM, ly_m + 3.0 * MM, vz0, vz1, None, None, None, None))
+            if n_cols >= 2 and (vx1 - vx0) > (n_cols - 1) * tw + 2.0 * CM:
+                step_x = (vx1 - vx0 - (n_cols - 1) * tw) / float(n_cols)
+                for ic in range(1, n_cols):
+                    mx0 = vx0 + ic * step_x + (ic - 1) * tw
+                    mx1 = mx0 + tw
+                    folha.append((mx0, mx1, l_y0, l_y1, vz0, vz1, None, None, None, None, "travessa_v"))
+                    travessas_grid.append(("v", mx0, mx1, l_y0, l_y1, vz0, vz1))
+            if n_rows >= 2 and (vz1 - vz0) > (n_rows - 1) * tw + 2.0 * CM:
+                step_z = (vz1 - vz0 - (n_rows - 1) * tw) / float(n_rows)
+                for ir in range(1, n_rows):
+                    mz0 = vz0 + ir * step_z + (ir - 1) * tw
+                    mz1 = mz0 + tw
+                    folha.append((vx0, vx1, l_y0, l_y1, mz0, mz1, None, None, None, None, "travessa_h"))
+                    travessas_grid.append(("h", vx0, vx1, l_y0, l_y1, mz0, mz1))
+
+        if eh_correr_duplo:
+            trilho_sistema.append({"box": (xL_stop, xR_stop, -4.2 * CM, 4.2 * CM, 0.0, 0.5 * CM), "mat": "metal", "grupo_join": "soleira"})
+
+    elif eh_camarao:
+        n_f = met["n_folhas"]
+        fresta = met["fresta_ft"]
+        wf = met["folha_w_ft"]
+        x_cur = xL_stop + folga_inst
+        for _ in range(n_f):
+            folha.append((x_cur, x_cur + wf, fy0, fy1, z_l0, z_l1, None, None, None, None, "cheia"))
+            x_cur += wf + fresta
+
+    else:
+        # 'lisa', 'pivotante' ou 'correr' (1 folha)
+        folha.append((x_l0, x_l1, fy0, fy1, z_l0, z_l1, "in_left", "in_right", None, "in_top", "cheia"))
+        if eh_correr_1f:
+            x_t0 = x_l0 - bw
+            x_t1 = x_t0 + 2.0 * met["folha_w_ft"]
+            z_tr_0 = z_l1 + 1.5 * CM
+            z_tr_1 = z_tr_0 + 3.5 * CM
+            y_bando_end = fy1 + 1.5 * CM
+            b_esp = 1.5 * CM
+            z_bando_top = z_tr_1 + 2.5 * CM
+            z_bando_bot = max(z_l1 - 1.5 * CM, z_bando_top - 8.0 * CM)
+            trilho_sistema.append({"box": (x_t0, x_t1, by1, fy0 + 0.5 * CM, z_tr_0, z_tr_1), "mat": "metal", "grupo_join": "trilho"})
+            trilho_sistema.append({"box": (x_l0 + 8.0 * CM, x_l0 + 12.0 * CM, fy0, fy1, z_l1, z_tr_0), "mat": "metal", "grupo_join": "roldana"})
+            trilho_sistema.append({"box": (x_l1 - 12.0 * CM, x_l1 - 8.0 * CM, fy0, fy1, z_l1, z_tr_0), "mat": "metal", "grupo_join": "roldana"})
+            trilho_sistema.append({"box": (x_t0, x_t1, by1, y_bando_end + b_esp, z_bando_top - b_esp, z_bando_top), "mat": "estrutura", "grupo_join": "bando"})
+            trilho_sistema.append({"box": (x_t0, x_t1, y_bando_end, y_bando_end + b_esp, z_bando_bot, z_bando_top - b_esp), "mat": "estrutura", "grupo_join": "bando"})
+            trilho_sistema.append({"box": (x_t0, x_t0 + b_esp, by1, y_bando_end, z_bando_bot, z_bando_top - b_esp), "mat": "estrutura", "grupo_join": "bando"})
+            trilho_sistema.append({"box": (x_t1 - b_esp, x_t1, by1, y_bando_end, z_bando_bot, z_bando_top - b_esp), "mat": "estrutura", "grupo_join": "bando"})
+            # Peca lateral vertical em L na extremidade de fechamento (visivel em Planta e 3D ate o topo do bando)
+            pts_lat_xy = [
+                (x_t0, by1),
+                (x_l0, by1),
+                (x_l0, y_bando_end),
+                (x_l0 + b_esp, y_bando_end),
+                (x_l0 + b_esp, y_bando_end + b_esp),
+                (x_t0, y_bando_end + b_esp),
+            ]
+            trilho_sistema.append({
+                "box": (x_t0, x_l0 + b_esp, by1, y_bando_end + b_esp, 0.0, z_bando_top),
+                "pts_xy": pts_lat_xy,
+                "z0": 0.0,
+                "z1": z_bando_top,
+                "mat": "estrutura",
+                "grupo_join": "bando",
+                "peca": "lateral_correr",
+            })
+
+    alt_max_mac = z_l1 - 15.0 * CM
+    hz_fech = min(max(0.75 * FT, float(alt_macaneta_m) * FT), alt_max_mac)
+    pux_comp_ft = 0.0
+    ferragem_rot_z = 0.0
+    ferragem_pos_esq = None
+
+    if eh_pivot:
+        pux_comp_ft = max(40.0 * CM, float(puxador_comp_cm) * CM)
+        ferragem_pos = (x_l1, ym_folha, hz_fech)
+        ferragem = _planejar_puxador_barra_pivotante(
+            x_l1, fy0, fy1, hz_fech, comp_barra_ft=pux_comp_ft, formato=formato_macaneta
+        )
+    elif eh_correr_1f:
+        ferragem_pos = (x_l0, ym_folha, hz_fech)
+        ferragem_rot_z = math.pi
+        ferragem = _planejar_fechadura_concha_correr(x_l0 + 8.0 * CM, fy0, fy1, hz_fech, formato=formato_macaneta)
+    elif eh_correr_duplo:
+        ferragem_pos = (xR_stop, 2.2 * CM, hz_fech)
+        ferragem_pos_esq = (xL_stop, -2.2 * CM, hz_fech)
+        ferragem = (
+            _planejar_fechadura_concha_correr(xR_stop, 2.2 * CM - ft * 0.5, 2.2 * CM + ft * 0.5, hz_fech, formato=formato_macaneta)
+            + _planejar_fechadura_concha_correr(xL_stop + 8.0 * CM, -2.2 * CM - ft * 0.5, -2.2 * CM + ft * 0.5, hz_fech, formato=formato_macaneta)
+        )
+    elif eh_balcao_giro:
+        ferragem_pos = (0.0, ym_folha, hz_fech)
+        ferragem = _planejar_ferragens_porta(-0.5 * met["fresta_ft"], fy0, fy1, hz_fech, formato=formato_macaneta)
+    elif eh_camarao:
+        x_fech_cam = xL_stop + folga_inst + 2.0 * met["folha_w_ft"] + met["fresta_ft"]
+        ferragem_pos = (x_fech_cam, 0.0, hz_fech)
+        ferragem = _planejar_fechadura_concha_correr(x_fech_cam, fy0, fy1, hz_fech, formato=formato_macaneta)
+    else:
+        ferragem_pos = (x_l1, ym_folha, hz_fech)
+        ferragem = _planejar_ferragens_porta(x_l1, fy0, fy1, hz_fech, formato=formato_macaneta)
+
+    simbologia_2d = _planejar_simbologia_2d_porta(
+        x_l0,
+        x_l1,
+        by1,
+        ft,
+        modelo=modelo,
+        z_l0=z_l0,
+        z_l1=z_l1,
+        recuo_pivo_ft=met["recuo_pivo_ft"],
+        y_pivo=0.0,
+        w_livre_ft=met["w_livre_ft"],
+        by0=by0,
+        transpasse_ft=met["transpasse_ft"],
+        n_folhas=met["n_folhas"],
+        fresta_ft=met["fresta_ft"],
+        folha_w_ft=met["folha_w_ft"],
+    )
+
+    return {
+        "modelo": modelo,
+        "metricas": met,
+        "batente": batente,
+        "batente_montantes_xy": batente_montantes_xy,
+        "batente_travessa": batente_travessa,
+        "batente_partes_param": batente_partes_param,
+        "batedores_pivotante": batedores_pivotante,
+        "trilho_sistema": trilho_sistema,
+        "guarnicoes": guarnicoes,
+        "guarnicoes_vert": guarnicoes_vert,
+        "guarnicoes_topo": guarnicoes_topo,
+        "guarnicoes_int_vert": guarnicoes_int_vert,
+        "guarnicoes_int_topo": guarnicoes_int_topo,
+        "guarnicoes_ext_vert": guarnicoes_ext_vert,
+        "guarnicoes_ext_topo": guarnicoes_ext_topo,
+        "guarnicoes_chanfro_45": guarnicoes_chanfro_45,
+        "guarnicoes_int_local": guarnicoes_int_local,
+        "guarnicoes_ext_local": guarnicoes_ext_local,
+        "folha": folha,
+        "folha_com_furo": folha_com_furo,
+        "folhas_com_furo": folhas_com_furo,
+        "folha_y_mode": folha_y_mode,
+        "vidro": vidro,
+        "travessas_grid": travessas_grid,
+        "molduras_visor": molduras_visor,
+        "visor_bounds": visor_bounds,
+        "ferragem": ferragem,
+        "ferragem_pos": ferragem_pos,
+        "ferragem_pos_esq": ferragem_pos_esq,
+        "ferragem_rot_z": ferragem_rot_z,
+        "pux_comp_ft": pux_comp_ft,
+        "simbologia_2d": simbologia_2d,
+        "w_ft": W_bruto,
+        "w_livre_ft": met["w_livre_ft"],
+        "h_ft": H_bruto,
+        "h_livre_ft": met["h_livre_ft"],
+        "bw_ft": bw,
+        "bd_ft": bd,
+        "ft_ft": ft,
+        "reb_x": reb_x,
+        "reb_2f_x": reb_2f_x,
+        "y_reb": y_reb,
+        "x_l0": x_l0,
+        "x_l1": x_l1,
+        "z_l0": z_l0,
+        "z_l1": z_l1,
+        "by0": by0,
+        "by1": by1,
+        "ym_folha": ym_folha,
+        "hz_fech": hz_fech,
+    }
+
+
+def _planejar_caixas_janela(
+    w_m,
+    h_m,
+    sill_m=1.10,
+    modelo="correr_2f",
+    perfil_cm=4.0,
+    prof_marco_cm=10.0,
+):
+    """Calcula caixas 3D em pes para janela centrada em X=0, Z=[sill, sill+H]."""
+    W = float(w_m) * FT
+    H = float(h_m) * FT
+    Z0 = float(sill_m) * FT
+    Z1 = Z0 + H
+    bw = max(2.0, float(perfil_cm)) * CM
+    bd = max(5.0, float(prof_marco_cm)) * CM
+    by0, by1 = -bd * 0.5, bd * 0.5
+
+    batente = [
+        (-W * 0.5, -W * 0.5 + bw, by0, by1, Z0, Z1, "left", "in_left", "bot", "top"),
+        (W * 0.5 - bw, W * 0.5, by0, by1, Z0, Z1, "in_right", "right", "bot", "top"),
+        (-W * 0.5 + bw, W * 0.5 - bw, by0, by1, Z1 - bw, Z1, "in_left", "in_right", "in_top", "top"),
+        (-W * 0.5 + bw, W * 0.5 - bw, by0, by1, Z0, Z0 + bw, "in_left", "in_right", "bot", "in_bot"),
+    ]
+
+    x_in0 = -W * 0.5 + bw
+    x_in1 = W * 0.5 - bw
+    z_in0 = Z0 + bw
+    z_in1 = Z1 - bw
+    folha = []
+    vidro = []
+
+    if modelo == "fixa":
+        vidro.append((x_in0, x_in1, -4.0 * MM, 4.0 * MM, z_in0, z_in1, "in_left", "in_right", "in_bot", "in_top"))
+
+    elif modelo in ("maxim_ar", "basculante"):
+        cw = 3.0 * CM
+        cy0, cy1 = -1.8 * CM, 1.8 * CM
+        folha.append((x_in0, x_in0 + cw, cy0, cy1, z_in0, z_in1, "in_left", None, "in_bot", "in_top"))
+        folha.append((x_in1 - cw, x_in1, cy0, cy1, z_in0, z_in1, None, "in_right", "in_bot", "in_top"))
+        folha.append((x_in0 + cw, x_in1 - cw, cy0, cy1, z_in0, z_in0 + cw, None, None, "in_bot", None))
+        folha.append((x_in0 + cw, x_in1 - cw, cy0, cy1, z_in1 - cw, z_in1, None, None, None, "in_top"))
+        vidro.append((x_in0 + cw, x_in1 - cw, -3.0 * MM, 3.0 * MM, z_in0 + cw, z_in1 - cw, None, None, None, None))
+
+    else:
+        cw = 3.0 * CM
+        xm = 0.0
+        for idx_f, (fx0, fx1, fy0, fy1) in enumerate([
+            (x_in0, xm + cw * 0.5, -2.6 * CM, -0.2 * CM),
+            (xm - cw * 0.5, x_in1, 0.2 * CM, 2.6 * CM),
+        ]):
+            ax0 = "in_left" if idx_f == 0 else None
+            ax1 = "in_right" if idx_f == 1 else None
+            folha.append((fx0, fx0 + cw, fy0, fy1, z_in0, z_in1, ax0, None, "in_bot", "in_top"))
+            folha.append((fx1 - cw, fx1, fy0, fy1, z_in0, z_in1, None, ax1, "in_bot", "in_top"))
+            folha.append((fx0 + cw, fx1 - cw, fy0, fy1, z_in0, z_in0 + cw, None, None, "in_bot", None))
+            folha.append((fx0 + cw, fx1 - cw, fy0, fy1, z_in1 - cw, z_in1, None, None, None, "in_top"))
+            vym = 0.5 * (fy0 + fy1)
+            vidro.append((fx0 + cw, fx1 - cw, vym - 3.0 * MM, vym + 3.0 * MM, z_in0 + cw, z_in1 - cw, None, None, None, None))
+
+    return {
+        "batente": batente,
+        "guarnicoes": [],
+        "folha": folha,
+        "vidro": vidro,
+        "ferragem": [],
+        "w_ft": W,
+        "h_ft": H,
+        "z0_ft": Z0,
+        "bw_ft": bw,
+    }
+
+
+# ==============================================================================
+# HELPERS REVIT FAMILY API
+# ==============================================================================
+
+def _sem_acentos_lower(texto):
+    s = unicode(texto or u"")
+    nkfd = unicodedata.normalize("NFKD", s)
+    return u"".join([c for c in nkfd if not unicodedata.combining(c)]).lower()
+
+
+def _extrair_ano_rft(caminho):
+    m = re.search(r"\br[vl]t[\s_-]*(\d{4})", unicode(caminho or u"").lower())
+    if m:
+        try:
+            return int(m.group(1))
+        except Exception:
+            pass
+    return 0
+
+
+def _selecionar_melhor_rft(candidatos, versao_revit=None, pasta_preferida=None):
+    """Seleciona o melhor arquivo .rft entre os candidatos."""
+    validos = []
+    v_int = None
+    try:
+        if versao_revit is not None:
+            v_int = int(versao_revit)
+    except Exception:
+        v_int = None
+
+    for p in candidatos or []:
+        if not p:
+            continue
+        ano = _extrair_ano_rft(p)
+        if v_int and v_int > 0 and ano > v_int:
+            continue
+        validos.append(p)
+
+    if not validos:
+        return u""
+
+    pref_norm = None
+    if pasta_preferida:
+        try:
+            pref_norm = os.path.normcase(os.path.abspath(unicode(pasta_preferida)))
+        except Exception:
+            pref_norm = None
+
+    def _score(p):
+        pl = unicode(p).lower()
+        ano = _extrair_ano_rft(p)
+        in_pref = 0
+        if pref_norm:
+            try:
+                p_norm = os.path.normcase(os.path.abspath(unicode(p)))
+                if p_norm.startswith(pref_norm):
+                    in_pref = 1
+            except Exception:
+                pass
+        exact_ver = 1 if (v_int and v_int > 0 and ano == v_int) else 0
+        not_backup = 0 if "backup" in pl else 1
+        is_pt = 1 if "portug" in pl else 0
+        return (in_pref, exact_ver, not_backup, is_pt, ano, pl)
+
+    validos.sort(key=_score, reverse=True)
+    return validos[0]
+
+
+def _encontrar_rft(categoria="porta", app=None, pastas_extras=None):
+    """Localiza o template .rft adequado consultando app.FamilyTemplatePath e unidades locais."""
+    if categoria == "porta":
+        nomes_alvo = set([u"porta metrica.rft", u"metric door.rft"])
+    elif categoria == "janela":
+        nomes_alvo = set([u"janela metrica.rft", u"metric window.rft"])
+    else:
+        nomes_alvo = set([u"modelo generico metrico.rft", u"metric generic model.rft"])
+
+    versao_revit = None
+    pasta_app = None
+    if app is not None:
+        try:
+            versao_revit = int(getattr(app, "VersionNumber", 0) or 0) or None
+        except Exception:
+            versao_revit = None
+        try:
+            pasta_app = getattr(app, "FamilyTemplatePath", None)
+        except Exception:
+            pasta_app = None
+
+    raizes = []
+    visto = set()
+
+    def _add_raiz(d):
+        if not d:
+            return
+        try:
+            nd = os.path.normcase(os.path.abspath(unicode(d)))
+        except Exception:
+            return
+        if nd not in visto and os.path.isdir(d):
+            visto.add(nd)
+            raizes.append(d)
+
+    for px in (pastas_extras or []):
+        _add_raiz(px)
+
+    if pasta_app:
+        _add_raiz(pasta_app)
+        try:
+            _add_raiz(os.path.dirname(unicode(pasta_app)))
+        except Exception:
+            pass
+
+    for env_var in ("PROGRAMDATA", "ALLUSERSPROFILE"):
+        pd = os.environ.get(env_var)
+        if pd:
+            autodesk_dir = os.path.join(pd, "Autodesk")
+            if os.path.isdir(autodesk_dir):
+                for pat in ("RVT *", "RLT *"):
+                    for bdir in glob.glob(os.path.join(autodesk_dir, pat, "Family Templates")):
+                        _add_raiz(bdir)
+
+    for letra in "CDEFGHIJKLMNOPQRSTUVWXYZ":
+        autodesk_dir = letra + ":\\ProgramData\\Autodesk"
+        if os.path.isdir(autodesk_dir):
+            for pat in ("RVT *", "RLT *"):
+                for bdir in glob.glob(os.path.join(autodesk_dir, pat, "Family Templates")):
+                    _add_raiz(bdir)
+
+    candidatos = []
+    vistos_arq = set()
+    for bdir in raizes:
+        for root, _, files in os.walk(bdir):
+            for fn in files:
+                if _sem_acentos_lower(fn) in nomes_alvo:
+                    full_p = os.path.join(root, fn)
+                    norm_p = os.path.normcase(os.path.abspath(full_p))
+                    if norm_p not in vistos_arq:
+                        vistos_arq.add(norm_p)
+                        candidatos.append(full_p)
+
+    return _selecionar_melhor_rft(candidatos, versao_revit=versao_revit, pasta_preferida=pasta_app)
+
+
+def _limpar_geometria_nativa_rft(fdoc):
+    """Remove extrusoes 3D nativas, SymbolicCurves e FilledRegions antigas do .rft."""
+    ids_apagar = []
+    try:
+        for gf in FilteredElementCollector(fdoc).OfClass(GenericForm).ToElements():
+            ids_apagar.append(gf.Id)
+    except Exception:
+        pass
+    try:
+        for ce in FilteredElementCollector(fdoc).OfClass(CurveElement).ToElements():
+            if isinstance(ce, SymbolicCurve):
+                ids_apagar.append(ce.Id)
+    except Exception:
+        pass
+    try:
+        for fr in FilteredElementCollector(fdoc).OfClass(FilledRegion).ToElements():
+            ids_apagar.append(fr.Id)
+    except Exception:
+        pass
+    for eid in ids_apagar:
+        try:
+            fdoc.Delete(eid)
+        except Exception:
+            pass
+
+
+def _garantir_nao_compartilhada(sub_doc):
+    """Define a subfamilia como nao compartilhada (FAMILY_SHARED = 0) para nao poluir quantitativos."""
+    try:
+        fam = sub_doc.OwnerFamily
+        if fam is not None:
+            ps = fam.get_Parameter(BuiltInParameter.FAMILY_SHARED)
+            if ps is not None and not ps.IsReadOnly:
+                ps.Set(0)
+    except Exception:
+        pass
+
+
+def _criar_extrusao_xz(fdoc, x0, x1, y0, y1, z0, z1, ancorar_y_zero=False):
+    """Cria extrusao retangular no plano XZ. Quando ancorar_y_zero=True, usa SketchPlane em Y=0
+    e define EXTRUSION_START_PARAM=y0 / EXTRUSION_END_PARAM=y1 para associacao parametrica direta.
+    """
+    if (x1 - x0) <= 1e-4 or (y1 - y0) <= 1e-4 or (z1 - z0) <= 1e-4:
+        return None
+    y_sp = 0.0 if ancorar_y_zero else float(y0)
+    ca = CurveArray()
+    p0 = XYZ(x0, y_sp, z0)
+    p1 = XYZ(x1, y_sp, z0)
+    p2 = XYZ(x1, y_sp, z1)
+    p3 = XYZ(x0, y_sp, z1)
+    ca.Append(Line.CreateBound(p0, p1))
+    ca.Append(Line.CreateBound(p1, p2))
+    ca.Append(Line.CreateBound(p2, p3))
+    ca.Append(Line.CreateBound(p3, p0))
+    caa = CurveArrArray()
+    caa.Append(ca)
+    sp = SketchPlane.Create(fdoc, Plane.CreateByNormalAndOrigin(XYZ.BasisY, XYZ(0.0, y_sp, 0.0)))
+    ex = fdoc.FamilyCreate.NewExtrusion(True, caa, sp, float(y1 - y_sp) if ancorar_y_zero else float(y1 - y0))
+    if ex is not None and ancorar_y_zero:
+        try:
+            ps = ex.get_Parameter(BuiltInParameter.EXTRUSION_START_PARAM)
+            pe = ex.get_Parameter(BuiltInParameter.EXTRUSION_END_PARAM)
+            if ps is not None and not ps.IsReadOnly:
+                ps.Set(float(y0))
+            if pe is not None and not pe.IsReadOnly:
+                pe.Set(float(y1))
+        except Exception:
+            pass
+    return ex
+
+
+def _criar_extrusao_xz_com_furo(fdoc, x0, x1, z0, z1, fx0, fx1, fz0, fz1, y0, y1, ancorar_y_zero=False):
+    """Cria extrusao retangular monolitica no plano XZ com abertura retangular interna (2 loops),
+    evitando linhas de emenda na face da folha com visor.
+    """
+    if (x1 - x0) <= 1e-4 or (z1 - z0) <= 1e-4 or (y1 - y0) <= 1e-4 or (fx1 - fx0) <= 1e-4 or (fz1 - fz0) <= 1e-4:
+        return None
+    if not (fx0 > x0 + 1e-4 and fx1 < x1 - 1e-4 and fz0 > z0 + 1e-4 and fz1 < z1 - 1e-4):
+        return _criar_extrusao_xz(fdoc, x0, x1, y0, y1, z0, z1, ancorar_y_zero=ancorar_y_zero)
+    y_sp = 0.0 if ancorar_y_zero else float(y0)
+
+    ca_ext = CurveArray()
+    pe0 = XYZ(x0, y_sp, z0)
+    pe1 = XYZ(x1, y_sp, z0)
+    pe2 = XYZ(x1, y_sp, z1)
+    pe3 = XYZ(x0, y_sp, z1)
+    ca_ext.Append(Line.CreateBound(pe0, pe1))
+    ca_ext.Append(Line.CreateBound(pe1, pe2))
+    ca_ext.Append(Line.CreateBound(pe2, pe3))
+    ca_ext.Append(Line.CreateBound(pe3, pe0))
+
+    ca_int = CurveArray()
+    pi0 = XYZ(fx0, y_sp, fz0)
+    pi1 = XYZ(fx0, y_sp, fz1)
+    pi2 = XYZ(fx1, y_sp, fz1)
+    pi3 = XYZ(fx1, y_sp, fz0)
+    ca_int.Append(Line.CreateBound(pi0, pi1))
+    ca_int.Append(Line.CreateBound(pi1, pi2))
+    ca_int.Append(Line.CreateBound(pi2, pi3))
+    ca_int.Append(Line.CreateBound(pi3, pi0))
+
+    caa = CurveArrArray()
+    caa.Append(ca_ext)
+    caa.Append(ca_int)
+    sp = SketchPlane.Create(fdoc, Plane.CreateByNormalAndOrigin(XYZ.BasisY, XYZ(0.0, y_sp, 0.0)))
+    ex = fdoc.FamilyCreate.NewExtrusion(True, caa, sp, float(y1 - y_sp) if ancorar_y_zero else float(y1 - y0))
+    if ex is not None and ancorar_y_zero:
+        try:
+            ps = ex.get_Parameter(BuiltInParameter.EXTRUSION_START_PARAM)
+            pe = ex.get_Parameter(BuiltInParameter.EXTRUSION_END_PARAM)
+            if ps is not None and not ps.IsReadOnly:
+                ps.Set(float(y0))
+            if pe is not None and not pe.IsReadOnly:
+                pe.Set(float(y1))
+        except Exception:
+            pass
+    return ex
+
+
+def _criar_extrusao_poligono_xz(fdoc, pts_xz, y0, y1, ancorar_y_zero=False):
+    if len(pts_xz) < 3 or (y1 - y0) <= 1e-4:
+        return None
+    y_sp = 0.0 if ancorar_y_zero else float(y0)
+    ca = CurveArray()
+    n = len(pts_xz)
+    for i in range(n):
+        xa, za = pts_xz[i]
+        xb, zb = pts_xz[(i + 1) % n]
+        pa = XYZ(float(xa), y_sp, float(za))
+        pb = XYZ(float(xb), y_sp, float(zb))
+        if pa.DistanceTo(pb) > 1e-4:
+            ca.Append(Line.CreateBound(pa, pb))
+    caa = CurveArrArray()
+    caa.Append(ca)
+    sp = SketchPlane.Create(fdoc, Plane.CreateByNormalAndOrigin(XYZ.BasisY, XYZ(0.0, y_sp, 0.0)))
+    ex = fdoc.FamilyCreate.NewExtrusion(True, caa, sp, float(y1 - y_sp) if ancorar_y_zero else float(y1 - y0))
+    if ex is not None and ancorar_y_zero:
+        try:
+            ps = ex.get_Parameter(BuiltInParameter.EXTRUSION_START_PARAM)
+            pe = ex.get_Parameter(BuiltInParameter.EXTRUSION_END_PARAM)
+            if ps is not None and not ps.IsReadOnly:
+                ps.Set(float(y0))
+            if pe is not None and not pe.IsReadOnly:
+                pe.Set(float(y1))
+        except Exception:
+            pass
+    return ex
+
+
+def _criar_extrusao_cilindro_xz(fdoc, cx, cz, raio, y0, y1):
+    """Cria cilindro circular no plano XZ extrudado ao longo de +Y (rosetas e suportes redondos)."""
+    r = float(raio)
+    if r <= 1e-4 or (y1 - y0) <= 1e-4:
+        return None
+    ca = CurveArray()
+    p_esq = XYZ(float(cx) - r, float(y0), float(cz))
+    p_dir = XYZ(float(cx) + r, float(y0), float(cz))
+    p_sup = XYZ(float(cx), float(y0), float(cz) + r)
+    p_inf = XYZ(float(cx), float(y0), float(cz) - r)
+    ca.Append(Arc.Create(p_esq, p_dir, p_sup))
+    ca.Append(Arc.Create(p_dir, p_esq, p_inf))
+    caa = CurveArrArray()
+    caa.Append(ca)
+    sp = SketchPlane.Create(fdoc, Plane.CreateByNormalAndOrigin(XYZ.BasisY, XYZ(0.0, float(y0), 0.0)))
+    return fdoc.FamilyCreate.NewExtrusion(True, caa, sp, float(y1 - y0))
+
+
+def _criar_extrusao_poligono_xy(fdoc, pts_xy, z0, z1):
+    """Extruda um poligono fechado no plano XY ao longo de +Z (respeitando profundidade minima > 1/32 pol.)."""
+    dz = float(z1 - z0)
+    if len(pts_xy) < 3 or dz <= 1e-4:
+        return None
+    if dz < 1.0 * MM:
+        dz = 1.0 * MM
+    ca = CurveArray()
+    n = len(pts_xy)
+    for i in range(n):
+        xa, ya = pts_xy[i]
+        xb, yb = pts_xy[(i + 1) % n]
+        pa = XYZ(float(xa), float(ya), float(z0))
+        pb = XYZ(float(xb), float(yb), float(z0))
+        if pa.DistanceTo(pb) > 1e-4:
+            ca.Append(Line.CreateBound(pa, pb))
+    caa = CurveArrArray()
+    caa.Append(ca)
+    sp = SketchPlane.Create(fdoc, Plane.CreateByNormalAndOrigin(XYZ.BasisZ, XYZ(0.0, 0.0, float(z0))))
+    return fdoc.FamilyCreate.NewExtrusion(True, caa, sp, dz)
+
+
+def _unir_geometrias_lista(target_doc, lista_extrusoes):
+    """Une solidos adjacentes via JoinGeometryUtils para eliminar linhas de emenda no 3D/Elevacao."""
+    validas = [e for e in (lista_extrusoes or []) if e is not None]
+    if len(validas) < 2:
+        return
+    base = validas[0]
+    for outro in validas[1:]:
+        try:
+            if not JoinGeometryUtils.AreElementsJoined(target_doc, base, outro):
+                JoinGeometryUtils.JoinGeometry(target_doc, base, outro)
+        except Exception:
+            pass
+
+
+def _nome_elemento(el):
+    """Obtem o nome de qualquer Element/ElementType/FamilySymbol/Category com seguranca no IronPython."""
+    if el is None:
+        return u""
+    try:
+        nm = el.Name
+        if nm is not None:
+            return unicode(nm)
+    except Exception:
+        pass
+    try:
+        nm = Element.Name.__get__(el)
+        if nm is not None:
+            return unicode(nm)
+    except Exception:
+        pass
+    for bip_attr in ("SYMBOL_NAME_PARAM", "ALL_MODEL_TYPE_NAME", "DATUM_TEXT"):
+        try:
+            bip = getattr(BuiltInParameter, bip_attr, None)
+            if bip is not None:
+                p = el.get_Parameter(bip)
+                if p is not None and p.AsString():
+                    return unicode(p.AsString())
+        except Exception:
+            pass
+    return u""
+
+
+def _obter_ou_criar_material(fdoc, nome, rgb, transp=0, smooth=50):
+    mat = None
+    for m in FilteredElementCollector(fdoc).OfClass(Material).ToElements():
+        if _nome_elemento(m).lower() == unicode(nome).lower():
+            mat = m
+            break
+    if mat is None:
+        try:
+            mid = Material.Create(fdoc, nome)
+            mat = fdoc.GetElement(mid)
+        except Exception:
+            return None
+    if mat is not None:
+        try:
+            col = Color(int(rgb[0]), int(rgb[1]), int(rgb[2]))
+            mat.Color = col
+            mat.Transparency = max(0, min(100, int(transp)))
+            mat.Smoothness = max(0, min(100, int(smooth)))
+            for fp in FilteredElementCollector(fdoc).OfClass(FillPatternElement).ToElements():
+                pat = fp.GetFillPattern()
+                if pat is not None and pat.IsSolidFill:
+                    if transp == 0:
+                        try:
+                            mat.CutBackgroundPatternId = fp.Id
+                            mat.CutBackgroundPatternColor = col
+                        except Exception:
+                            pass
+                        try:
+                            mat.CutForegroundPatternId = ElementId.InvalidElementId
+                        except Exception:
+                            pass
+                    break
+        except Exception:
+            pass
+    return mat
+
+
+def _garantir_padrao_linha_tracejado(target_doc, nome_padrao=LINEPAT_GIRO_NOME, dash_mm=2.0, space_mm=1.4):
+    """Localiza ou cria/atualiza um LinePatternElement tracejado no documento (em mm na escala do papel)."""
+    lp_novo = None
+    try:
+        segs = NetList[LinePatternSegment]()
+        segs.Add(LinePatternSegment(LinePatternSegmentType.Dash, float(dash_mm) * MM))
+        segs.Add(LinePatternSegment(LinePatternSegmentType.Space, float(space_mm) * MM))
+        lp_novo = LinePattern(nome_padrao)
+        lp_novo.SetSegments(segs)
+    except Exception:
+        lp_novo = None
+
+    for lpe in FilteredElementCollector(target_doc).OfClass(LinePatternElement).ToElements():
+        if _nome_elemento(lpe).lower() == unicode(nome_padrao).lower():
+            if lp_novo is not None:
+                try:
+                    lpe.SetLinePattern(lp_novo)
+                except Exception:
+                    pass
+            return lpe
+    if lp_novo is not None:
+        try:
+            return LinePatternElement.Create(target_doc, lp_novo)
+        except Exception:
+            pass
+    for lpe in FilteredElementCollector(target_doc).OfClass(LinePatternElement).ToElements():
+        nm = _nome_elemento(lpe).lower()
+        if "dash" in nm or "tracejad" in nm or "ocult" in nm or "hidden" in nm:
+            return lpe
+    return None
+
+
+def _garantir_subcategoria_tracejada(target_doc, nome_subcat, nome_padrao, cor_rgb=(55, 55, 55), cat_pai=None, dash_mm=2.0, space_mm=1.4):
+    """Cria/configura uma subcategoria de linhas tracejadas com espessura 1."""
+    try:
+        if cat_pai is None:
+            if target_doc.IsFamilyDocument:
+                cat_pai = target_doc.OwnerFamily.FamilyCategory
+            else:
+                cat_pai = target_doc.Settings.Categories.get_Item(BuiltInCategory.OST_Doors)
+        if cat_pai is None:
+            return None
+        sub = None
+        for s in cat_pai.SubCategories:
+            if _nome_elemento(s).lower() == unicode(nome_subcat).lower():
+                sub = s
+                break
+        if sub is None:
+            sub = target_doc.Settings.Categories.NewSubcategory(cat_pai, nome_subcat)
+        if sub is not None:
+            try:
+                sub.LineColor = Color(int(cor_rgb[0]), int(cor_rgb[1]), int(cor_rgb[2]))
+            except Exception:
+                pass
+            try:
+                sub.SetLineWeight(1, GraphicsStyleType.Projection)
+            except Exception:
+                pass
+            lpe = _garantir_padrao_linha_tracejado(target_doc, nome_padrao=nome_padrao, dash_mm=dash_mm, space_mm=space_mm)
+            if lpe is not None:
+                try:
+                    sub.SetLinePatternId(lpe.Id, GraphicsStyleType.Projection)
+                except Exception:
+                    pass
+        return sub
+    except Exception:
+        return None
+
+
+def _garantir_subcategoria_giro_tracejada(target_doc, cat_pai=None):
+    return _garantir_subcategoria_tracejada(
+        target_doc, SUBCAT_GIRO_NOME, LINEPAT_GIRO_NOME, cor_rgb=(55, 55, 55), cat_pai=cat_pai, dash_mm=2.0, space_mm=1.4
+    )
+
+
+def _garantir_subcategoria_proj_abertura_tracejada(target_doc, cat_pai=None):
+    return _garantir_subcategoria_tracejada(
+        target_doc, SUBCAT_PROJ_NOME, LINEPAT_PROJ_NOME, cor_rgb=(70, 70, 70), cat_pai=cat_pai, dash_mm=2.2, space_mm=1.6
+    )
+
+
+def _obter_subcategoria(fdoc, nomes_possiveis):
+    try:
+        cat = fdoc.OwnerFamily.FamilyCategory
+        if cat is None:
+            return None
+        alvos = [unicode(n).lower() for n in nomes_possiveis]
+        for sub in cat.SubCategories:
+            sn = _nome_elemento(sub).lower()
+            for a in alvos:
+                if a in sn:
+                    return sub
+    except Exception:
+        pass
+    return None
+
+
+def _criar_param_material(fdoc, nome, mat_default=None, is_instance=False):
+    fm = fdoc.FamilyManager
+    fp = None
+    for p in fm.Parameters:
+        if p.Definition.Name == nome:
+            fp = p
+            break
+    if fp is None:
+        try:
+            fp = fm.AddParameter(nome, GroupTypeId.Materials, SpecTypeId.Reference.Material, bool(is_instance))
+        except Exception:
+            try:
+                fp = fm.AddParameter(nome, BuiltInParameterGroup.PG_MATERIALS, ParameterType.Material, bool(is_instance))
+            except Exception:
+                fp = None
+    if fp is not None and mat_default is not None:
+        try:
+            fm.Set(fp, mat_default.Id)
+        except Exception:
+            pass
+    return fp
+
+
+def _obter_grupo_forge(grupo_tipo="geometry"):
+    """Mapeia nomes logicos de grupo de parametro para ForgeTypeId (Revit 2022-2026).
+    Para 'other' ('Outros'), retorna ForgeTypeId(u'') evitando cair em Cotas (Geometry).
+    """
+    if grupo_tipo == "other":
+        ft_cls = globals().get("ForgeTypeId", None)
+        if ft_cls is not None and callable(ft_cls):
+            try:
+                return ft_cls(u"")
+            except Exception:
+                pass
+        return getattr(GroupTypeId, "Other", GroupTypeId.Geometry)
+    if grupo_tipo == "construction":
+        return GroupTypeId.Construction
+    if grupo_tipo == "constraints":
+        return getattr(GroupTypeId, "Constraints", GroupTypeId.Geometry)
+    if grupo_tipo == "graphics":
+        return GroupTypeId.Graphics
+    if grupo_tipo == "visibility":
+        return getattr(GroupTypeId, "Visibility", GroupTypeId.Graphics)
+    return GroupTypeId.Geometry
+
+
+def _obter_grupo_legado(grupo_tipo="geometry"):
+    mapa = {
+        "geometry": "PG_GEOMETRY",
+        "construction": "PG_CONSTRUCTION",
+        "constraints": "PG_CONSTRAINTS",
+        "graphics": "PG_GRAPHICS",
+        "visibility": "PG_VISIBILITY",
+        "other": "INVALID",
+    }
+    attr_old = mapa.get(grupo_tipo, "PG_GEOMETRY")
+    return getattr(BuiltInParameterGroup, attr_old, BuiltInParameterGroup.PG_GEOMETRY)
+
+
+def _criar_param_comprimento(fdoc, nome, valor_ft, grupo_tipo="geometry", is_instance=False, formula_str=None):
+    """Cria parametro de Comprimento editavel e aplica valor + formula opcional."""
+    fm = fdoc.FamilyManager
+    fp = None
+    for p in fm.Parameters:
+        if p.Definition.Name == nome:
+            fp = p
+            break
+    if fp is None:
+        inst_flag = bool(is_instance)
+        for tentativa in range(3):
+            try:
+                if tentativa == 0:
+                    grp = _obter_grupo_forge(grupo_tipo)
+                    fp = fm.AddParameter(nome, grp, SpecTypeId.Length, inst_flag)
+                    break
+                elif tentativa == 1:
+                    grp_l = _obter_grupo_legado(grupo_tipo)
+                    fp = fm.AddParameter(nome, grp_l, ParameterType.Length, inst_flag)
+                    break
+                else:
+                    fp = fm.AddParameter(nome, GroupTypeId.Geometry, SpecTypeId.Length, inst_flag)
+                    break
+            except Exception:
+                continue
+    if fp is not None:
+        try:
+            fm.Set(fp, float(valor_ft))
+        except Exception:
+            pass
+        if formula_str:
+            try:
+                fm.SetFormula(fp, unicode(formula_str))
+            except Exception:
+                pass
+    return fp
+
+
+def _criar_param_angulo(fdoc, nome, valor_rad, grupo_tipo="graphics", is_instance=True, formula_str=None):
+    """Cria parametro de Angulo (radianos internos) e aplica valor + formula opcional."""
+    fm = fdoc.FamilyManager
+    fp = None
+    for p in fm.Parameters:
+        if p.Definition.Name == nome:
+            fp = p
+            break
+    if fp is None:
+        inst_flag = bool(is_instance)
+        spec_ang = getattr(SpecTypeId, "Angle", None) if "SpecTypeId" in globals() else None
+        for tentativa in range(3):
+            try:
+                if tentativa == 0 and spec_ang is not None:
+                    grp = _obter_grupo_forge(grupo_tipo)
+                    fp = fm.AddParameter(nome, grp, spec_ang, inst_flag)
+                    break
+                elif tentativa == 1 and "ParameterType" in globals():
+                    grp_l = _obter_grupo_legado(grupo_tipo)
+                    fp = fm.AddParameter(nome, grp_l, ParameterType.Angle, inst_flag)
+                    break
+                elif spec_ang is not None:
+                    fp = fm.AddParameter(nome, GroupTypeId.Geometry, spec_ang, inst_flag)
+                    break
+            except Exception:
+                continue
+    if fp is not None:
+        try:
+            fm.Set(fp, float(valor_rad))
+        except Exception:
+            pass
+        if formula_str:
+            try:
+                fm.SetFormula(fp, unicode(formula_str))
+            except Exception:
+                pass
+    return fp
+
+
+def _criar_param_inteiro(fdoc, nome, valor_int, is_instance=False, grupo_tipo="construction"):
+    fm = fdoc.FamilyManager
+    fp = None
+    for p in fm.Parameters:
+        if p.Definition.Name == nome:
+            fp = p
+            break
+    if fp is None:
+        inst_flag = bool(is_instance)
+        for tentativa in range(3):
+            try:
+                if tentativa == 0:
+                    grp = _obter_grupo_forge(grupo_tipo)
+                    fp = fm.AddParameter(nome, grp, SpecTypeId.Int.Integer, inst_flag)
+                    break
+                elif tentativa == 1:
+                    grp_l = _obter_grupo_legado(grupo_tipo)
+                    fp = fm.AddParameter(nome, grp_l, ParameterType.Integer, inst_flag)
+                    break
+                else:
+                    fp = fm.AddParameter(nome, GroupTypeId.Construction, SpecTypeId.Int.Integer, inst_flag)
+                    break
+            except Exception:
+                continue
+    if fp is not None:
+        try:
+            fm.Set(fp, int(valor_int))
+        except Exception:
+            pass
+    return fp
+
+
+def _criar_param_booleano(fdoc, nome, grupo_tipo="construction", valor_padrao=True, is_instance=False):
+    fm = fdoc.FamilyManager
+    for p in fm.Parameters:
+        if p.Definition.Name == nome:
+            return p
+    fp = None
+    inst_flag = bool(is_instance)
+    for tentativa in range(3):
+        try:
+            if tentativa == 0:
+                grp = _obter_grupo_forge(grupo_tipo)
+                fp = fm.AddParameter(nome, grp, SpecTypeId.Boolean.YesNo, inst_flag)
+                break
+            elif tentativa == 1:
+                grp_old = _obter_grupo_legado(grupo_tipo)
+                fp = fm.AddParameter(nome, grp_old, ParameterType.YesNo, inst_flag)
+                break
+            else:
+                fp = fm.AddParameter(nome, GroupTypeId.Construction, SpecTypeId.Boolean.YesNo, inst_flag)
+                break
+        except Exception:
+            continue
+    if fp is not None:
+        try:
+            fm.Set(fp, 1 if valor_padrao else 0)
+        except Exception:
+            pass
+    return fp
+
+
+def _criar_param_visibilidade(fdoc, nome):
+    fm = fdoc.FamilyManager
+    for p in fm.Parameters:
+        if p.Definition.Name == nome:
+            return p
+    try:
+        return fm.AddParameter(nome, GroupTypeId.Visibility, SpecTypeId.Boolean.YesNo, False)
+    except Exception:
+        try:
+            return fm.AddParameter(nome, BuiltInParameterGroup.PG_VISIBILITY, ParameterType.YesNo, False)
+        except Exception:
+            return None
+
+
+def _criar_param_tipo_familia(fdoc, nome, cat_alvo, is_instance=False):
+    """Cria parametro de tipo de familia aninhada (Category) compativel com Revit 2021-2026."""
+    fm = fdoc.FamilyManager
+    for p in fm.Parameters:
+        if p.Definition.Name == nome:
+            return p
+    if cat_alvo is None:
+        return None
+    inst_flag = bool(is_instance)
+    try:
+        return fm.AddParameter(nome, GroupTypeId.Construction, cat_alvo, inst_flag)
+    except Exception:
+        pass
+    try:
+        return fm.AddParameter(nome, GroupTypeId.Construction, cat_alvo.Id, inst_flag)
+    except Exception:
+        pass
+    try:
+        return fm.AddParameter(nome, GroupTypeId.Data, cat_alvo, inst_flag)
+    except Exception:
+        pass
+    try:
+        return fm.AddParameter(nome, BuiltInParameterGroup.PG_CONSTRUCTION, cat_alvo, inst_flag)
+    except Exception:
+        return None
+
+
+def _inserir_instancia_aninhada(fdoc, pt, sym, v_plan=None):
+    """Insere FamilyInstance aninhada com fallback de GenLevel caso o template exija nivel."""
+    if sym is None:
+        return None
+    try:
+        if not sym.IsActive:
+            sym.Activate()
+    except Exception:
+        pass
+    try:
+        return fdoc.FamilyCreate.NewFamilyInstance(pt, sym, StructuralType.NonStructural)
+    except Exception:
+        pass
+    try:
+        lvl = getattr(v_plan, "GenLevel", None) if v_plan is not None else None
+        if lvl is not None:
+            return fdoc.FamilyCreate.NewFamilyInstance(pt, sym, lvl, StructuralType.NonStructural)
+    except Exception:
+        pass
+    return None
+
+
+def _associar_param_elemento(fdoc, elem, param_elem_ou_bip, fam_param):
+    if elem is None or fam_param is None:
+        return False
+    try:
+        if isinstance(param_elem_ou_bip, Parameter):
+            p = param_elem_ou_bip
+        elif isinstance(param_elem_ou_bip, (type(u""), str)):
+            p = elem.LookupParameter(unicode(param_elem_ou_bip))
+            if p is None and hasattr(elem, "get_Parameter"):
+                try:
+                    p = elem.get_Parameter(param_elem_ou_bip)
+                except Exception:
+                    p = None
+        else:
+            p = elem.get_Parameter(param_elem_ou_bip)
+        if p is not None and not p.IsReadOnly:
+            if not hasattr(fdoc.FamilyManager, "CanElementParameterBeAssociated") or fdoc.FamilyManager.CanElementParameterBeAssociated(p):
+                fdoc.FamilyManager.AssociateElementParameterToFamilyParameter(p, fam_param)
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def _associar_tipo_instancia_aninhada(fdoc, inst, fam_param):
+    """Associa o parametro de tipo de uma FamilyInstance aninhada ao parametro de familia."""
+    if inst is None or fam_param is None:
+        return False
+    for bip_name in ("ELEM_FAMILY_AND_TYPE_PARAM", "ELEM_TYPE_PARAM"):
+        bip = getattr(BuiltInParameter, bip_name, None)
+        if bip is not None and _associar_param_elemento(fdoc, inst, bip, fam_param):
+            return True
+    return False
+
+
+def _associar_extrusao_y(fdoc, extr, p_y0, p_y1):
+    """Associa EXTRUSION_START_PARAM e EXTRUSION_END_PARAM aos parametros de profundidade."""
+    if extr is None:
+        return
+    if p_y0 is not None:
+        _associar_param_elemento(fdoc, extr, BuiltInParameter.EXTRUSION_START_PARAM, p_y0)
+    if p_y1 is not None:
+        _associar_param_elemento(fdoc, extr, BuiltInParameter.EXTRUSION_END_PARAM, p_y1)
+
+
+def _associar_visibilidade(fdoc, elem, p_vis):
+    if elem is None or p_vis is None:
+        return
+    _associar_param_elemento(fdoc, elem, BuiltInParameter.IS_VISIBLE_PARAM, p_vis)
+
+
+def _ocultar_total_em_planta(extr):
+    """Oculta solido 3D da porta na vista de Planta (projecao e plano de corte a 1,20 m)."""
+    if extr is None:
+        return
+    try:
+        vis = extr.GetVisibility()
+        vis.IsShownInTopBottom = False
+        try:
+            if hasattr(vis, "IsShownInPlanRCPCut"):
+                vis.IsShownInPlanRCPCut = False
+        except Exception:
+            pass
+        extr.SetVisibility(vis)
+    except Exception:
+        pass
+
+
+def _mostrar_apenas_corte_em_planta(extr):
+    """Mantem montantes verticais do marco visiveis em 3D/Elevacoes e cortados em Planta."""
+    if extr is None:
+        return
+    try:
+        vis = extr.GetVisibility()
+        vis.IsShownInTopBottom = False
+        try:
+            if hasattr(vis, "IsShownInPlanRCPCut"):
+                vis.IsShownInPlanRCPCut = True
+        except Exception:
+            pass
+        extr.SetVisibility(vis)
+    except Exception:
+        pass
+
+
+def _mostrar_corte_apenas_nivel_alto(extr):
+    """Guarnicoes verticais em Planta/3D: ocultas nos niveis Baixo/Medio e visiveis apenas no Alto."""
+    if extr is None:
+        return
+    try:
+        vis = extr.GetVisibility()
+        vis.IsShownInTopBottom = False
+        try:
+            if hasattr(vis, "IsShownInPlanRCPCut"):
+                vis.IsShownInPlanRCPCut = True
+        except Exception:
+            pass
+        vis.IsShownInCoarse = False
+        vis.IsShownInMedium = False
+        vis.IsShownInFine = True
+        extr.SetVisibility(vis)
+    except Exception:
+        pass
+
+
+def _mostrar_planta_projecao_nivel_alto(elem):
+    """Guarnicoes verticais em subfamilia aninhada: projecao visivel em Planta e 3D apenas no Alto."""
+    if elem is None:
+        return
+    try:
+        vis = elem.GetVisibility()
+        vis.IsShownInTopBottom = True
+        try:
+            if hasattr(vis, "IsShownInPlanRCPCut"):
+                vis.IsShownInPlanRCPCut = True
+        except Exception:
+            pass
+        vis.IsShownInCoarse = False
+        vis.IsShownInMedium = False
+        vis.IsShownInFine = True
+        elem.SetVisibility(vis)
+    except Exception:
+        pass
+
+
+def _ocultar_planta_apenas_nivel_alto(extr):
+    """Travessa superior da guarnicao: oculta em Planta e visivel em 3D/Elevacao apenas no Alto."""
+    if extr is None:
+        return
+    try:
+        vis = extr.GetVisibility()
+        vis.IsShownInTopBottom = False
+        try:
+            if hasattr(vis, "IsShownInPlanRCPCut"):
+                vis.IsShownInPlanRCPCut = False
+        except Exception:
+            pass
+        vis.IsShownInCoarse = False
+        vis.IsShownInMedium = False
+        vis.IsShownInFine = True
+        extr.SetVisibility(vis)
+    except Exception:
+        pass
+
+
+def _definir_visibilidade_apenas_elevacao_xz(elem):
+    """Configura linhas simbolicas verticais para aparecer apenas em vistas frontais/posteriores."""
+    if elem is None:
+        return
+    try:
+        vis = elem.GetVisibility()
+        vis.IsShownInTopBottom = False
+        vis.IsShownInFrontBack = True
+        vis.IsShownInLeftRight = False
+        vis.IsShownInCoarse = True
+        vis.IsShownInMedium = True
+        vis.IsShownInFine = True
+        elem.SetVisibility(vis)
+    except Exception:
+        pass
+
+
+def _aplicar_mat_e_subcat(fdoc, elem, fam_param, mat_default=None, subcat=None, modo_planta="normal"):
+    if elem is None:
+        return
+    if subcat is not None:
+        try:
+            elem.Subcategory = subcat
+        except Exception:
+            pass
+    if modo_planta == "ocultar_total":
+        _ocultar_total_em_planta(elem)
+    elif modo_planta == "apenas_corte":
+        _mostrar_apenas_corte_em_planta(elem)
+    elif modo_planta == "corte_alto":
+        _mostrar_corte_apenas_nivel_alto(elem)
+    elif modo_planta == "projecao_alto":
+        _mostrar_planta_projecao_nivel_alto(elem)
+    elif modo_planta == "ocultar_planta_alto":
+        _ocultar_planta_apenas_nivel_alto(elem)
+    try:
+        p = elem.get_Parameter(BuiltInParameter.MATERIAL_ID_PARAM)
+        if p is not None and not p.IsReadOnly:
+            if mat_default is not None:
+                try:
+                    p.Set(mat_default.Id)
+                except Exception:
+                    pass
+            if fam_param is not None:
+                fdoc.FamilyManager.AssociateElementParameterToFamilyParameter(p, fam_param)
+    except Exception:
+        pass
+
+
+def _encontrar_vistas_alinhamento(fdoc):
+    """Retorna (v_plan, v_elev_frontal) garantindo elevacao perpendicular a parede (Normal Y)."""
+    v_plan = None
+    v_elev_y = None
+    v_elev_any = None
+    for v in FilteredElementCollector(fdoc).OfClass(View).ToElements():
+        if getattr(v, "IsTemplate", False):
+            continue
+        if v.ViewType == ViewType.FloorPlan and v_plan is None:
+            v_plan = v
+        elif v.ViewType == ViewType.Elevation:
+            if v_elev_any is None:
+                v_elev_any = v
+            vdir = getattr(v, "ViewDirection", None)
+            if vdir is not None and abs(abs(vdir.Y) - 1.0) < 0.05 and v_elev_y is None:
+                v_elev_y = v
+    return (v_plan, v_elev_y if v_elev_y is not None else v_elev_any)
+
+
+def _obter_sketch_plane_planta(fdoc, v_plan):
+    sp = getattr(v_plan, "SketchPlane", None) if v_plan is not None else None
+    if sp is not None:
+        return sp
+    try:
+        for s in FilteredElementCollector(fdoc).OfClass(SketchPlane).ToElements():
+            pl = s.GetPlane()
+            if abs(pl.Normal.Z) > 0.99 and abs(pl.Origin.Z) < 1e-3:
+                return s
+    except Exception:
+        pass
+    try:
+        if v_plan is not None and getattr(v_plan, "GenLevel", None) is not None:
+            return SketchPlane.Create(fdoc, v_plan.GenLevel.GetPlaneReference())
+    except Exception:
+        pass
+    try:
+        return SketchPlane.Create(fdoc, Plane.CreateByNormalAndOrigin(XYZ.BasisZ, XYZ.Zero))
+    except Exception:
+        return None
+
+
+def _obter_sketch_plane_elevacao_frontal(fdoc):
+    """Localiza o ReferencePlane central paralelo a parede (Y=0) para linhas simbolicas em Cortes/Elevacoes."""
+    try:
+        for rp in FilteredElementCollector(fdoc).OfClass(ReferencePlane).ToElements():
+            n = rp.Normal
+            b = rp.BubbleEnd
+            if abs(abs(n.Y) - 1.0) < 0.05 and abs(b.Y) < 0.05:
+                return SketchPlane.Create(fdoc, rp.GetReference())
+    except Exception:
+        pass
+    try:
+        return SketchPlane.Create(fdoc, Plane.CreateByNormalAndOrigin(XYZ.BasisY, XYZ.Zero))
+    except Exception:
+        return None
+
+
+def _criar_regiao_mascara_poligono_2d(fdoc, sp, v_plan, pts_xy, sub_panel=None):
+    """Cria uma MaskingRegion 2D branca no plano XY para qualquer poligono fechado."""
+    if NetList is None or not pts_xy or len(pts_xy) < 3:
+        return None
+    cl = CurveLoop()
+    n = len(pts_xy)
+    for i in range(n):
+        xa, ya = pts_xy[i]
+        xb, yb = pts_xy[(i + 1) % n]
+        pa = XYZ(float(xa), float(ya), 0.0)
+        pb = XYZ(float(xb), float(yb), 0.0)
+        if pa.DistanceTo(pb) > 1e-4:
+            cl.Append(Line.CreateBound(pa, pb))
+    loops = NetList[CurveLoop]()
+    loops.Add(cl)
+
+    reg = None
+    if hasattr(FilledRegion, "CreateMaskingRegion"):
+        try:
+            reg = FilledRegion.CreateMaskingRegion(fdoc, sp, loops)
+        except Exception:
+            reg = None
+        if reg is None and v_plan is not None:
+            try:
+                reg = FilledRegion.CreateMaskingRegion(fdoc, v_plan.Id, loops)
+            except Exception:
+                reg = None
+
+    if reg is not None:
+        try:
+            vis = reg.GetVisibility()
+            vis.IsShownInTopBottom = True
+            vis.IsShownInFrontBack = False
+            vis.IsShownInLeftRight = False
+            reg.SetVisibility(vis)
+        except Exception:
+            pass
+        if sub_panel is not None:
+            try:
+                gs = sub_panel.GetGraphicsStyle(GraphicsStyleType.Projection)
+                if gs is not None:
+                    reg.SetLineStyleId(gs.Id)
+            except Exception:
+                pass
+    return reg
+
+
+def _criar_regiao_mascara_folha_2d(fdoc, sp, v_plan, rect_xy, sub_panel=None):
+    """Cria uma MaskingRegion 2D branca no plano XY para vistas em Planta."""
+    x0, y0, x1, y1 = rect_xy
+    return _criar_regiao_mascara_poligono_2d(
+        fdoc, sp, v_plan, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], sub_panel=sub_panel
+    )
+
+
+def _aplicar_subcat_curva(el, subcat):
+    """Aplica o GraphicsStyle de projecao da subcategoria em SymbolicCurve/CurveElement."""
+    if el is None or subcat is None:
+        return False
+    gs = None
+    try:
+        gs = subcat.GetGraphicsStyle(GraphicsStyleType.Projection)
+    except Exception:
+        gs = None
+    if gs is not None:
+        try:
+            el.Subcategory = gs
+            return True
+        except Exception:
+            pass
+        try:
+            el.LineStyle = gs
+            return True
+        except Exception:
+            pass
+    try:
+        el.Subcategory = subcat
+        return True
+    except Exception:
+        return False
+
+
+def _desenhar_simbologia_planta_2d(fdoc, v_plan, simb_2d, sub_panel, sub_swing_dashed, p_vis_planta=None):
+    """Desenha apenas a simbologia 2D de Planta (MaskingRegion + arcos/trilhos/setas tracejadas)."""
+    sp = _obter_sketch_plane_planta(fdoc, v_plan)
+    if sp is None or not simb_2d:
+        return
+
+    def _sc(crv, subcat=None):
+        try:
+            el = fdoc.FamilyCreate.NewSymbolicCurve(crv, sp)
+            if el is not None and subcat is not None:
+                _aplicar_subcat_curva(el, subcat)
+            return el
+        except Exception:
+            return None
+
+    polys = simb_2d.get("folhas_polys") or []
+    if polys:
+        for pts_xy in polys:
+            reg = _criar_regiao_mascara_poligono_2d(fdoc, sp, v_plan, pts_xy, sub_panel)
+            if reg is not None:
+                _associar_visibilidade(fdoc, reg, p_vis_planta)
+            else:
+                n = len(pts_xy)
+                for i in range(n):
+                    xa, ya = pts_xy[i]
+                    xb, yb = pts_xy[(i + 1) % n]
+                    el_b = _sc(Line.CreateBound(XYZ(xa, ya, 0.0), XYZ(xb, yb, 0.0)), sub_panel)
+                    _associar_visibilidade(fdoc, el_b, p_vis_planta)
+    else:
+        rect = simb_2d["folha_rect"]
+        reg = _criar_regiao_mascara_folha_2d(fdoc, sp, v_plan, rect, sub_panel)
+        if reg is not None:
+            _associar_visibilidade(fdoc, reg, p_vis_planta)
+        else:
+            x0, y0, x1, y1 = rect
+            p0, p1, p2, p3 = XYZ(x0, y0, 0.0), XYZ(x1, y0, 0.0), XYZ(x1, y1, 0.0), XYZ(x0, y1, 0.0)
+            for seg in (
+                Line.CreateBound(p0, p1),
+                Line.CreateBound(p1, p2),
+                Line.CreateBound(p2, p3),
+                Line.CreateBound(p3, p0),
+            ):
+                el_b = _sc(seg, sub_panel)
+                _associar_visibilidade(fdoc, el_b, p_vis_planta)
+
+    for pa_t, pb_t in simb_2d.get("linhas_planta_tracejadas") or []:
+        pa_xyz = XYZ(float(pa_t[0]), float(pa_t[1]), 0.0)
+        pb_xyz = XYZ(float(pb_t[0]), float(pb_t[1]), 0.0)
+        if pa_xyz.DistanceTo(pb_xyz) > 1e-4:
+            el_t = _sc(Line.CreateBound(pa_xyz, pb_xyz), sub_swing_dashed)
+            _associar_visibilidade(fdoc, el_t, p_vis_planta)
+
+    arcos = simb_2d.get("arcos") or ([simb_2d["arco"]] if simb_2d.get("arco") is not None else [])
+    for pa, pb, pm in arcos:
+        arc = Arc.Create(XYZ(pa[0], pa[1], 0.0), XYZ(pb[0], pb[1], 0.0), XYZ(pm[0], pm[1], 0.0))
+        el_arc = _sc(arc, sub_swing_dashed)
+        _associar_visibilidade(fdoc, el_arc, p_vis_planta)
+
+    if simb_2d.get("seta") is not None:
+        sa, sb = simb_2d["seta"]
+        el_s = _sc(Line.CreateBound(XYZ(sa[0], sa[1], 0.0), XYZ(sb[0], sb[1], 0.0)), sub_swing_dashed)
+        _associar_visibilidade(fdoc, el_s, p_vis_planta)
+        dx_s = float(sb[0]) - float(sa[0])
+        dy_s = float(sb[1]) - float(sa[1])
+        comp_s = math.hypot(dx_s, dy_s)
+        if comp_s > 1e-4:
+            ux, uy = dx_s / comp_s, dy_s / comp_s
+            tam_p = 2.0 * CM
+            for sgn in (1.0, -1.0):
+                px = float(sb[0]) - tam_p * (ux * 0.7071 - sgn * uy * 0.7071)
+                py = float(sb[1]) - tam_p * (uy * 0.7071 + sgn * ux * 0.7071)
+                el_p = _sc(Line.CreateBound(XYZ(float(sb[0]), float(sb[1]), 0.0), XYZ(px, py, 0.0)), sub_swing_dashed)
+                _associar_visibilidade(fdoc, el_p, p_vis_planta)
+
+
+def _desenhar_projecao_elevacao_porta(fdoc, simb_2d, sub_proj_elev, p_vis_elev=None):
+    """Desenha as linhas tracejadas de projecao de abertura ('V' ABNT) no SketchPlane frontal Y=0 da hospedeira."""
+    linhas_elev = (simb_2d or {}).get("linhas_elevacao") or []
+    if not linhas_elev:
+        return
+    sp_xz = _obter_sketch_plane_elevacao_frontal(fdoc)
+    if sp_xz is None:
+        return
+    for (xa, za), (xb, zb) in linhas_elev:
+        pa_e = XYZ(float(xa), 0.0, float(za))
+        pb_e = XYZ(float(xb), 0.0, float(zb))
+        if pa_e.DistanceTo(pb_e) > 1e-4:
+            try:
+                el_v = fdoc.FamilyCreate.NewSymbolicCurve(Line.CreateBound(pa_e, pb_e), sp_xz)
+                if el_v is not None:
+                    _aplicar_subcat_curva(el_v, sub_proj_elev)
+                    _definir_visibilidade_apenas_elevacao_xz(el_v)
+                    _associar_visibilidade(fdoc, el_v, p_vis_elev)
+            except Exception:
+                pass
+
+
+def _desenhar_simbologia_2d_porta(
+    fdoc,
+    v_plan,
+    simb_2d,
+    sub_panel,
+    sub_swing_dashed,
+    sub_proj_elev=None,
+    p_vis_planta=None,
+    p_vis_elev=None,
+):
+    _desenhar_simbologia_planta_2d(fdoc, v_plan, simb_2d, sub_panel, sub_swing_dashed, p_vis_planta=p_vis_planta)
+    _desenhar_projecao_elevacao_porta(
+        fdoc, simb_2d, sub_proj_elev if sub_proj_elev is not None else sub_swing_dashed, p_vis_elev=p_vis_elev
+    )
+
+
+def _definir_dimensoes_tipo(fdoc, categoria, w_m_ou_ft, h_m_ou_ft, sill_m=None, em_pes=False, w_bruto_ft=None, h_bruto_ft=None):
+    fm = fdoc.FamilyManager
+    bips_w = [BuiltInParameter.DOOR_WIDTH, BuiltInParameter.WINDOW_WIDTH]
+    bips_h = [BuiltInParameter.DOOR_HEIGHT, BuiltInParameter.WINDOW_HEIGHT]
+    bips_rw = [BuiltInParameter.FAMILY_ROUGH_WIDTH_PARAM]
+    bips_rh = [BuiltInParameter.FAMILY_ROUGH_HEIGHT_PARAM]
+
+    w_val = float(w_m_ou_ft) if em_pes else (float(w_m_ou_ft) * FT)
+    h_val = float(h_m_ou_ft) if em_pes else (float(h_m_ou_ft) * FT)
+
+    for p in fm.Parameters:
+        try:
+            bip = p.Definition.BuiltInParameter
+        except Exception:
+            bip = None
+        pname = p.Definition.Name.lower()
+        try:
+            if bip in bips_w or pname in ("width", "largura"):
+                fm.Set(p, w_val)
+            elif bip in bips_h or pname in ("height", "altura"):
+                fm.Set(p, h_val)
+            elif w_bruto_ft is not None and (bip in bips_rw or "rough width" in pname or "largura bruta" in pname):
+                fm.Set(p, float(w_bruto_ft))
+            elif h_bruto_ft is not None and (bip in bips_rh or "rough height" in pname or "altura bruta" in pname):
+                fm.Set(p, float(h_bruto_ft))
+            elif sill_m is not None and (bip == BuiltInParameter.INSTANCE_SILL_HEIGHT_PARAM or "peitoril" in pname or "sill" in pname):
+                fm.Set(p, float(sill_m) * FT)
+        except Exception:
+            pass
+
+
+# ==============================================================================
+# ESQUELETO PARAMETRICO (PLANOS DE REFERENCIA, COTAS E ALINHAMENTOS)
+# ==============================================================================
+
+def _preparar_vistas_alinhamento(target_doc, v_plan, v_elev):
+    """Garante nivel de detalhe Alto e SketchPlane ativo nas vistas antes de alinhar elementos."""
+    for v in (v_plan, v_elev):
+        if v is None:
+            continue
+        try:
+            dl = getattr(ViewDetailLevel, "Fine", None)
+            if dl is not None and hasattr(v, "DetailLevel"):
+                v.DetailLevel = dl
+        except Exception:
+            pass
+    if v_elev is not None:
+        try:
+            if getattr(v_elev, "SketchPlane", None) is None:
+                sp_e = _obter_sketch_plane_elevacao_frontal(target_doc)
+                if sp_e is not None:
+                    v_elev.SketchPlane = sp_e
+        except Exception:
+            pass
+
+
+def _obter_planos_origem(target_doc, v_plan, v_elev):
+    """Localiza/fixa os ReferencePlanes centrais (X=0, Y=0) e cria/localiza o plano base Z=0."""
+    _preparar_vistas_alinhamento(target_doc, v_plan, v_elev)
+    rp_cx = None
+    rp_cy = None
+    rp_cz = None
+    for rp in FilteredElementCollector(target_doc).OfClass(ReferencePlane).ToElements():
+        try:
+            n = rp.Normal
+            b = rp.BubbleEnd
+            if rp_cx is None and abs(abs(n.X) - 1.0) < 0.05 and abs(b.X) < 1e-3:
+                rp_cx = rp
+            elif rp_cy is None and abs(abs(n.Y) - 1.0) < 0.05 and abs(b.Y) < 1e-3:
+                rp_cy = rp
+            elif rp_cz is None and abs(abs(n.Z) - 1.0) < 0.05 and abs(b.Z) < 1e-3:
+                rp_cz = rp
+        except Exception:
+            pass
+
+    criou_novo = False
+    if rp_cx is None and v_plan is not None:
+        try:
+            rp_cx = target_doc.FamilyCreate.NewReferencePlane(
+                XYZ(0.0, -5.0, 0.0), XYZ(0.0, 5.0, 0.0), XYZ.BasisZ, v_plan
+            )
+            criou_novo = True
+        except Exception:
+            rp_cx = None
+    if rp_cy is None and v_plan is not None:
+        try:
+            rp_cy = target_doc.FamilyCreate.NewReferencePlane(
+                XYZ(-5.0, 0.0, 0.0), XYZ(5.0, 0.0, 0.0), XYZ.BasisZ, v_plan
+            )
+            criou_novo = True
+        except Exception:
+            rp_cy = None
+    if rp_cz is None and v_elev is not None:
+        try:
+            cut_e = getattr(v_elev, "ViewDirection", None) or XYZ.BasisY
+            if abs(cut_e.Y) < 0.1:
+                cut_e = XYZ.BasisY
+            rp_cz = target_doc.FamilyCreate.NewReferencePlane(
+                XYZ(-6.0, 0.0, 0.0), XYZ(6.0, 0.0, 0.0), cut_e, v_elev
+            )
+            criou_novo = True
+        except Exception:
+            rp_cz = None
+
+    if criou_novo and hasattr(target_doc, "Regenerate"):
+        try:
+            target_doc.Regenerate()
+        except Exception:
+            pass
+
+    for rp in (rp_cx, rp_cy, rp_cz):
+        if rp is not None:
+            try:
+                rp.Pinned = True
+            except Exception:
+                pass
+    return rp_cx, rp_cy, rp_cz
+
+
+def _encontrar_planos_nativos_porta(fdoc, x_bruto_h, h_bruto_v):
+    """Localiza os planos de abertura nativos do .rft (Esquerda, Direita, Topo) para evitar duplicidade."""
+    rp_left = None
+    rp_right = None
+    rp_top = None
+    for rp in FilteredElementCollector(fdoc).OfClass(ReferencePlane).ToElements():
+        try:
+            n = rp.Normal
+            b = rp.BubbleEnd
+            if abs(abs(n.X) - 1.0) < 0.05:
+                if abs(b.X + float(x_bruto_h)) < 5e-3 and rp_left is None:
+                    rp_left = rp
+                elif abs(b.X - float(x_bruto_h)) < 5e-3 and rp_right is None:
+                    rp_right = rp
+            elif abs(abs(n.Z) - 1.0) < 0.05:
+                if abs(b.Z - float(h_bruto_v)) < 5e-3 and rp_top is None:
+                    rp_top = rp
+        except Exception:
+            pass
+    return rp_left, rp_right, rp_top
+
+
+def _achar_rp_proximo(mapa_coord_rp, coord, tol=3e-3):
+    melhor = None
+    melhor_d = tol
+    for c_ref, rp in (mapa_coord_rp or []):
+        if rp is None:
+            continue
+        d = abs(float(coord) - float(c_ref))
+        if d < melhor_d:
+            melhor_d = d
+            melhor = rp
+    return melhor
+
+
+_BaseFailuresPreprocessor = globals().get("IFailuresPreprocessor", object)
+
+
+class _SilenciadorAvisos(_BaseFailuresPreprocessor):
+    """Remove avisos nao-fatais de transacao para evitar popups em serie no Revit."""
+
+    def PreprocessFailures(self, failuresAccessor):
+        f_proc = globals().get("FailureProcessingResult", None)
+        res_cont = getattr(f_proc, "Continue", 0) if f_proc is not None else 0
+        f_sev = globals().get("FailureSeverity", None)
+        sev_warn = getattr(f_sev, "Warning", None) if f_sev is not None else None
+        try:
+            msgs = list(failuresAccessor.GetFailureMessages())
+            for fm_acc in msgs:
+                try:
+                    if sev_warn is None or fm_acc.GetSeverity() == sev_warn:
+                        failuresAccessor.DeleteWarning(fm_acc)
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        return res_cont
+
+
+def _configurar_silenciador_avisos(tx):
+    """Registra _SilenciadorAvisos nas FailureHandlingOptions da transacao antes de Start()."""
+    if tx is None or not hasattr(tx, "GetFailureHandlingOptions"):
+        return
+    try:
+        fho = tx.GetFailureHandlingOptions()
+        if fho is not None:
+            fho.SetFailuresPreprocessor(_SilenciadorAvisos())
+            tx.SetFailureHandlingOptions(fho)
+    except Exception:
+        pass
+
+
+def _criar_rp_x(target_doc, v_elev, v_plan, rp_ref_x, x_coord, fp_dist=None, x_ref=0.0, lote_cotas=None):
+    """Cria ReferencePlane vertical em X=x_coord em Planta (corta Planta e Elevacao),
+    regenera o documento e cota a distancia positiva ate rp_ref_x (ou registra em lote_cotas).
+    """
+    xc = float(x_coord)
+    xr = float(x_ref)
+    if abs(xc - xr) <= 1e-4:
+        return rp_ref_x
+    v_uso = v_plan if v_plan is not None else v_elev
+    if v_uso is None or rp_ref_x is None:
+        return None
+    rp = None
+    try:
+        if v_uso == v_plan:
+            rp = target_doc.FamilyCreate.NewReferencePlane(
+                XYZ(xc, -5.0, 0.0), XYZ(xc, 5.0, 0.0), XYZ.BasisZ, v_plan
+            )
+            dim_line = Line.CreateBound(XYZ(xr, -3.0, 0.0), XYZ(xc, -3.0, 0.0))
+        else:
+            cut_e = getattr(v_elev, "ViewDirection", None) or XYZ.BasisY
+            if abs(cut_e.Y) < 0.1:
+                cut_e = XYZ.BasisY
+            rp = target_doc.FamilyCreate.NewReferencePlane(
+                XYZ(xc, 0.0, -0.5), XYZ(xc, 0.0, 9.0), cut_e, v_elev
+            )
+            dim_line = Line.CreateBound(XYZ(xr, 0.0, 4.0), XYZ(xc, 0.0, 4.0))
+    except Exception:
+        return None
+    if rp is None:
+        return None
+
+    if lote_cotas is not None:
+        if fp_dist is not None:
+            lote_cotas.append((v_uso, dim_line, rp_ref_x, rp, fp_dist))
+        return rp
+
+    if hasattr(target_doc, "Regenerate"):
+        try:
+            target_doc.Regenerate()
+        except Exception:
+            pass
+
+    if fp_dist is not None:
+        try:
+            ra = ReferenceArray()
+            ra.Append(rp_ref_x.GetReference())
+            ra.Append(rp.GetReference())
+            dim = target_doc.FamilyCreate.NewLinearDimension(v_uso, dim_line, ra)
+            if dim is not None:
+                dim.FamilyLabel = fp_dist
+        except Exception:
+            pass
+    return rp
+
+
+def _criar_rp_y(target_doc, v_plan, rp_ref_y, y_coord, fp_dist=None, y_ref=0.0, lote_cotas=None):
+    """Cria ReferencePlane horizontal em Planta (Y=y_coord), regenera e cota ate rp_ref_y (ou registra em lote_cotas)."""
+    yc = float(y_coord)
+    yr = float(y_ref)
+    if abs(yc - yr) <= 1e-4:
+        return rp_ref_y
+    if v_plan is None or rp_ref_y is None:
+        return None
+    rp = None
+    try:
+        rp = target_doc.FamilyCreate.NewReferencePlane(
+            XYZ(-5.0, yc, 0.0), XYZ(5.0, yc, 0.0), XYZ.BasisZ, v_plan
+        )
+    except Exception:
+        return None
+    if rp is None:
+        return None
+
+    if lote_cotas is not None:
+        if fp_dist is not None:
+            try:
+                dim_line = Line.CreateBound(XYZ(-4.0, yr, 0.0), XYZ(-4.0, yc, 0.0))
+                lote_cotas.append((v_plan, dim_line, rp_ref_y, rp, fp_dist))
+            except Exception:
+                pass
+        return rp
+
+    if hasattr(target_doc, "Regenerate"):
+        try:
+            target_doc.Regenerate()
+        except Exception:
+            pass
+
+    if fp_dist is not None:
+        try:
+            dim_line = Line.CreateBound(XYZ(-4.0, yr, 0.0), XYZ(-4.0, yc, 0.0))
+            ra = ReferenceArray()
+            ra.Append(rp_ref_y.GetReference())
+            ra.Append(rp.GetReference())
+            dim = target_doc.FamilyCreate.NewLinearDimension(v_plan, dim_line, ra)
+            if dim is not None:
+                dim.FamilyLabel = fp_dist
+        except Exception:
+            pass
+    return rp
+
+
+def _finalizar_lote_cotas(target_doc, lote_cotas):
+    """Regenera o documento uma unica vez e cria todas as cotas acumuladas em lote_cotas."""
+    if not lote_cotas:
+        return
+    if hasattr(target_doc, "Regenerate"):
+        try:
+            target_doc.Regenerate()
+        except Exception:
+            pass
+    for v_uso, dim_line, rp_ref, rp, fp_dist in lote_cotas:
+        if v_uso is None or rp_ref is None or rp is None or fp_dist is None:
+            continue
+        try:
+            ra = ReferenceArray()
+            ra.Append(rp_ref.GetReference())
+            ra.Append(rp.GetReference())
+            dim = target_doc.FamilyCreate.NewLinearDimension(v_uso, dim_line, ra)
+            if dim is not None:
+                dim.FamilyLabel = fp_dist
+        except Exception:
+            pass
+    del lote_cotas[:]
+
+
+def _criar_rp_z(target_doc, v_elev, rp_ref_z, z_coord, fp_dist=None, z_ref=0.0):
+    """Cria ReferencePlane horizontal em Elevacao (Z=z_coord), regenera e cota ate rp_ref_z."""
+    zc = float(z_coord)
+    zr = float(z_ref)
+    if abs(zc - zr) <= 1e-4:
+        return rp_ref_z
+    if v_elev is None or rp_ref_z is None:
+        return None
+    rp = None
+    try:
+        cut_e = getattr(v_elev, "ViewDirection", None) or XYZ.BasisY
+        if abs(cut_e.Y) < 0.1:
+            cut_e = XYZ.BasisY
+        rp = target_doc.FamilyCreate.NewReferencePlane(
+            XYZ(-6.0, 0.0, zc), XYZ(6.0, 0.0, zc), cut_e, v_elev
+        )
+    except Exception:
+        return None
+    if rp is None:
+        return None
+
+    if hasattr(target_doc, "Regenerate"):
+        try:
+            target_doc.Regenerate()
+        except Exception:
+            pass
+
+    if fp_dist is not None:
+        try:
+            dim_line = Line.CreateBound(XYZ(-5.0, 0.0, zr), XYZ(-5.0, 0.0, zc))
+            ra = ReferenceArray()
+            ra.Append(rp_ref_z.GetReference())
+            ra.Append(rp.GetReference())
+            dim = target_doc.FamilyCreate.NewLinearDimension(v_elev, dim_line, ra)
+            if dim is not None:
+                dim.FamilyLabel = fp_dist
+        except Exception:
+            pass
+    return rp
+
+
+def _criar_rp_x_formula_diferida(
+    target_doc,
+    v_elev,
+    v_plan,
+    rp_ref_x,
+    x_coord,
+    nome_param,
+    formula_str,
+    x_ref,
+    lista_formulas,
+    grupo_tipo="other",
+    is_instance=True,
+    lote_cotas=None,
+):
+    """Cria ReferencePlane em X e parametro sem formula; registra (fp, formula_str) para aplicar apos todas as cotas."""
+    val_dist = abs(float(x_coord) - float(x_ref))
+    fp = _criar_param_comprimento(
+        target_doc, nome_param, val_dist, grupo_tipo=grupo_tipo, is_instance=is_instance, formula_str=None
+    )
+    rp = _criar_rp_x(target_doc, v_elev, v_plan, rp_ref_x, x_coord, fp, x_ref, lote_cotas=lote_cotas)
+    if fp is not None and formula_str:
+        lista_formulas.append((fp, formula_str))
+    return rp, fp
+
+
+def _criar_rp_y_formula_diferida(
+    target_doc,
+    v_plan,
+    rp_ref_y,
+    y_coord,
+    nome_param,
+    formula_str,
+    y_ref,
+    lista_formulas,
+    grupo_tipo="other",
+    is_instance=True,
+    lote_cotas=None,
+):
+    """Cria ReferencePlane em Y e parametro sem formula; registra (fp, formula_str) para aplicar apos todas as cotas."""
+    val_dist = abs(float(y_coord) - float(y_ref))
+    fp = _criar_param_comprimento(
+        target_doc, nome_param, val_dist, grupo_tipo=grupo_tipo, is_instance=is_instance, formula_str=None
+    )
+    rp = _criar_rp_y(target_doc, v_plan, rp_ref_y, y_coord, fp, y_ref, lote_cotas=lote_cotas)
+    if fp is not None and formula_str:
+        lista_formulas.append((fp, formula_str))
+    return rp, fp
+
+
+def _criar_params_angulo_efetivo(
+    target_doc,
+    nome_usuario,
+    valor_init_rad,
+    grupo_usuario="constraints",
+    max_graus=175,
+    min_zero_seguro=True,
+    nome_efetivo=u"Ang_3D_Efet",
+    sufixo=u"3D",
+    valor_efet_init_rad=None,
+):
+    """Cria parametro angular editavel + auxiliar efetivo com snap exato em 0 e 90 graus (sem faixa off-axis)."""
+    p_usr = _criar_param_angulo(
+        target_doc, nome_usuario, float(valor_init_rad), grupo_tipo=grupo_usuario, is_instance=True
+    )
+    val_ef = float(valor_init_rad if valor_efet_init_rad is None else valor_efet_init_rad)
+    max_expr = u"{}°".format(int(max_graus))
+    nm_bruto = u"Ang_Bruto_{}".format(sufixo)
+    if min_zero_seguro:
+        f_bruto = u"if({0} < 1°, 0°, if({0} > {1}, {1}, {0}))".format(nome_usuario, max_expr)
+    else:
+        f_bruto = u"if({0} < 5°, 5°, if({0} > {1}, {1}, {0}))".format(nome_usuario, max_expr)
+    _criar_param_angulo(
+        target_doc, nm_bruto, val_ef, grupo_tipo="other", is_instance=True, formula_str=f_bruto
+    )
+    if int(max_graus) > 90:
+        f_efet = u"if(and({0} > 89°, {0} < 91°), 90°, {0})".format(nm_bruto)
+    else:
+        f_efet = nm_bruto
+    p_efet = _criar_param_angulo(
+        target_doc, nome_efetivo, val_ef, grupo_tipo="other", is_instance=True, formula_str=f_efet
+    )
+    return p_usr, p_efet, f_efet
+
+
+def _alinhar_sketch_retangulo_rot_xy(target_doc, v_plan, v_elev, ex, pts_xy_4, rps_x_4, rps_y_4, z0, z1, rp_z0, rp_z1):
+    """Trava os 4 vertices do Sketch de uma extrusao retangular rotacionada nos ReferencePlanes XY (e Z se houver)."""
+    sk = getattr(ex, "Sketch", None)
+    if sk is not None and v_plan is not None:
+        for ca_p in sk.Profile:
+            for crv in ca_p:
+                for idx_pt in (0, 1):
+                    try:
+                        pt = crv.GetEndPoint(idx_pt)
+                        ref_ep = crv.GetEndPointReference(idx_pt)
+                        if ref_ep is None:
+                            continue
+                        melhor_i = 0
+                        melhor_d = 1e9
+                        for v_idx, (vx, vy) in enumerate(pts_xy_4):
+                            d_v = math.hypot(pt.X - float(vx), pt.Y - float(vy))
+                            if d_v < melhor_d:
+                                melhor_d = d_v
+                                melhor_i = v_idx
+                        rpx = rps_x_4[melhor_i]
+                        rpy = rps_y_4[melhor_i]
+                        if rpx is not None:
+                            target_doc.FamilyCreate.NewAlignment(v_plan, rpx.GetReference(), ref_ep)
+                        if rpy is not None:
+                            target_doc.FamilyCreate.NewAlignment(v_plan, rpy.GetReference(), ref_ep)
+                    except Exception:
+                        pass
+    if v_elev is not None and (rp_z0 is not None or rp_z1 is not None):
+        _travar_extrusao_xz(
+            target_doc, None, v_elev, ex, [], [(float(z0), rp_z0), (float(z1), rp_z1)]
+        )
+
+
+def _finalizar_lote_alinhamentos_rot_xy(target_doc, v_plan, v_elev, lote_alinhamentos):
+    """Regenera o documento uma unica vez e alinha todos os sketches acumulados em lote_alinhamentos."""
+    if not lote_alinhamentos:
+        return
+    if hasattr(target_doc, "Regenerate"):
+        try:
+            target_doc.Regenerate()
+        except Exception:
+            pass
+    for ex, pts_xy_4, rps_x_4, rps_y_4, z0, z1, rp_z0, rp_z1 in lote_alinhamentos:
+        _alinhar_sketch_retangulo_rot_xy(
+            target_doc, v_plan, v_elev, ex, pts_xy_4, rps_x_4, rps_y_4, z0, z1, rp_z0, rp_z1
+        )
+    del lote_alinhamentos[:]
+
+
+def _criar_extrusao_retangulo_rot_xy(
+    target_doc,
+    v_plan,
+    v_elev,
+    pts_xy_4,
+    rps_x_4,
+    rps_y_4,
+    z0,
+    z1,
+    p_z0,
+    p_z1,
+    p_mat,
+    mat_obj,
+    rp_z0=None,
+    rp_z1=None,
+    sp_xy=None,
+    lote_alinhamentos=None,
+):
+    """Cria extrusao retangular rotacionada no plano XY e trava os 4 vertices do Sketch nos ReferencePlanes."""
+    dz = float(z1) - float(z0)
+    if len(pts_xy_4) != 4 or dz <= 1e-4:
+        return None
+    ca = CurveArray()
+    for idx_v in range(4):
+        xa, ya = pts_xy_4[idx_v]
+        xb, yb = pts_xy_4[(idx_v + 1) % 4]
+        pa = XYZ(float(xa), float(ya), 0.0)
+        pb = XYZ(float(xb), float(yb), 0.0)
+        if pa.DistanceTo(pb) <= 1e-4:
+            return None
+        ca.Append(Line.CreateBound(pa, pb))
+    caa = CurveArrArray()
+    caa.Append(ca)
+    sp_uso = sp_xy if sp_xy is not None else SketchPlane.Create(target_doc, Plane.CreateByNormalAndOrigin(XYZ.BasisZ, XYZ.Zero))
+    dz_init = max(1.0 * MM, dz)
+    ex = target_doc.FamilyCreate.NewExtrusion(True, caa, sp_uso, dz_init)
+    if ex is None:
+        return None
+    try:
+        ps = ex.get_Parameter(BuiltInParameter.EXTRUSION_START_PARAM)
+        pe = ex.get_Parameter(BuiltInParameter.EXTRUSION_END_PARAM)
+        if ps is not None and not ps.IsReadOnly:
+            ps.Set(float(z0))
+        if pe is not None and not pe.IsReadOnly:
+            pe.Set(float(z1))
+    except Exception:
+        pass
+    _aplicar_mat_e_subcat(target_doc, ex, p_mat, mat_obj, None, modo_planta="normal")
+    _associar_extrusao_y(target_doc, ex, p_z0, p_z1)
+    if lote_alinhamentos is not None:
+        lote_alinhamentos.append((ex, pts_xy_4, rps_x_4, rps_y_4, z0, z1, rp_z0, rp_z1))
+        return ex
+    if hasattr(target_doc, "Regenerate"):
+        try:
+            target_doc.Regenerate()
+        except Exception:
+            pass
+    _alinhar_sketch_retangulo_rot_xy(
+        target_doc, v_plan, v_elev, ex, pts_xy_4, rps_x_4, rps_y_4, z0, z1, rp_z0, rp_z1
+    )
+    return ex
+
+
+def _aplicar_formulas_diferidas(fm, lista_formulas):
+    """Aplica SetFormula somente apos todos os ReferencePlanes e cotas estarem criados."""
+    for fp, f_str in (lista_formulas or []):
+        if fp is not None and f_str:
+            try:
+                fm.SetFormula(fp, unicode(f_str))
+            except Exception:
+                pass
+
+
+def _aplicar_modo_planta(elem, modo_planta="normal"):
+    """Aplica configuracao de visibilidade em Planta somente APOS travar os alinhamentos."""
+    if elem is None:
+        return
+    if modo_planta == "ocultar_total":
+        _ocultar_total_em_planta(elem)
+    elif modo_planta == "apenas_corte":
+        _mostrar_apenas_corte_em_planta(elem)
+    elif modo_planta == "corte_alto":
+        _mostrar_corte_apenas_nivel_alto(elem)
+    elif modo_planta == "projecao_alto":
+        _mostrar_planta_projecao_nivel_alto(elem)
+    elif modo_planta == "ocultar_planta_alto":
+        _ocultar_planta_apenas_nivel_alto(elem)
+
+
+def _travar_extrusao_xz(target_doc, v_plan, v_elev, extr, mapa_x, mapa_z):
+    """Trava faces PlanarFace (+/-X em Planta e +/-Z em Elevacao) e completa arestas do Sketch."""
+    if extr is None:
+        return 0
+    travadas_x = []
+    travadas_z = []
+    v_x = v_plan if v_plan is not None else v_elev
+    v_z = v_elev
+
+    try:
+        opts = Options()
+        opts.ComputeReferences = True
+        opts.IncludeNonVisibleObjects = True
+        geom = extr.get_Geometry(opts)
+        if geom is not None:
+            for gobj in geom:
+                faces = getattr(gobj, "Faces", None)
+                if faces is None:
+                    continue
+                for face in faces:
+                    f_ref = getattr(face, "Reference", None)
+                    fn = getattr(face, "FaceNormal", None)
+                    fo = getattr(face, "Origin", None)
+                    if f_ref is None or fn is None or fo is None:
+                        continue
+                    if abs(abs(fn.X) - 1.0) < 1e-3 and v_x is not None:
+                        rp_x = _achar_rp_proximo(mapa_x, fo.X)
+                        if rp_x is not None:
+                            try:
+                                target_doc.FamilyCreate.NewAlignment(v_x, rp_x.GetReference(), f_ref)
+                                travadas_x.append(float(fo.X))
+                            except Exception:
+                                pass
+                    elif abs(abs(fn.Z) - 1.0) < 1e-3 and v_z is not None:
+                        rp_z = _achar_rp_proximo(mapa_z, fo.Z)
+                        if rp_z is not None:
+                            try:
+                                target_doc.FamilyCreate.NewAlignment(v_z, rp_z.GetReference(), f_ref)
+                                travadas_z.append(float(fo.Z))
+                            except Exception:
+                                pass
+    except Exception:
+        pass
+
+    sk = getattr(extr, "Sketch", None)
+    if sk is not None and v_elev is not None:
+        for ca in sk.Profile:
+            for crv in ca:
+                try:
+                    ref_c = getattr(crv, "Reference", None)
+                    if ref_c is None:
+                        continue
+                    p0 = crv.GetEndPoint(0)
+                    p1 = crv.GetEndPoint(1)
+                    if abs(p0.X - p1.X) < 1e-4:
+                        if not any(abs(p0.X - tx) < 1e-3 for tx in travadas_x):
+                            rp_x = _achar_rp_proximo(mapa_x, p0.X)
+                            if rp_x is not None:
+                                target_doc.FamilyCreate.NewAlignment(v_elev, rp_x.GetReference(), ref_c)
+                                travadas_x.append(float(p0.X))
+                    elif abs(p0.Z - p1.Z) < 1e-4:
+                        if not any(abs(p0.Z - tz) < 1e-3 for tz in travadas_z):
+                            rp_z = _achar_rp_proximo(mapa_z, p0.Z)
+                            if rp_z is not None:
+                                target_doc.FamilyCreate.NewAlignment(v_elev, rp_z.GetReference(), ref_c)
+                                travadas_z.append(float(p0.Z))
+                except Exception:
+                    pass
+    return len(travadas_x) + len(travadas_z)
+
+
+def _travar_extrusao_xy(target_doc, v_plan, extr, mapa_x, mapa_y):
+    """Trava faces PlanarFace (+/-X e +/-Y) de uma extrusao em Planta nos ReferencePlanes."""
+    if extr is None or v_plan is None:
+        return 0
+    travadas = 0
+    try:
+        opts = Options()
+        opts.ComputeReferences = True
+        opts.IncludeNonVisibleObjects = True
+        geom = extr.get_Geometry(opts)
+        if geom is not None:
+            for gobj in geom:
+                faces = getattr(gobj, "Faces", None)
+                if faces is None:
+                    continue
+                for face in faces:
+                    f_ref = getattr(face, "Reference", None)
+                    fn = getattr(face, "FaceNormal", None)
+                    fo = getattr(face, "Origin", None)
+                    if f_ref is None or fn is None or fo is None:
+                        continue
+                    if abs(abs(fn.X) - 1.0) < 1e-3:
+                        rp_x = _achar_rp_proximo(mapa_x, fo.X)
+                        if rp_x is not None:
+                            try:
+                                target_doc.FamilyCreate.NewAlignment(v_plan, rp_x.GetReference(), f_ref)
+                                travadas += 1
+                            except Exception:
+                                pass
+                    elif abs(abs(fn.Y) - 1.0) < 1e-3:
+                        rp_y = _achar_rp_proximo(mapa_y, fo.Y)
+                        if rp_y is not None:
+                            try:
+                                target_doc.FamilyCreate.NewAlignment(v_plan, rp_y.GetReference(), f_ref)
+                                travadas += 1
+                            except Exception:
+                                pass
+    except Exception:
+        pass
+    if travadas == 0:
+        _travar_sketch_xy(target_doc, v_plan, extr, mapa_x, mapa_y)
+    return travadas
+
+
+def _travar_extrusao_xyz(target_doc, v_plan, v_elev, extr, mapa_x, mapa_y, mapa_z):
+    """Trava faces PlanarFace em Planta (+/-X, +/-Y) e Elevacao (+/-Z) sem tocar Sketch."""
+    if extr is None:
+        return 0
+    travadas = 0
+    try:
+        opts = Options()
+        opts.ComputeReferences = True
+        opts.IncludeNonVisibleObjects = True
+        geom = extr.get_Geometry(opts)
+        if geom is not None:
+            for gobj in geom:
+                faces = getattr(gobj, "Faces", None)
+                if faces is None:
+                    continue
+                for face in faces:
+                    f_ref = getattr(face, "Reference", None)
+                    fn = getattr(face, "FaceNormal", None)
+                    fo = getattr(face, "Origin", None)
+                    if f_ref is None or fn is None or fo is None:
+                        continue
+                    if abs(abs(fn.X) - 1.0) < 1e-3 and v_plan is not None:
+                        rp_x = _achar_rp_proximo(mapa_x, fo.X)
+                        if rp_x is not None:
+                            try:
+                                target_doc.FamilyCreate.NewAlignment(v_plan, rp_x.GetReference(), f_ref)
+                                travadas += 1
+                            except Exception:
+                                pass
+                    elif abs(abs(fn.Y) - 1.0) < 1e-3 and v_plan is not None:
+                        rp_y = _achar_rp_proximo(mapa_y, fo.Y)
+                        if rp_y is not None:
+                            try:
+                                target_doc.FamilyCreate.NewAlignment(v_plan, rp_y.GetReference(), f_ref)
+                                travadas += 1
+                            except Exception:
+                                pass
+                    elif abs(abs(fn.Z) - 1.0) < 1e-3 and v_elev is not None:
+                        rp_z = _achar_rp_proximo(mapa_z, fo.Z)
+                        if rp_z is not None:
+                            try:
+                                target_doc.FamilyCreate.NewAlignment(v_elev, rp_z.GetReference(), f_ref)
+                                travadas += 1
+                            except Exception:
+                                pass
+    except Exception:
+        pass
+    return travadas
+
+
+def _travar_sketch_xz(target_doc, v_elev, extr, mapa_x, mapa_z):
+    """Trava arestas ortogonais do Sketch XZ e usa PlanarFace quando disponivel."""
+    if extr is None:
+        return
+    sk = getattr(extr, "Sketch", None)
+    if sk is None or v_elev is None:
+        return
+    for ca in sk.Profile:
+        for crv in ca:
+            try:
+                ref_c = getattr(crv, "Reference", None)
+                if ref_c is None:
+                    continue
+                p0 = crv.GetEndPoint(0)
+                p1 = crv.GetEndPoint(1)
+                if abs(p0.X - p1.X) < 1e-4:
+                    rp_x = _achar_rp_proximo(mapa_x, p0.X)
+                    if rp_x is not None:
+                        target_doc.FamilyCreate.NewAlignment(v_elev, rp_x.GetReference(), ref_c)
+                elif abs(p0.Z - p1.Z) < 1e-4:
+                    rp_z = _achar_rp_proximo(mapa_z, p0.Z)
+                    if rp_z is not None:
+                        target_doc.FamilyCreate.NewAlignment(v_elev, rp_z.GetReference(), ref_c)
+            except Exception:
+                pass
+
+
+def _obter_sketch_filled_region(target_doc, reg):
+    if reg is None:
+        return None
+    try:
+        sid = getattr(reg, "SketchId", None)
+        if sid is not None and sid != ElementId.InvalidElementId:
+            sk = target_doc.GetElement(sid)
+            if sk is not None:
+                return sk
+    except Exception:
+        pass
+    try:
+        dep_ids = reg.GetDependentElements(ElementClassFilter(Sketch))
+        if dep_ids:
+            return target_doc.GetElement(dep_ids[0])
+    except Exception:
+        pass
+    return None
+
+
+def _travar_sketch_xy(target_doc, v_plan, elem, mapa_x, mapa_y):
+    """Trava arestas ortogonais do Sketch XY de FilledRegion ou Extrusion nos ReferencePlanes."""
+    if elem is None or v_plan is None:
+        return
+    sk = getattr(elem, "Sketch", None) or _obter_sketch_filled_region(target_doc, elem)
+    if sk is None:
+        return
+    for ca in sk.Profile:
+        for crv in ca:
+            try:
+                ref_c = getattr(crv, "Reference", None)
+                if ref_c is None:
+                    continue
+                p0 = crv.GetEndPoint(0)
+                p1 = crv.GetEndPoint(1)
+                if abs(p0.X - p1.X) < 1e-4:
+                    rp_x = _achar_rp_proximo(mapa_x, p0.X)
+                    if rp_x is not None:
+                        target_doc.FamilyCreate.NewAlignment(v_plan, rp_x.GetReference(), ref_c)
+                elif abs(p0.Y - p1.Y) < 1e-4:
+                    rp_y = _achar_rp_proximo(mapa_y, p0.Y)
+                    if rp_y is not None:
+                        target_doc.FamilyCreate.NewAlignment(v_plan, rp_y.GetReference(), ref_c)
+            except Exception:
+                pass
+
+
+def _alinhar_pontos_curva(target_doc, v_view, crv_elem, mapa_u, mapa_v, modo="xz"):
+    """Alinha as extremidades de uma SymbolicCurve (linha reta) em 'xz' ou 'xy' aos planos dados."""
+    if crv_elem is None or v_view is None:
+        return
+    try:
+        opts = Options()
+        opts.ComputeReferences = True
+        opts.IncludeNonVisibleObjects = True
+        opts.View = v_view
+        geom = crv_elem.get_Geometry(opts)
+        if geom is None:
+            return
+        for gobj in geom:
+            if not isinstance(gobj, Curve):
+                continue
+            for idx_pt in (0, 1):
+                try:
+                    pt = gobj.GetEndPoint(idx_pt)
+                    ref_pt = gobj.GetEndPointReference(idx_pt)
+                    if ref_pt is None:
+                        continue
+                    u_val = pt.X
+                    v_val = pt.Z if modo == "xz" else pt.Y
+                    rp_u = _achar_rp_proximo(mapa_u, u_val)
+                    rp_v = _achar_rp_proximo(mapa_v, v_val)
+                    if rp_u is not None:
+                        target_doc.FamilyCreate.NewAlignment(v_view, rp_u.GetReference(), ref_pt)
+                    if rp_v is not None:
+                        target_doc.FamilyCreate.NewAlignment(v_view, rp_v.GetReference(), ref_pt)
+                except Exception:
+                    pass
+            break
+    except Exception:
+        pass
+
+
+def _configurar_arco_radial_2d(
+    target_doc, v_plan, el_arc, rp_cen_x, rp_cen_y, rp_end_a, rp_end_b, fp_raio, text_pos, travar_pontas=True
+):
+    """Ativa CenterMarkVisible no arco 2D, regenera, alinha centro/extremidades e aplica cota radial."""
+    if el_arc is None or v_plan is None:
+        return
+    try:
+        bip_cm = getattr(BuiltInParameter, "ARC_CURVE_CNTR_MRK_VISIBLE", None)
+        if bip_cm is not None:
+            pcm = el_arc.get_Parameter(bip_cm)
+            if pcm is not None and not pcm.IsReadOnly:
+                pcm.Set(1)
+    except Exception:
+        pass
+    if hasattr(target_doc, "Regenerate"):
+        try:
+            target_doc.Regenerate()
+        except Exception:
+            pass
+    try:
+        cref = getattr(el_arc, "CenterPointReference", None)
+        if cref is not None:
+            if rp_cen_x is not None:
+                target_doc.FamilyCreate.NewAlignment(v_plan, rp_cen_x.GetReference(), cref)
+            if rp_cen_y is not None:
+                target_doc.FamilyCreate.NewAlignment(v_plan, rp_cen_y.GetReference(), cref)
+    except Exception:
+        pass
+    try:
+        opts = Options()
+        opts.ComputeReferences = True
+        opts.IncludeNonVisibleObjects = True
+        opts.View = v_plan
+        geom = el_arc.get_Geometry(opts)
+        arc_ref = None
+        gobj_arc = None
+        if geom is not None:
+            for gobj in geom:
+                if isinstance(gobj, Curve):
+                    gobj_arc = gobj
+                    arc_ref = getattr(gobj, "Reference", None)
+                    break
+        if arc_ref is None:
+            try:
+                arc_ref = el_arc.GeometryCurve.Reference
+            except Exception:
+                arc_ref = None
+        if arc_ref is not None and fp_raio is not None and hasattr(target_doc.FamilyCreate, "NewRadialDimension"):
+            try:
+                rdim = target_doc.FamilyCreate.NewRadialDimension(v_plan, arc_ref, text_pos)
+                if rdim is not None:
+                    rdim.FamilyLabel = fp_raio
+            except Exception:
+                pass
+        if travar_pontas and gobj_arc is not None:
+            for idx_pt, rp_alvo in ((0, rp_end_a), (1, rp_end_b)):
+                if rp_alvo is not None:
+                    try:
+                        ref_ep = gobj_arc.GetEndPointReference(idx_pt)
+                        ref_alvo = (
+                            rp_alvo.GetReference()
+                            if hasattr(rp_alvo, "GetReference")
+                            else getattr(getattr(rp_alvo, "GeometryCurve", None), "Reference", None)
+                        )
+                        if ref_ep is not None and ref_alvo is not None:
+                            target_doc.FamilyCreate.NewAlignment(v_plan, ref_alvo, ref_ep)
+                    except Exception:
+                        pass
+    except Exception:
+        pass
+
+
+def _alinhar_instancia_xy(fdoc, v_plan, inst, rp_x, rp_y):
+    """Trava uma FamilyInstance aninhada aos ReferencePlanes X e Y da hospedeira em Planta."""
+    if inst is None or v_plan is None:
+        return
+    try:
+        if rp_x is not None:
+            refs_lr = inst.GetReferences(FamilyInstanceReferenceType.CenterLeftRight)
+            if refs_lr and len(refs_lr) > 0:
+                fdoc.FamilyCreate.NewAlignment(v_plan, rp_x.GetReference(), refs_lr[0])
+    except Exception:
+        pass
+    try:
+        if rp_y is not None:
+            refs_fb = inst.GetReferences(FamilyInstanceReferenceType.CenterFrontBack)
+            if refs_fb and len(refs_fb) > 0:
+                fdoc.FamilyCreate.NewAlignment(v_plan, rp_y.GetReference(), refs_fb[0])
+    except Exception:
+        pass
+
+
+def _criar_reference_line_xy(target_doc, v_plan, sp_plan, p0_xy, p1_xy, rp_x0, rp_y0, rp_x1, rp_y1):
+    """Cria ReferenceLine real no plano XY (ModelCurve convertido via ChangeToReferenceLine) e trava pontas."""
+    if sp_plan is None or v_plan is None:
+        return None
+    pa = XYZ(float(p0_xy[0]), float(p0_xy[1]), 0.0)
+    pb = XYZ(float(p1_xy[0]), float(p1_xy[1]), 0.0)
+    if pa.DistanceTo(pb) <= 1e-4:
+        return None
+    try:
+        mc = target_doc.FamilyCreate.NewModelCurve(Line.CreateBound(pa, pb), sp_plan)
+    except Exception:
+        return None
+    if mc is None:
+        return None
+    try:
+        if hasattr(mc, "ChangeToReferenceLine"):
+            mc.ChangeToReferenceLine()
+    except Exception:
+        pass
+    if not getattr(mc, "IsReferenceLine", False):
+        try:
+            target_doc.Delete(mc.Id)
+        except Exception:
+            pass
+        return None
+    try:
+        target_doc.Regenerate()
+    except Exception:
+        pass
+    try:
+        crv = mc.GeometryCurve
+        for idx_pt, rpx, rpy in ((0, rp_x0, rp_y0), (1, rp_x1, rp_y1)):
+            ref_ep = crv.GetEndPointReference(idx_pt)
+            if ref_ep is None:
+                continue
+            if rpx is not None:
+                try:
+                    target_doc.FamilyCreate.NewAlignment(v_plan, rpx.GetReference(), ref_ep)
+                except Exception:
+                    pass
+            if rpy is not None:
+                try:
+                    target_doc.FamilyCreate.NewAlignment(v_plan, rpy.GetReference(), ref_ep)
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    return mc
+
+
+def _alinhar_instancia_reference_line(target_doc, v_plan, inst, rl, fim_idx=0):
+    """Alinha CenterFrontBack de inst a ReferenceLine e CenterLeftRight a extremidade fim_idx (0=pivo, 1=ponta)."""
+    if inst is None or rl is None or v_plan is None:
+        return False
+    ok_fb = False
+    ok_lr = False
+    try:
+        crv = rl.GeometryCurve
+        ref_line = getattr(crv, "Reference", None)
+        ref_ep = crv.GetEndPointReference(int(fim_idx))
+        refs_fb = inst.GetReferences(FamilyInstanceReferenceType.CenterFrontBack)
+        if ref_line is not None and refs_fb and len(refs_fb) > 0:
+            target_doc.FamilyCreate.NewAlignment(v_plan, ref_line, refs_fb[0])
+            ok_fb = True
+        refs_lr = inst.GetReferences(FamilyInstanceReferenceType.CenterLeftRight)
+        if ref_ep is not None and refs_lr and len(refs_lr) > 0:
+            target_doc.FamilyCreate.NewAlignment(v_plan, ref_ep, refs_lr[0])
+            ok_lr = True
+    except Exception:
+        pass
+    return ok_fb and ok_lr
+
+
+# ==============================================================================
+# CONSTRUTORES DAS SUBFAMILIAS ANINHADAS (NAO COMPARTILHADAS)
+# ==============================================================================
+
+def _construir_pecas_ferragem(sub_doc, pecas, p_mat, mat_obj):
+    out = []
+    for item_f in pecas:
+        t = item_f["tipo"]
+        if t == "poly":
+            ex = _criar_extrusao_poligono_xz(sub_doc, item_f["pts_xz"], item_f["y0"], item_f["y1"])
+        elif t == "cilindro_y":
+            ex = _criar_extrusao_cilindro_xz(sub_doc, item_f["cx"], item_f["cz"], item_f["r"], item_f["y0"], item_f["y1"])
+        else:
+            ex = _criar_extrusao_xz(sub_doc, *item_f["box"])
+        if ex is not None:
+            _aplicar_mat_e_subcat(sub_doc, ex, p_mat, mat_obj, None, modo_planta="ocultar_total")
+            out.append(ex)
+    return out
+
+
+def _construir_subfamilia_fechadura_formato(
+    app, rft_gen, out_path, ft_ft, formato, nome_tipo, modelo="lisa", pux_comp_ft=100.0 * CM, mat_rgb=(212, 216, 220)
+):
+    """Subfamilia limpa de Ferragem (Macaneta, Puxador Barra na Pivotante ou Concha) com rotacao 3D quando aplicavel."""
+    sdoc = app.NewFamilyDocument(rft_gen)
+    try:
+        with Transaction(sdoc, u"AutoBIM - Subfamilia Ferragem") as t:
+            _configurar_silenciador_avisos(t)
+            t.Start()
+            _limpar_geometria_nativa_rft(sdoc)
+            _garantir_nao_compartilhada(sdoc)
+
+            fm = sdoc.FamilyManager
+            mat_cromado = _obter_ou_criar_material(sdoc, u"AutoBIM - Metal Cromado", mat_rgb, transp=0, smooth=90)
+            p_mat_fer = _criar_param_material(sdoc, u"Material da Ferragem", mat_default=mat_cromado, is_instance=True)
+
+            if fm.CurrentType is not None:
+                try:
+                    fm.RenameCurrentType(nome_tipo)
+                except Exception:
+                    pass
+            else:
+                fm.NewType(nome_tipo)
+
+            fy0, fy1 = -ft_ft * 0.5, ft_ft * 0.5
+            if modelo == "pivotante":
+                pecas = _planejar_puxador_barra_pivotante(
+                    0.0, fy0, fy1, 0.0, comp_barra_ft=pux_comp_ft, formato=formato
+                )
+            elif modelo in ("correr", "correr_2f", "balcao_correr_2f", "camarao_2f", "camarao_4f"):
+                pecas = _planejar_fechadura_concha_correr(0.0, fy0, fy1, 0.0, formato=formato)
+            else:
+                pecas = _planejar_ferragens_porta(0.0, fy0, fy1, 0.0, formato=formato)
+
+            if modelo in ("lisa", "frisada", "visor", "balcao_giro_2f", "camarao_2f", "camarao_4f"):
+                eh_cam = modelo in ("camarao_2f", "camarao_4f")
+                ang_init = math.radians(45.0)
+                c45 = math.cos(ang_init)
+                s45 = math.sin(ang_init)
+                v_plan, v_elev = _encontrar_vistas_alinhamento(sdoc)
+                rp_cx, rp_cy, _ = _obter_planos_origem(sdoc, v_plan, v_elev)
+                p_ang3d, _, _ = _criar_params_angulo_efetivo(
+                    sdoc, u"Ângulo de Abertura 3D", ang_init, grupo_usuario="constraints",
+                    max_graus=(85 if eh_cam else 175), min_zero_seguro=True,
+                    nome_efetivo=u"Ang_3D_Efet", sufixo=u"3D", valor_efet_init_rad=ang_init,
+                )
+                base_f = 10.0 * FT
+                p_bf = _criar_param_comprimento(sdoc, u"Base_Off_F", base_f, "other", is_instance=False)
+                lote_cotas_fer = []
+                rp_bx = _criar_rp_x(sdoc, None, v_plan, rp_cx, -base_f, p_bf, 0.0, lote_cotas=lote_cotas_fer)
+                rp_by = _criar_rp_y(sdoc, v_plan, rp_cy, -base_f, p_bf, 0.0, lote_cotas=lote_cotas_fer)
+
+                def _ajustar_intervalo_min(a, b, min_d=1.5 * MM):
+                    a_f, b_f = float(a), float(b)
+                    if b_f < a_f:
+                        a_f, b_f = b_f, a_f
+                    if (b_f - a_f) < min_d:
+                        m = 0.5 * (a_f + b_f)
+                        return (m - 0.5 * min_d, m + 0.5 * min_d)
+                    return (a_f, b_f)
+
+                caixas_f = []
+                for item_f in pecas:
+                    tf = item_f["tipo"]
+                    if tf == "poly":
+                        xs = [pt[0] for pt in item_f["pts_xz"]]
+                        zs = [pt[1] for pt in item_f["pts_xz"]]
+                        u0, u1 = min(xs), max(xs)
+                        v0_raw, v1_raw = float(item_f["y0"]), float(item_f["y1"])
+                        z0, z1 = min(zs), max(zs)
+                    elif tf == "cilindro_y":
+                        rf = float(item_f["r"])
+                        u0, u1 = float(item_f["cx"]) - rf, float(item_f["cx"]) + rf
+                        v0_raw, v1_raw = float(item_f["y0"]), float(item_f["y1"])
+                        z0, z1 = float(item_f["cz"]) - rf, float(item_f["cz"]) + rf
+                    else:
+                        u0, u1, v0_raw, v1_raw, z0, z1 = item_f["box"]
+                        v0_raw, v1_raw = float(v0_raw), float(v1_raw)
+                    if abs(v1_raw - v0_raw) < 1.2 * MM:
+                        continue
+                    u0, u1 = _ajustar_intervalo_min(u0, u1)
+                    v0, v1 = _ajustar_intervalo_min(v0_raw, v1_raw)
+                    z0, z1 = _ajustar_intervalo_min(z0, z1)
+                    caixas_f.append((u0, u1, v0, v1, z0, z1))
+
+                u_params = {}
+                v_params = {}
+                uv_rps = {}
+                formulas_fer = []
+
+                def _key_mm(val):
+                    return int(round(float(val) / (0.1 * MM)))
+
+                def _obter_param_uv(mapa, val, prefixo):
+                    k = _key_mm(val)
+                    if k not in mapa:
+                        idx_p = len(mapa) + 1
+                        nm_p = u"{}_{}".format(prefixo, idx_p)
+                        _criar_param_comprimento(sdoc, nm_p, float(val), "other", is_instance=False)
+                        mapa[k] = (float(val), nm_p)
+                    return k, mapa[k][0], mapa[k][1]
+
+                def _obter_rp_fer(u_val, v_val):
+                    uk, uv, u_nm = _obter_param_uv(u_params, u_val, u"Ferr_U")
+                    vk, vv, v_nm = _obter_param_uv(v_params, v_val, u"Ferr_V")
+                    if eh_cam:
+                        x_rot = uv * c45 + vv * s45
+                        y_rot = -uv * s45 + vv * c45
+                        fx_s = u"Base_Off_F + ({0} * cos(Ang_3D_Efet)) + ({1} * sin(Ang_3D_Efet))".format(u_nm, v_nm)
+                        fy_s = u"Base_Off_F - ({0} * sin(Ang_3D_Efet)) + ({1} * cos(Ang_3D_Efet))".format(u_nm, v_nm)
+                    else:
+                        x_rot = uv * c45 - vv * s45
+                        y_rot = uv * s45 + vv * c45
+                        fx_s = u"Base_Off_F + ({0} * cos(Ang_3D_Efet)) - ({1} * sin(Ang_3D_Efet))".format(u_nm, v_nm)
+                        fy_s = u"Base_Off_F + ({0} * sin(Ang_3D_Efet)) + ({1} * cos(Ang_3D_Efet))".format(u_nm, v_nm)
+                    uv_k = (uk, vk)
+                    if uv_k not in uv_rps:
+                        idx_c = len(uv_rps) + 1
+                        rpx, _ = _criar_rp_x_formula_diferida(
+                            sdoc, None, v_plan, rp_bx, x_rot, u"FX_{}".format(idx_c), fx_s, -base_f,
+                            formulas_fer, lote_cotas=lote_cotas_fer
+                        )
+                        rpy, _ = _criar_rp_y_formula_diferida(
+                            sdoc, v_plan, rp_by, y_rot, u"FY_{}".format(idx_c), fy_s, -base_f,
+                            formulas_fer, lote_cotas=lote_cotas_fer
+                        )
+                        uv_rps[uv_k] = (x_rot, y_rot, rpx, rpy)
+                    return uv_rps[uv_k]
+
+                sp_xy_fer = SketchPlane.Create(sdoc, Plane.CreateByNormalAndOrigin(XYZ.BasisZ, XYZ.Zero))
+                lote_alin_fer = []
+                exs_fer = []
+                cantos_por_caixa = []
+                for u0, u1, v0, v1, z0, z1 in caixas_f:
+                    cantos_uv = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+                    pts_4 = []
+                    rps_x4 = []
+                    rps_y4 = []
+                    for uc, vc in cantos_uv:
+                        xr, yr, rpx, rpy = _obter_rp_fer(uc, vc)
+                        pts_4.append((xr, yr))
+                        rps_x4.append(rpx)
+                        rps_y4.append(rpy)
+                    cantos_por_caixa.append((pts_4, rps_x4, rps_y4, z0, z1))
+
+                _finalizar_lote_cotas(sdoc, lote_cotas_fer)
+                for pts_4, rps_x4, rps_y4, z0, z1 in cantos_por_caixa:
+                    ex_f = _criar_extrusao_retangulo_rot_xy(
+                        sdoc, v_plan, None, pts_4, rps_x4, rps_y4, z0, z1, None, None, p_mat_fer, mat_cromado,
+                        sp_xy=sp_xy_fer, lote_alinhamentos=lote_alin_fer
+                    )
+                    if ex_f is not None:
+                        exs_fer.append(ex_f)
+
+                _finalizar_lote_alinhamentos_rot_xy(sdoc, v_plan, None, lote_alin_fer)
+                _aplicar_formulas_diferidas(fm, formulas_fer)
+                if p_ang3d is not None:
+                    try:
+                        fm.Set(p_ang3d, 0.0)
+                    except Exception:
+                        pass
+                sdoc.Regenerate()
+                for ex_f in exs_fer:
+                    _aplicar_modo_planta(ex_f, "ocultar_total")
+            else:
+                _construir_pecas_ferragem(sdoc, pecas, p_mat_fer, mat_cromado)
+
+            sdoc.Regenerate()
+            t.Commit()
+
+        opts = SaveAsOptions()
+        opts.OverwriteExistingFile = True
+        sdoc.SaveAs(out_path, opts)
+    finally:
+        sdoc.Close(False)
+
+
+def _construir_subfamilia_guarnicao(
+    app,
+    rft_gen,
+    out_path,
+    gw_ft,
+    ge_ft,
+    vao_w_ft,
+    vao_h_ft,
+    offset_y_ft,
+    nome_mat,
+    cor_rgb,
+    nome_tipo=u"4x1 cm",
+):
+    """Subfamilia UNICA e 100% parametrica de Guarnicao (Alisar) usada em Interior e Exterior.
+    Escala dinamicamente por Vao_Largura, Vao_Altura, Largura da Guarnicao, Espessura da Guarnicao e Offset_Face_Y.
+    """
+    sdoc = app.NewFamilyDocument(rft_gen)
+    try:
+        with Transaction(sdoc, u"AutoBIM - Subfamilia Guarnicao Parametrica") as t:
+            _configurar_silenciador_avisos(t)
+            t.Start()
+            _limpar_geometria_nativa_rft(sdoc)
+            _garantir_nao_compartilhada(sdoc)
+
+            fm = sdoc.FamilyManager
+            if fm.CurrentType is not None:
+                try:
+                    fm.RenameCurrentType(nome_tipo)
+                except Exception:
+                    pass
+            else:
+                fm.NewType(nome_tipo)
+
+            mat_est = _obter_ou_criar_material(sdoc, nome_mat, cor_rgb, transp=0, smooth=45)
+            p_mat = _criar_param_material(sdoc, u"Material da Estrutura", mat_default=mat_est, is_instance=True)
+            p_gw = _criar_param_comprimento(sdoc, u"Largura da Guarnição", gw_ft, "geometry", is_instance=True)
+            p_ge = _criar_param_comprimento(sdoc, u"Espessura da Guarnição", ge_ft, "geometry", is_instance=True)
+            p_vw = _criar_param_comprimento(sdoc, u"Vao_Largura", vao_w_ft, "other", is_instance=True)
+            p_vh = _criar_param_comprimento(sdoc, u"Vao_Altura", vao_h_ft, "other", is_instance=True)
+            p_off_y = _criar_param_comprimento(sdoc, u"Offset_Face_Y", offset_y_ft, "other", is_instance=True)
+
+            p_mvw = _criar_param_comprimento(
+                sdoc, u"Meio_Vao_W", vao_w_ft * 0.5, "other", is_instance=True, formula_str=u"Vao_Largura / 2"
+            )
+            p_mew = _criar_param_comprimento(
+                sdoc,
+                u"Meio_Ext_W",
+                vao_w_ft * 0.5 + gw_ft,
+                "other",
+                is_instance=True,
+                formula_str=u"(Vao_Largura / 2) + Largura da Guarnição",
+            )
+            p_teh = _criar_param_comprimento(
+                sdoc,
+                u"Topo_Ext_H",
+                vao_h_ft + gw_ft,
+                "other",
+                is_instance=True,
+                formula_str=u"Vao_Altura + Largura da Guarnição",
+            )
+            p_y_fim = _criar_param_comprimento(
+                sdoc,
+                u"Guarn_Y_Fim",
+                offset_y_ft + ge_ft,
+                "other",
+                is_instance=True,
+                formula_str=u"Offset_Face_Y + Espessura da Guarnição",
+            )
+
+            v_plan, v_elev = _encontrar_vistas_alinhamento(sdoc)
+            rp_cx, rp_cy, rp_cz = _obter_planos_origem(sdoc, v_plan, v_elev)
+            hw = float(vao_w_ft) * 0.5
+            vh = float(vao_h_ft)
+            gw = max(1.0 * CM, float(gw_ft))
+
+            rp_in_e = _criar_rp_x(sdoc, v_elev, v_plan, rp_cx, -hw, p_mvw, 0.0)
+            rp_out_e = _criar_rp_x(sdoc, v_elev, v_plan, rp_cx, -hw - gw, p_mew, 0.0)
+            rp_in_d = _criar_rp_x(sdoc, v_elev, v_plan, rp_cx, hw, p_mvw, 0.0)
+            rp_out_d = _criar_rp_x(sdoc, v_elev, v_plan, rp_cx, hw + gw, p_mew, 0.0)
+            rp_z_in = _criar_rp_z(sdoc, v_elev, rp_cz, vh, p_vh, 0.0)
+            rp_z_out = _criar_rp_z(sdoc, v_elev, rp_cz, vh + gw, p_teh, 0.0)
+
+            mapa_x = [(-hw - gw, rp_out_e), (-hw, rp_in_e), (hw, rp_in_d), (hw + gw, rp_out_d)]
+            mapa_z = [(0.0, rp_cz), (vh, rp_z_in), (vh + gw, rp_z_out)]
+            sdoc.Regenerate()
+
+            def _construir_retangulos_guarn():
+                g_loc = _planejar_guarnicao_local(vao_w_ft, vao_h_ft, gw_ft, ge_ft)
+                exs = []
+                for cx in g_loc["montantes"]:
+                    ex = _criar_extrusao_xz(sdoc, cx[0], cx[1], offset_y_ft, offset_y_ft + ge_ft, cx[4], cx[5], ancorar_y_zero=True)
+                    _aplicar_mat_e_subcat(sdoc, ex, p_mat, mat_est, None, modo_planta="normal")
+                    _associar_extrusao_y(sdoc, ex, p_off_y, p_y_fim)
+                    exs.append((ex, "projecao_alto"))
+                for cx in g_loc["travessa"]:
+                    ex = _criar_extrusao_xz(sdoc, cx[0], cx[1], offset_y_ft, offset_y_ft + ge_ft, cx[4], cx[5], ancorar_y_zero=True)
+                    _aplicar_mat_e_subcat(sdoc, ex, p_mat, mat_est, None, modo_planta="normal")
+                    _associar_extrusao_y(sdoc, ex, p_off_y, p_y_fim)
+                    exs.append((ex, "ocultar_planta_alto"))
+                sdoc.Regenerate()
+                for ex, _ in exs:
+                    _travar_extrusao_xz(sdoc, v_plan, v_elev, ex, mapa_x, mapa_z)
+                _unir_geometrias_lista(sdoc, [e for e, _ in exs])
+                sdoc.Regenerate()
+                for ex, modo_g in exs:
+                    _aplicar_modo_planta(ex, modo_g)
+
+            usou_chanfro = False
+            st = SubTransaction(sdoc)
+            st.Start()
+            try:
+                lista_c = _planejar_guarnicao_chanfro_45(vao_w_ft, vao_h_ft, gw_ft, ge_ft)
+                exs_c = []
+                for item_g in lista_c:
+                    ex = _criar_extrusao_poligono_xz(
+                        sdoc, item_g["pts_xz"], offset_y_ft, offset_y_ft + ge_ft, ancorar_y_zero=True
+                    )
+                    modo_g = "projecao_alto" if item_g["peca"] == "vert" else "ocultar_planta_alto"
+                    _aplicar_mat_e_subcat(sdoc, ex, p_mat, mat_est, None, modo_planta="normal")
+                    _associar_extrusao_y(sdoc, ex, p_off_y, p_y_fim)
+                    exs_c.append((ex, modo_g))
+                sdoc.Regenerate()
+                for ex, _ in exs_c:
+                    _travar_extrusao_xz(sdoc, v_plan, v_elev, ex, mapa_x, mapa_z)
+                    sk = getattr(ex, "Sketch", None)
+                    if sk is not None and v_elev is not None:
+                        for ca in sk.Profile:
+                            for crv in ca:
+                                p0, p1 = crv.GetEndPoint(0), crv.GetEndPoint(1)
+                                if abs(p0.X - p1.X) > 1e-4 and abs(p0.Z - p1.Z) > 1e-4:
+                                    for idx_pt, pt in ((0, p0), (1, p1)):
+                                        ref_ep = crv.GetEndPointReference(idx_pt)
+                                        if ref_ep is not None:
+                                            rpx = _achar_rp_proximo(mapa_x, pt.X)
+                                            rpz = _achar_rp_proximo(mapa_z, pt.Z)
+                                            if rpx is not None:
+                                                sdoc.FamilyCreate.NewAlignment(v_elev, rpx.GetReference(), ref_ep)
+                                            if rpz is not None:
+                                                sdoc.FamilyCreate.NewAlignment(v_elev, rpz.GetReference(), ref_ep)
+
+                # Auto-teste REAL de flex medindo o BoundingBoxXYZ apos alterar Vao_Largura e Vao_Altura
+                fm.Set(p_vw, float(vao_w_ft) + 12.0 * CM)
+                fm.Set(p_vh, float(vao_h_ft) + 10.0 * CM)
+                sdoc.Regenerate()
+                bb_dir = exs_c[1][0].get_BoundingBox(None)
+                bb_top = exs_c[2][0].get_BoundingBox(None)
+                if bb_dir is None or abs(bb_dir.Min.X - (hw + 6.0 * CM)) > 5e-3:
+                    raise RuntimeError("Chanfro X nao flexionou")
+                if bb_top is None or abs(bb_top.Max.Z - (vh + 10.0 * CM + gw)) > 5e-3:
+                    raise RuntimeError("Chanfro Z nao flexionou")
+                fm.Set(p_vw, float(vao_w_ft))
+                fm.Set(p_vh, float(vao_h_ft))
+                sdoc.Regenerate()
+                for ex, modo_g in exs_c:
+                    _aplicar_modo_planta(ex, modo_g)
+                st.Commit()
+                usou_chanfro = True
+            except Exception:
+                try:
+                    st.RollBack()
+                except Exception:
+                    pass
+
+            if not usou_chanfro:
+                _construir_retangulos_guarn()
+
+            sdoc.Regenerate()
+            t.Commit()
+
+        opts = SaveAsOptions()
+        opts.OverwriteExistingFile = True
+        sdoc.SaveAs(out_path, opts)
+    finally:
+        sdoc.Close(False)
+
+
+def _construir_subfamilia_painel(app, rft_gen, out_path, modelo, plano_ref, op, nome_mat, cor_rgb, nome_tipo=u"Painel"):
+    """Subfamilia UNICA e 100% parametrica da Folha 3D (oculta em Planta) por modelo."""
+    sdoc = app.NewFamilyDocument(rft_gen)
+    try:
+        with Transaction(sdoc, u"AutoBIM - Subfamilia Painel Parametrico") as t:
+            _configurar_silenciador_avisos(t)
+            t.Start()
+            _limpar_geometria_nativa_rft(sdoc)
+            _garantir_nao_compartilhada(sdoc)
+
+            fm = sdoc.FamilyManager
+            if fm.CurrentType is not None:
+                try:
+                    fm.RenameCurrentType(nome_tipo)
+                except Exception:
+                    pass
+            else:
+                fm.NewType(nome_tipo)
+
+            mat_fol = _obter_ou_criar_material(sdoc, nome_mat, cor_rgb, transp=0, smooth=45)
+            mat_vid = _obter_ou_criar_material(sdoc, u"AutoBIM - Vidro Transparente", (185, 225, 242), transp=75, smooth=90)
+            p_mat_fol = _criar_param_material(sdoc, u"Material do Painel", mat_default=mat_fol, is_instance=True)
+            p_mat_vid = _criar_param_material(sdoc, u"Material do Visor", mat_default=mat_vid, is_instance=True)
+
+            met = plano_ref["metricas"]
+            fw_ft = met["folha_w_ft"]
+            fh_ft = met["folha_h_ft"]
+            finf_ft = met["folga_inf"]
+            ft_ft = met["ft_ft"]
+            z_topo = finf_ft + fh_ft
+            hw = fw_ft * 0.5
+
+            p_fw = _criar_param_comprimento(sdoc, u"Folha_Largura", fw_ft, "other", is_instance=True)
+            p_fh = _criar_param_comprimento(sdoc, u"Folha_Altura", fh_ft, "other", is_instance=True)
+            p_finf = _criar_param_comprimento(sdoc, u"Folga Inferior", finf_ft, "geometry", is_instance=True)
+            p_mfw = _criar_param_comprimento(
+                sdoc, u"Meia_Folha_W", hw, "other", is_instance=True, formula_str=u"Folha_Largura / 2"
+            )
+            p_ztopo = _criar_param_comprimento(
+                sdoc, u"Folha_Z_Topo", z_topo, "other", is_instance=True, formula_str=u"Folga Inferior + Folha_Altura"
+            )
+
+            v_plan, v_elev = _encontrar_vistas_alinhamento(sdoc)
+            rp_cx, rp_cy, rp_cz = _obter_planos_origem(sdoc, v_plan, v_elev)
+            rp_z0 = _criar_rp_z(sdoc, v_elev, rp_cz, finf_ft, p_finf, 0.0)
+            rp_z1 = _criar_rp_z(sdoc, v_elev, rp_cz, z_topo, p_ztopo, 0.0)
+
+            y0_init = plano_ref["folha"][0][2] if plano_ref.get("folha") else (-ft_ft * 0.5)
+            y1_init = plano_ref["folha"][0][3] if plano_ref.get("folha") else (ft_ft * 0.5)
+            eh_pivo_dobr = modelo in ("lisa", "frisada", "visor", "balcao_giro_2f", "camarao_2f", "camarao_4f")
+            if modelo == "pivotante" or eh_pivo_dobr:
+                p_ft = _criar_param_comprimento(sdoc, u"Espessura da Folha", ft_ft, "geometry", is_instance=True)
+                p_fy0 = _criar_param_comprimento(
+                    sdoc, u"Folha_Y0", -ft_ft * 0.5, "other", is_instance=True, formula_str=u"-Espessura da Folha / 2"
+                )
+                p_fy1 = _criar_param_comprimento(
+                    sdoc, u"Folha_Y1", ft_ft * 0.5, "other", is_instance=True, formula_str=u"Espessura da Folha / 2"
+                )
+                y0_init, y1_init = -ft_ft * 0.5, ft_ft * 0.5
+            elif modelo in ("correr_2f", "balcao_correr_2f"):
+                p_ft = _criar_param_comprimento(sdoc, u"Espessura da Folha", ft_ft, "geometry", is_instance=True)
+                p_fy0 = None
+                p_fy1 = None
+            else:
+                p_ft = _criar_param_comprimento(sdoc, u"Espessura da Folha", ft_ft, "geometry", is_instance=True)
+                p_fy0 = _criar_param_comprimento(sdoc, u"Folha_Y0", y0_init, "other", is_instance=True)
+                p_fy1 = _criar_param_comprimento(sdoc, u"Folha_Y1", y1_init, "other", is_instance=True)
+
+            exs_para_ocultar = []
+            eh_rot3d_painel = modelo in ("lisa", "frisada", "visor", "balcao_giro_2f", "camarao_2f", "camarao_4f")
+
+            if eh_rot3d_painel:
+                eh_cam_p = modelo in ("camarao_2f", "camarao_4f")
+                ang_init = math.radians(45.0)
+                c45 = math.cos(ang_init)
+                s45 = math.sin(ang_init)
+                p_ang3d, _, _ = _criar_params_angulo_efetivo(
+                    sdoc, u"Ângulo de Abertura 3D", ang_init, grupo_usuario="constraints",
+                    max_graus=(85 if eh_cam_p else 175), min_zero_seguro=True,
+                    nome_efetivo=u"Ang_3D_Efet", sufixo=u"3D", valor_efet_init_rad=ang_init,
+                )
+                base_3d = 10.0 * FT
+                p_b3d = _criar_param_comprimento(sdoc, u"Base_Off_3D", base_3d, "other", is_instance=True)
+                lote_cotas_p = []
+                lote_alin_p = []
+                grupos_unir_rot = []
+                sp_xy_p = SketchPlane.Create(sdoc, Plane.CreateByNormalAndOrigin(XYZ.BasisZ, XYZ.Zero))
+                rp_by_3d = _criar_rp_y(sdoc, v_plan, rp_cy, -base_3d, p_b3d, 0.0, lote_cotas=lote_cotas_p)
+                formulas_painel = []
+                cache_x_rot = {}
+                cache_y_rot = {}
+
+                def _obter_rp_x_rot(tag_x, rp_bx_ref, x_bx, mode_x, u_key, u_val, u_expr, v_key, v_val, v_expr):
+                    k = (tag_x, u_key, v_key)
+                    if k in cache_x_rot:
+                        return cache_x_rot[k]
+                    if mode_x == "giro_e":
+                        x_v = x_bx + base_3d + u_val * c45 - v_val * s45
+                        parts = [u"Base_Off_3D"]
+                        if u_expr:
+                            parts.append(u"+ (({}) * cos(Ang_3D_Efet))".format(u_expr))
+                        if v_expr:
+                            parts.append(u"- (({}) * sin(Ang_3D_Efet))".format(v_expr))
+                    elif mode_x == "giro_d":
+                        x_v = x_bx + base_3d - u_val * c45 + v_val * s45
+                        parts = [u"Base_Off_3D"]
+                        if u_expr:
+                            parts.append(u"- (({}) * cos(Ang_3D_Efet))".format(u_expr))
+                        if v_expr:
+                            parts.append(u"+ (({}) * sin(Ang_3D_Efet))".format(v_expr))
+                    elif mode_x == "cam_f1":
+                        x_v = x_bx + base_3d + u_val * c45 + (ft_ft - v_val) * s45
+                        parts = [u"Base_Off_3D"]
+                        if u_expr:
+                            parts.append(u"+ (({}) * cos(Ang_3D_Efet))".format(u_expr))
+                        if v_key == u"w0":
+                            parts.append(u"+ (Espessura da Folha * sin(Ang_3D_Efet))")
+                    elif mode_x == "cam_f2":
+                        x_v = x_bx + base_3d + (fw_ft + u_val) * c45 + (ft_ft + v_val) * s45
+                        u_tot = u"Folha_Largura + ({})".format(u_expr) if u_expr else u"Folha_Largura"
+                        parts = [u"Base_Off_3D", u"+ (({}) * cos(Ang_3D_Efet))".format(u_tot)]
+                        if v_key == u"w0":
+                            parts.append(u"+ (Espessura da Folha * sin(Ang_3D_Efet))")
+                        else:
+                            parts.append(u"+ (2 * Espessura da Folha * sin(Ang_3D_Efet))")
+                    elif mode_x == "cam_f3":
+                        x_v = x_bx + base_3d - u_val * c45 - (ft_ft - v_val) * s45
+                        parts = [u"Base_Off_3D"]
+                        if u_expr:
+                            parts.append(u"- (({}) * cos(Ang_3D_Efet))".format(u_expr))
+                        if v_key == u"w0":
+                            parts.append(u"- (Espessura da Folha * sin(Ang_3D_Efet))")
+                    else:  # "cam_f4"
+                        x_v = x_bx + base_3d - (fw_ft + u_val) * c45 - (ft_ft + v_val) * s45
+                        u_tot = u"Folha_Largura + ({})".format(u_expr) if u_expr else u"Folha_Largura"
+                        parts = [u"Base_Off_3D", u"- (({}) * cos(Ang_3D_Efet))".format(u_tot)]
+                        if v_key == u"w0":
+                            parts.append(u"- (Espessura da Folha * sin(Ang_3D_Efet))")
+                        else:
+                            parts.append(u"- (2 * Espessura da Folha * sin(Ang_3D_Efet))")
+                    f_str = u" ".join(parts)
+                    nm_p = u"PX3D_{}".format(len(cache_x_rot) + 1)
+                    rp, _ = _criar_rp_x_formula_diferida(
+                        sdoc, None, v_plan, rp_bx_ref, x_v, nm_p, f_str, x_bx,
+                        formulas_painel, lote_cotas=lote_cotas_p
+                    )
+                    cache_x_rot[k] = (x_v, rp)
+                    return cache_x_rot[k]
+
+                def _obter_rp_y_rot(mode_y, u_key, u_val, u_expr, v_key, v_val, v_expr):
+                    k = (mode_y, u_key, v_key)
+                    if k in cache_y_rot:
+                        return cache_y_rot[k]
+                    if mode_y == "cam_y1":
+                        y_v = y0_init + u_val * s45 + v_val * c45
+                        parts = [u"Base_Off_3D + Folha_Y0"]
+                        if u_expr:
+                            parts.append(u"+ (({}) * sin(Ang_3D_Efet))".format(u_expr))
+                        if v_expr:
+                            parts.append(u"+ (({}) * cos(Ang_3D_Efet))".format(v_expr))
+                    elif mode_y == "cam_y2":
+                        y_v = y0_init + (fw_ft - u_val) * s45 + v_val * c45
+                        u_rem = u"Folha_Largura - ({})".format(u_expr) if u_expr else u"Folha_Largura"
+                        parts = [u"Base_Off_3D + Folha_Y0"]
+                        if u_val < fw_ft - 1e-6:
+                            parts.append(u"+ (({}) * sin(Ang_3D_Efet))".format(u_rem))
+                        if v_expr:
+                            parts.append(u"+ (({}) * cos(Ang_3D_Efet))".format(v_expr))
+                    else:  # "giro"
+                        y_v = u_val * s45 + v_val * c45
+                        parts = [u"Base_Off_3D"]
+                        if u_expr:
+                            parts.append(u"+ (({}) * sin(Ang_3D_Efet))".format(u_expr))
+                        if v_expr:
+                            parts.append(u"+ (({}) * cos(Ang_3D_Efet))".format(v_expr))
+                    f_str = u" ".join(parts)
+                    nm_p = u"PY3D_{}".format(len(cache_y_rot) + 1)
+                    rp, _ = _criar_rp_y_formula_diferida(
+                        sdoc, v_plan, rp_by_3d, y_v, nm_p, f_str, -base_3d,
+                        formulas_painel, lote_cotas=lote_cotas_p
+                    )
+                    cache_y_rot[k] = (y_v, rp)
+                    return cache_y_rot[k]
+
+                def _criar_box_rot(
+                    tag_x, rp_bx_ref, x_bx, mode_x, mode_y,
+                    u0_spec, u1_spec, v0_spec, v1_spec, z0, z1, p_z0, p_z1, p_mat, mat_obj
+                ):
+                    uk0, uv0, ue0 = u0_spec
+                    uk1, uv1, ue1 = u1_spec
+                    vk0, vv0, ve0 = v0_spec
+                    vk1, vv1, ve1 = v1_spec
+                    cantos = [(uk0, uv0, ue0, vk0, vv0, ve0), (uk1, uv1, ue1, vk0, vv0, ve0),
+                              (uk1, uv1, ue1, vk1, vv1, ve1), (uk0, uv0, ue0, vk1, vv1, ve1)]
+                    pts_4 = []
+                    rps_x4 = []
+                    rps_y4 = []
+                    for uk, uv, ue, vk, vv, ve in cantos:
+                        xv, rpx = _obter_rp_x_rot(tag_x, rp_bx_ref, x_bx, mode_x, uk, uv, ue, vk, vv, ve)
+                        yv, rpy = _obter_rp_y_rot(mode_y, uk, uv, ue, vk, vv, ve)
+                        pts_4.append((xv, yv))
+                        rps_x4.append(rpx)
+                        rps_y4.append(rpy)
+                    ex = _criar_extrusao_retangulo_rot_xy(
+                        sdoc, v_plan, None, pts_4, rps_x4, rps_y4, z0, z1, p_z0, p_z1, p_mat, mat_obj,
+                        sp_xy=sp_xy_p, lote_alinhamentos=lote_alin_p
+                    )
+                    if ex is not None:
+                        exs_para_ocultar.append(ex)
+                    return ex
+
+                u0_h = (u"0", 0.0, None)
+                uf_w = (u"fw", fw_ft, u"Folha_Largura")
+                vy_0 = (u"fy0", y0_init, u"Folha_Y0")
+                vy_1 = (u"fy1", y1_init, u"Folha_Y1")
+
+                if modelo == "frisada":
+                    n_f = max(2, int(op.get("frisos_qtd", 5)))
+                    hf = max(0.5, float(op.get("friso_larg_cm", 1.0))) * CM
+                    pf = min(0.30 * CM, ft_ft * 0.15)
+                    rp_bx = _criar_rp_x(sdoc, None, v_plan, rp_cx, -base_3d, p_b3d, 0.0, lote_cotas=lote_cotas_p)
+
+                    p_fl = _criar_param_comprimento(sdoc, u"Largura do Friso", hf, "geometry", is_instance=True)
+                    _criar_param_comprimento(
+                        sdoc, u"Meia_Larg_Friso", hf * 0.5, "other", is_instance=True, formula_str=u"Largura do Friso / 2"
+                    )
+                    _criar_param_comprimento(sdoc, u"Margem_Friso_Z", 22.0 * CM, "other", is_instance=True)
+                    _criar_param_comprimento(
+                        sdoc, u"Friso_Zona_Util", max(10.0 * CM, fh_ft - 44.0 * CM),
+                        "other", is_instance=True, formula_str=u"Folha_Altura - (2 * Margem_Friso_Z)",
+                    )
+                    _criar_param_comprimento(
+                        sdoc, u"Passo_Friso", max(10.0 * CM, fh_ft - 44.0 * CM) / float(max(1, n_f - 1)),
+                        "other", is_instance=True, formula_str=u"Friso_Zona_Util / {}".format(max(1, n_f - 1)),
+                    )
+                    _criar_param_comprimento(sdoc, u"Prof_Friso_Y", pf, "other", is_instance=True)
+                    _criar_param_comprimento(
+                        sdoc, u"Friso_Y0", y0_init + pf, "other", is_instance=True, formula_str=u"Folha_Y0 + Prof_Friso_Y"
+                    )
+                    _criar_param_comprimento(
+                        sdoc, u"Friso_Y1", y1_init - pf, "other", is_instance=True, formula_str=u"Folha_Y1 - Prof_Friso_Y"
+                    )
+                    vy_f0 = (u"fry0", y0_init + pf, u"Friso_Y0")
+                    vy_f1 = (u"fry1", y1_init - pf, u"Friso_Y1")
+
+                    z_ini_f = finf_ft + 22.0 * CM
+                    z_fim_f = z_topo - 22.0 * CM
+                    span = max(10.0 * CM, z_fim_f - z_ini_f)
+                    passo = span / float(max(1, n_f - 1)) if n_f > 1 else span
+
+                    grupo_fr = []
+                    ex_miolo = _criar_box_rot(
+                        "e", rp_bx, -base_3d, "giro_e", "giro",
+                        u0_h, uf_w, vy_f0, vy_f1, finf_ft, z_topo, p_finf, p_ztopo, p_mat_fol, mat_fol
+                    )
+                    if ex_miolo is not None:
+                        grupo_fr.append(ex_miolo)
+
+                    z_cur = finf_ft
+                    pz_cur = p_finf
+                    for idx_f in range(n_f):
+                        zf_c = z_ini_f + idx_f * passo
+                        zf0 = zf_c - hf * 0.5
+                        zf1 = zf0 + hf
+                        if idx_f == 0:
+                            f_zf0 = u"Folga Inferior + Margem_Friso_Z - Meia_Larg_Friso"
+                        else:
+                            f_zf0 = u"Folga Inferior + Margem_Friso_Z + ({} * Passo_Friso) - Meia_Larg_Friso".format(idx_f)
+                        f_zf1 = u"Friso_{}_Z0 + Largura do Friso".format(idx_f)
+                        p_zf0 = _criar_param_comprimento(sdoc, u"Friso_{}_Z0".format(idx_f), zf0, "other", is_instance=True, formula_str=f_zf0)
+                        p_zf1 = _criar_param_comprimento(sdoc, u"Friso_{}_Z1".format(idx_f), zf1, "other", is_instance=True, formula_str=f_zf1)
+                        ex_c = _criar_box_rot(
+                            "e", rp_bx, -base_3d, "giro_e", "giro",
+                            u0_h, uf_w, vy_0, vy_1, z_cur, zf0, pz_cur, p_zf0, p_mat_fol, mat_fol
+                        )
+                        if ex_c is not None:
+                            grupo_fr.append(ex_c)
+                        z_cur = zf1
+                        pz_cur = p_zf1
+
+                    ex_top = _criar_box_rot(
+                        "e", rp_bx, -base_3d, "giro_e", "giro",
+                        u0_h, uf_w, vy_0, vy_1, z_cur, z_topo, pz_cur, p_ztopo, p_mat_fol, mat_fol
+                    )
+                    if ex_top is not None:
+                        grupo_fr.append(ex_top)
+                    grupos_unir_rot.append(grupo_fr)
+
+                elif modelo == "visor":
+                    vb = plano_ref.get("visor_bounds") or (-22.5 * CM, 22.5 * CM, 135.0 * CM, 190.0 * CM)
+                    vx0_r, vx1_r, vz0, vz1 = vb
+                    vw_v = vx1_r - vx0_r
+                    vh_v = vz1 - vz0
+                    vp_v = vz0
+                    mw_v = float(op.get("visor_mold_cm", 2.0)) * CM
+                    vx0, vx1 = hw - vw_v * 0.5, hw + vw_v * 0.5
+                    rp_bx = _criar_rp_x(sdoc, None, v_plan, rp_cx, -base_3d, p_b3d, 0.0, lote_cotas=lote_cotas_p)
+
+                    _criar_param_comprimento(sdoc, u"Largura do Visor", vw_v, "geometry", is_instance=True)
+                    _criar_param_comprimento(sdoc, u"Altura do Visor", vh_v, "geometry", is_instance=True)
+                    p_vp = _criar_param_comprimento(sdoc, u"Peitoril do Visor", vp_v, "geometry", is_instance=True)
+                    _criar_param_comprimento(sdoc, u"Moldura do Visor", mw_v, "geometry", is_instance=True)
+                    _criar_param_comprimento(
+                        sdoc, u"Meia_Visor_W", vw_v * 0.5, "other", is_instance=True, formula_str=u"Largura do Visor / 2"
+                    )
+                    _criar_param_comprimento(
+                        sdoc, u"Visor_U0", vx0, "other", is_instance=True, formula_str=u"Meia_Folha_W - Meia_Visor_W"
+                    )
+                    _criar_param_comprimento(
+                        sdoc, u"Visor_U1", vx1, "other", is_instance=True, formula_str=u"Meia_Folha_W + Meia_Visor_W"
+                    )
+                    _criar_param_comprimento(
+                        sdoc, u"Mold_Visor_U0", vx0 - mw_v, "other", is_instance=True, formula_str=u"Visor_U0 - Moldura do Visor"
+                    )
+                    _criar_param_comprimento(
+                        sdoc, u"Mold_Visor_U1", vx1 + mw_v, "other", is_instance=True, formula_str=u"Visor_U1 + Moldura do Visor"
+                    )
+                    p_vz1 = _criar_param_comprimento(
+                        sdoc, u"Visor_Z1", vz1, "other", is_instance=True, formula_str=u"Peitoril do Visor + Altura do Visor"
+                    )
+                    _criar_param_comprimento(sdoc, u"Vidro_Meia_Esp", 3.0 * MM, "other", is_instance=True)
+                    _criar_param_comprimento(
+                        sdoc, u"Folha_Centro_Y", 0.5 * (y0_init + y1_init), "other", is_instance=True, formula_str=u"(Folha_Y0 + Folha_Y1) / 2"
+                    )
+                    _criar_param_comprimento(
+                        sdoc, u"Vidro_Y0", 0.5 * (y0_init + y1_init) - 3.0 * MM, "other", is_instance=True, formula_str=u"Folha_Centro_Y - Vidro_Meia_Esp"
+                    )
+                    _criar_param_comprimento(
+                        sdoc, u"Vidro_Y1", 0.5 * (y0_init + y1_init) + 3.0 * MM, "other", is_instance=True, formula_str=u"Folha_Centro_Y + Vidro_Meia_Esp"
+                    )
+                    _criar_param_comprimento(sdoc, u"Mold_Visor_Proj", 0.25 * CM, "other", is_instance=True)
+                    _criar_param_comprimento(
+                        sdoc, u"Mold_Ext_Y1", y1_init + 0.25 * CM, "other", is_instance=True, formula_str=u"Folha_Y1 + Mold_Visor_Proj"
+                    )
+                    _criar_param_comprimento(
+                        sdoc, u"Mold_Int_Y0", y0_init - 0.25 * CM, "other", is_instance=True, formula_str=u"Folha_Y0 - Mold_Visor_Proj"
+                    )
+                    p_mz0 = _criar_param_comprimento(
+                        sdoc, u"Mold_Visor_Z0", vz0 - mw_v, "other", is_instance=True, formula_str=u"Peitoril do Visor - Moldura do Visor"
+                    )
+                    p_mz1 = _criar_param_comprimento(
+                        sdoc, u"Mold_Visor_Z1", vz1 + mw_v, "other", is_instance=True, formula_str=u"Visor_Z1 + Moldura do Visor"
+                    )
+
+                    uv_0 = (u"vu0", vx0, u"Visor_U0")
+                    uv_1 = (u"vu1", vx1, u"Visor_U1")
+                    um_0 = (u"mu0", vx0 - mw_v, u"Mold_Visor_U0")
+                    um_1 = (u"mu1", vx1 + mw_v, u"Mold_Visor_U1")
+                    vy_v0 = (u"vy0", -3.0 * MM, u"Vidro_Y0")
+                    vy_v1 = (u"vy1", 3.0 * MM, u"Vidro_Y1")
+                    vy_m0 = (u"my0", y0_init - 0.25 * CM, u"Mold_Int_Y0")
+                    vy_m1 = (u"my1", y1_init + 0.25 * CM, u"Mold_Ext_Y1")
+
+                    grupo_vis = []
+                    for u_a, u_b, z_a, z_b, pza, pzb in (
+                        (u0_h, uv_0, finf_ft, z_topo, p_finf, p_ztopo),
+                        (uv_1, uf_w, finf_ft, z_topo, p_finf, p_ztopo),
+                        (uv_0, uv_1, finf_ft, vz0, p_finf, p_vp),
+                        (uv_0, uv_1, vz1, z_topo, p_vz1, p_ztopo),
+                    ):
+                        ex_b = _criar_box_rot(
+                            "e", rp_bx, -base_3d, "giro_e", "giro",
+                            u_a, u_b, vy_0, vy_1, z_a, z_b, pza, pzb, p_mat_fol, mat_fol
+                        )
+                        if ex_b is not None:
+                            grupo_vis.append(ex_b)
+
+                    _criar_box_rot(
+                        "e", rp_bx, -base_3d, "giro_e", "giro",
+                        uv_0, uv_1, vy_v0, vy_v1, vz0, vz1, p_vp, p_vz1, p_mat_vid, mat_vid
+                    )
+
+                    for u_a, u_b, z_a, z_b, pza, pzb in (
+                        (um_0, uv_0, vz0 - mw_v, vz1 + mw_v, p_mz0, p_mz1),
+                        (uv_1, um_1, vz0 - mw_v, vz1 + mw_v, p_mz0, p_mz1),
+                        (uv_0, uv_1, vz0 - mw_v, vz0, p_mz0, p_vp),
+                        (uv_0, uv_1, vz1, vz1 + mw_v, p_vz1, p_mz1),
+                    ):
+                        ex_m = _criar_box_rot(
+                            "e", rp_bx, -base_3d, "giro_e", "giro",
+                            u_a, u_b, vy_m0, vy_m1, z_a, z_b, pza, pzb, p_mat_fol, mat_fol
+                        )
+                        if ex_m is not None:
+                            grupo_vis.append(ex_m)
+                    grupos_unir_rot.append(grupo_vis)
+
+                elif modelo == "balcao_giro_2f":
+                    mw_2f = met.get("mold_folha_ft", min(10.0 * CM, fw_ft * 0.28))
+                    tw_2f = met.get("trav_grid_ft", 4.0 * CM)
+                    n_cols = met.get("grid_cols", 2)
+                    n_rows = met.get("grid_rows", 5)
+                    fresta_g = met.get("fresta_ft", 0.20 * CM)
+
+                    _criar_param_comprimento(sdoc, u"Largura da Moldura da Folha", mw_2f, "geometry", is_instance=True)
+                    _criar_param_comprimento(sdoc, u"Largura da Travessa", tw_2f, "geometry", is_instance=True)
+                    _criar_param_comprimento(sdoc, u"Fresta_Central_Dupla", fresta_g, "other", is_instance=True)
+                    _criar_param_comprimento(
+                        sdoc, u"Meia_Fresta", fresta_g * 0.5, "other", is_instance=True, formula_str=u"Fresta_Central_Dupla / 2"
+                    )
+                    p_hinge_d = _criar_param_comprimento(
+                        sdoc, u"Hinge_Dist_C", 0.5 * fresta_g + fw_ft, "other", is_instance=True, formula_str=u"Meia_Fresta + Folha_Largura"
+                    )
+                    _criar_param_comprimento(
+                        sdoc, u"Vidro_U1", fw_ft - mw_2f, "other", is_instance=True, formula_str=u"Folha_Largura - Largura da Moldura da Folha"
+                    )
+                    p_vz0_2f = _criar_param_comprimento(
+                        sdoc, u"Vidro2F_Z0", finf_ft + mw_2f, "other", is_instance=True, formula_str=u"Folga Inferior + Largura da Moldura da Folha"
+                    )
+                    p_vz1_2f = _criar_param_comprimento(
+                        sdoc, u"Vidro2F_Z1", z_topo - mw_2f, "other", is_instance=True, formula_str=u"Folha_Z_Topo - Largura da Moldura da Folha"
+                    )
+                    _criar_param_comprimento(sdoc, u"Vidro_Meia_Esp", 3.0 * MM, "other", is_instance=True)
+                    _criar_param_comprimento(
+                        sdoc, u"VidroG_Y0", -3.0 * MM, "other", is_instance=True, formula_str=u"-Vidro_Meia_Esp"
+                    )
+                    _criar_param_comprimento(
+                        sdoc, u"VidroG_Y1", 3.0 * MM, "other", is_instance=True, formula_str=u"Vidro_Meia_Esp"
+                    )
+
+                    x_he = -(0.5 * fresta_g + fw_ft)
+                    x_hd = 0.5 * fresta_g + fw_ft
+                    rp_he = _criar_rp_x(sdoc, None, v_plan, rp_cx, x_he, p_hinge_d, 0.0, lote_cotas=lote_cotas_p)
+                    rp_hd = _criar_rp_x(sdoc, None, v_plan, rp_cx, x_hd, p_hinge_d, 0.0, lote_cotas=lote_cotas_p)
+                    rp_bx_e = _criar_rp_x(sdoc, None, v_plan, rp_he, x_he - base_3d, p_b3d, x_he, lote_cotas=lote_cotas_p)
+                    rp_bx_d = _criar_rp_x(sdoc, None, v_plan, rp_hd, x_hd - base_3d, p_b3d, x_hd, lote_cotas=lote_cotas_p)
+
+                    vx0, vx1 = mw_2f, fw_ft - mw_2f
+                    vz0, vz1 = finf_ft + mw_2f, z_topo - mw_2f
+                    uv_0 = (u"vu0", vx0, u"Largura da Moldura da Folha")
+                    uv_1 = (u"vu1", vx1, u"Vidro_U1")
+                    vy_vg0 = (u"vgy0", -3.0 * MM, u"VidroG_Y0")
+                    vy_vg1 = (u"vgy1", 3.0 * MM, u"VidroG_Y1")
+
+                    travs_u = []
+                    if n_cols >= 2 and (vx1 - vx0) > (n_cols - 1) * tw_2f + 2.0 * CM:
+                        vao_vw = vx1 - vx0
+                        passo_gx = (vao_vw - (n_cols - 1) * tw_2f) / float(n_cols)
+                        _criar_param_comprimento(
+                            sdoc, u"Vao_Vidro_3D_W", vao_vw, "other", is_instance=True,
+                            formula_str=u"Folha_Largura - (2 * Largura da Moldura da Folha)",
+                        )
+                        _criar_param_comprimento(
+                            sdoc, u"Passo_Grid_3D_X", passo_gx, "other", is_instance=True,
+                            formula_str=u"(Vao_Vidro_3D_W - ({} * Largura da Travessa)) / {}".format(n_cols - 1, n_cols),
+                        )
+                        for ic in range(1, n_cols):
+                            off_a = ic * passo_gx + (ic - 1) * tw_2f
+                            off_b = off_a + tw_2f
+                            nm_ua = u"Grid3D_U0_{}".format(ic)
+                            nm_ub = u"Grid3D_U1_{}".format(ic)
+                            _criar_param_comprimento(
+                                sdoc, nm_ua, vx0 + off_a, "other", is_instance=True,
+                                formula_str=u"Largura da Moldura da Folha + ({} * Passo_Grid_3D_X) + ({} * Largura da Travessa)".format(ic, ic - 1),
+                            )
+                            _criar_param_comprimento(
+                                sdoc, nm_ub, vx0 + off_b, "other", is_instance=True,
+                                formula_str=u"{} + Largura da Travessa".format(nm_ua),
+                            )
+                            travs_u.append(((nm_ua, vx0 + off_a, nm_ua), (nm_ub, vx0 + off_b, nm_ub)))
+
+                    travs_hz = []
+                    if n_rows >= 2 and (vz1 - vz0) > (n_rows - 1) * tw_2f + 2.0 * CM:
+                        vao_vh = vz1 - vz0
+                        passo_gz = (vao_vh - (n_rows - 1) * tw_2f) / float(n_rows)
+                        _criar_param_comprimento(
+                            sdoc, u"Vao_Vidro_3D_H", vao_vh, "other", is_instance=True,
+                            formula_str=u"Folha_Altura - (2 * Largura da Moldura da Folha)",
+                        )
+                        _criar_param_comprimento(
+                            sdoc, u"Passo_Grid_3D_Z", passo_gz, "other", is_instance=True,
+                            formula_str=u"(Vao_Vidro_3D_H - ({} * Largura da Travessa)) / {}".format(n_rows - 1, n_rows),
+                        )
+                        for ir in range(1, n_rows):
+                            off_za = ir * passo_gz + (ir - 1) * tw_2f
+                            off_zb = off_za + tw_2f
+                            p_gza = _criar_param_comprimento(
+                                sdoc, u"Grid3D_HZ0_{}".format(ir), vz0 + off_za, "other", is_instance=True,
+                                formula_str=u"Vidro2F_Z0 + ({} * Passo_Grid_3D_Z) + ({} * Largura da Travessa)".format(ir, ir - 1),
+                            )
+                            p_gzb = _criar_param_comprimento(
+                                sdoc, u"Grid3D_HZ1_{}".format(ir), vz0 + off_zb, "other", is_instance=True,
+                                formula_str=u"Grid3D_HZ0_{} + Largura da Travessa".format(ir),
+                            )
+                            travs_hz.append((vz0 + off_za, vz0 + off_zb, p_gza, p_gzb))
+
+                    for tag_f, rp_bxf, x_bxf, mode_xf in (
+                        ("e", rp_bx_e, x_he - base_3d, "giro_e"),
+                        ("d", rp_bx_d, x_hd - base_3d, "giro_d"),
+                    ):
+                        grp_bg = []
+                        for u_a, u_b, z_a, z_b, pza, pzb in (
+                            (u0_h, uv_0, finf_ft, z_topo, p_finf, p_ztopo),
+                            (uv_1, uf_w, finf_ft, z_topo, p_finf, p_ztopo),
+                            (uv_0, uv_1, finf_ft, vz0, p_finf, p_vz0_2f),
+                            (uv_0, uv_1, vz1, z_topo, p_vz1_2f, p_ztopo),
+                        ):
+                            ex_m = _criar_box_rot(
+                                tag_f, rp_bxf, x_bxf, mode_xf, "giro",
+                                u_a, u_b, vy_0, vy_1, z_a, z_b, pza, pzb, p_mat_fol, mat_fol
+                            )
+                            if ex_m is not None:
+                                grp_bg.append(ex_m)
+                        _criar_box_rot(
+                            tag_f, rp_bxf, x_bxf, mode_xf, "giro",
+                            uv_0, uv_1, vy_vg0, vy_vg1, vz0, vz1, p_vz0_2f, p_vz1_2f, p_mat_vid, mat_vid
+                        )
+                        for ua_t, ub_t in travs_u:
+                            ex_tv = _criar_box_rot(
+                                tag_f, rp_bxf, x_bxf, mode_xf, "giro",
+                                ua_t, ub_t, vy_0, vy_1, vz0, vz1, p_vz0_2f, p_vz1_2f, p_mat_fol, mat_fol
+                            )
+                            if ex_tv is not None:
+                                grp_bg.append(ex_tv)
+                        for mza, mzb, pza, pzb in travs_hz:
+                            ex_th = _criar_box_rot(
+                                tag_f, rp_bxf, x_bxf, mode_xf, "giro",
+                                uv_0, uv_1, vy_0, vy_1, mza, mzb, pza, pzb, p_mat_fol, mat_fol
+                            )
+                            if ex_th is not None:
+                                grp_bg.append(ex_th)
+                        grupos_unir_rot.append(grp_bg)
+
+                elif modelo in ("camarao_2f", "camarao_4f"):
+                    w_livre_ft = met["w_livre_ft"]
+                    folga_inst = met["folga_inst"]
+                    _criar_param_comprimento(sdoc, u"Vao_Largura", w_livre_ft, "other", is_instance=True)
+                    _criar_param_comprimento(sdoc, u"Folga de Instalação", folga_inst, "geometry", is_instance=True)
+                    p_ced = _criar_param_comprimento(
+                        sdoc, u"Cam_Hinge_Dist", w_livre_ft * 0.5 - folga_inst, "other", is_instance=True,
+                        formula_str=u"(Vao_Largura / 2) - Folga de Instalação",
+                    )
+                    vw_0 = (u"w0", 0.0, None)
+                    vw_1 = (u"wt", ft_ft, u"Espessura da Folha")
+                    x_ce0 = -(w_livre_ft * 0.5 - folga_inst)
+                    rp_he = _criar_rp_x(sdoc, None, v_plan, rp_cx, x_ce0, p_ced, 0.0, lote_cotas=lote_cotas_p)
+                    rp_bx_e = _criar_rp_x(sdoc, None, v_plan, rp_he, x_ce0 - base_3d, p_b3d, x_ce0, lote_cotas=lote_cotas_p)
+                    _criar_box_rot(
+                        "c1", rp_bx_e, x_ce0 - base_3d, "cam_f1", "cam_y1",
+                        u0_h, uf_w, vw_0, vw_1, finf_ft, z_topo, p_finf, p_ztopo, p_mat_fol, mat_fol
+                    )
+                    _criar_box_rot(
+                        "c2", rp_bx_e, x_ce0 - base_3d, "cam_f2", "cam_y2",
+                        u0_h, uf_w, vw_0, vw_1, finf_ft, z_topo, p_finf, p_ztopo, p_mat_fol, mat_fol
+                    )
+                    if modelo == "camarao_4f":
+                        x_cd0 = w_livre_ft * 0.5 - folga_inst
+                        rp_hd = _criar_rp_x(sdoc, None, v_plan, rp_cx, x_cd0, p_ced, 0.0, lote_cotas=lote_cotas_p)
+                        rp_bx_d = _criar_rp_x(sdoc, None, v_plan, rp_hd, x_cd0 - base_3d, p_b3d, x_cd0, lote_cotas=lote_cotas_p)
+                        _criar_box_rot(
+                            "c3", rp_bx_d, x_cd0 - base_3d, "cam_f3", "cam_y1",
+                            u0_h, uf_w, vw_0, vw_1, finf_ft, z_topo, p_finf, p_ztopo, p_mat_fol, mat_fol
+                        )
+                        _criar_box_rot(
+                            "c4", rp_bx_d, x_cd0 - base_3d, "cam_f4", "cam_y2",
+                            u0_h, uf_w, vw_0, vw_1, finf_ft, z_topo, p_finf, p_ztopo, p_mat_fol, mat_fol
+                        )
+
+                else:  # "lisa"
+                    rp_bx = _criar_rp_x(sdoc, None, v_plan, rp_cx, -base_3d, p_b3d, 0.0, lote_cotas=lote_cotas_p)
+                    _criar_box_rot(
+                        "e", rp_bx, -base_3d, "giro_e", "giro",
+                        u0_h, uf_w, vy_0, vy_1, finf_ft, z_topo, p_finf, p_ztopo, p_mat_fol, mat_fol
+                    )
+
+                _finalizar_lote_cotas(sdoc, lote_cotas_p)
+                _finalizar_lote_alinhamentos_rot_xy(sdoc, v_plan, None, lote_alin_p)
+                for grp_u in grupos_unir_rot:
+                    _unir_geometrias_lista(sdoc, grp_u)
+                _aplicar_formulas_diferidas(fm, formulas_painel)
+                if p_ang3d is not None:
+                    try:
+                        fm.Set(p_ang3d, 0.0)
+                    except Exception:
+                        pass
+                sdoc.Regenerate()
+
+            elif modelo in ("correr_2f", "balcao_correr_2f"):
+                eh_balc_3d = modelo in ("balcao_correr_2f", "balcao_giro_2f")
+                eh_balc_giro_3d = (modelo == "balcao_giro_2f")
+                mw_2f = met.get("mold_folha_ft", min(10.0 * CM, fw_ft * 0.28)) if eh_balc_3d else min(7.0 * CM, fw_ft * 0.25)
+                tw_2f = met.get("trav_grid_ft", 4.0 * CM)
+                n_cols = met.get("grid_cols", 1) if eh_balc_3d else 1
+                n_rows = met.get("grid_rows", 1) if eh_balc_3d else 1
+
+                p_mw2 = _criar_param_comprimento(sdoc, u"Largura da Moldura da Folha", mw_2f, "geometry", is_instance=True)
+                p_tw2 = _criar_param_comprimento(sdoc, u"Largura da Travessa", tw_2f, "geometry", is_instance=True)
+                p_vz0_2f = _criar_param_comprimento(
+                    sdoc, u"Vidro2F_Z0", finf_ft + mw_2f, "other", is_instance=True, formula_str=u"Folga Inferior + Largura da Moldura da Folha"
+                )
+                p_vz1_2f = _criar_param_comprimento(
+                    sdoc, u"Vidro2F_Z1", z_topo - mw_2f, "other", is_instance=True, formula_str=u"Folha_Z_Topo - Largura da Moldura da Folha"
+                )
+                _criar_param_comprimento(sdoc, u"Vidro_Meia_Esp", 3.0 * MM, "other", is_instance=True)
+
+                if eh_balc_giro_3d:
+                    fresta_g = met.get("fresta_ft", 0.20 * CM)
+                    _criar_param_comprimento(sdoc, u"Fresta_Central_Dupla", fresta_g, "other", is_instance=True)
+                    p_mf = _criar_param_comprimento(
+                        sdoc, u"Meia_Fresta", fresta_g * 0.5, "other", is_instance=True, formula_str=u"Fresta_Central_Dupla / 2"
+                    )
+                    _criar_param_comprimento(
+                        sdoc, u"Folha_Centro_Y", 0.5 * (y0_init + y1_init), "other", is_instance=True, formula_str=u"(Folha_Y0 + Folha_Y1) / 2"
+                    )
+                    p_vid_g_y0 = _criar_param_comprimento(
+                        sdoc, u"Vidro2F_G_Y0", 0.5 * (y0_init + y1_init) - 3.0 * MM, "other", is_instance=True,
+                        formula_str=u"Folha_Centro_Y - Vidro_Meia_Esp",
+                    )
+                    p_vid_g_y1 = _criar_param_comprimento(
+                        sdoc, u"Vidro2F_G_Y1", 0.5 * (y0_init + y1_init) + 3.0 * MM, "other", is_instance=True,
+                        formula_str=u"Folha_Centro_Y + Vidro_Meia_Esp",
+                    )
+                    x1_1 = -0.5 * fresta_g
+                    xL = x1_1 - fw_ft
+                    x2_0 = 0.5 * fresta_g
+                    xR = x2_0 + fw_ft
+                    rp_x1_1 = _criar_rp_x(sdoc, v_elev, v_plan, rp_cx, x1_1, p_mf, 0.0)
+                    rp_x2_0 = _criar_rp_x(sdoc, v_elev, v_plan, rp_cx, x2_0, p_mf, 0.0)
+                    rp_xL = _criar_rp_x(sdoc, v_elev, v_plan, rp_x1_1, xL, p_fw, x1_1)
+                    rp_xR = _criar_rp_x(sdoc, v_elev, v_plan, rp_x2_0, xR, p_fw, x2_0)
+                    pares_fx_3d = (
+                        (xL, x1_1, y0_init, y1_init, p_fy0, p_fy1, p_vid_g_y0, p_vid_g_y1, xL + mw_2f, x1_1 - mw_2f),
+                        (x2_0, xR, y0_init, y1_init, p_fy0, p_fy1, p_vid_g_y0, p_vid_g_y1, x2_0 + mw_2f, xR - mw_2f),
+                    )
+                else:
+                    w_livre_ft = met["w_livre_ft"]
+                    trans_ft = met.get("transpasse_ft", 7.0 * CM)
+                    _criar_param_comprimento(sdoc, u"Vao_Largura", w_livre_ft, "other", is_instance=True)
+                    _criar_param_comprimento(sdoc, u"Transpasse Central", trans_ft, "geometry", is_instance=True)
+                    p_mvl = _criar_param_comprimento(
+                        sdoc, u"Meia_Vao_W", w_livre_ft * 0.5, "other", is_instance=True, formula_str=u"Vao_Largura / 2"
+                    )
+                    p_mtr = _criar_param_comprimento(
+                        sdoc, u"Meia_Transpasse", trans_ft * 0.5, "other", is_instance=True, formula_str=u"Transpasse Central / 2"
+                    )
+                    _criar_param_comprimento(sdoc, u"Eixo_Folha_2F", 2.2 * CM, "other", is_instance=True)
+                    p_f1_y0 = _criar_param_comprimento(
+                        sdoc, u"Folha1_Y0", -2.2 * CM - ft_ft * 0.5, "other", is_instance=True, formula_str=u"-Eixo_Folha_2F - (Espessura da Folha / 2)"
+                    )
+                    p_f1_y1 = _criar_param_comprimento(
+                        sdoc, u"Folha1_Y1", -2.2 * CM + ft_ft * 0.5, "other", is_instance=True, formula_str=u"-Eixo_Folha_2F + (Espessura da Folha / 2)"
+                    )
+                    p_f2_y0 = _criar_param_comprimento(
+                        sdoc, u"Folha2_Y0", 2.2 * CM - ft_ft * 0.5, "other", is_instance=True, formula_str=u"Eixo_Folha_2F - (Espessura da Folha / 2)"
+                    )
+                    p_f2_y1 = _criar_param_comprimento(
+                        sdoc, u"Folha2_Y1", 2.2 * CM + ft_ft * 0.5, "other", is_instance=True, formula_str=u"Eixo_Folha_2F + (Espessura da Folha / 2)"
+                    )
+                    p_v1_y0 = _criar_param_comprimento(
+                        sdoc, u"Vidro1_Y0", -2.2 * CM - 3.0 * MM, "other", is_instance=True, formula_str=u"-Eixo_Folha_2F - Vidro_Meia_Esp"
+                    )
+                    p_v1_y1 = _criar_param_comprimento(
+                        sdoc, u"Vidro1_Y1", -2.2 * CM + 3.0 * MM, "other", is_instance=True, formula_str=u"-Eixo_Folha_2F + Vidro_Meia_Esp"
+                    )
+                    p_v2_y0 = _criar_param_comprimento(
+                        sdoc, u"Vidro2_Y0", 2.2 * CM - 3.0 * MM, "other", is_instance=True, formula_str=u"Eixo_Folha_2F - Vidro_Meia_Esp"
+                    )
+                    p_v2_y1 = _criar_param_comprimento(
+                        sdoc, u"Vidro2_Y1", 2.2 * CM + 3.0 * MM, "other", is_instance=True, formula_str=u"Eixo_Folha_2F + Vidro_Meia_Esp"
+                    )
+                    xL = -w_livre_ft * 0.5
+                    xR = w_livre_ft * 0.5
+                    x1_1 = trans_ft * 0.5
+                    x2_0 = -trans_ft * 0.5
+                    rp_xL = _criar_rp_x(sdoc, v_elev, v_plan, rp_cx, xL, p_mvl, 0.0)
+                    rp_xR = _criar_rp_x(sdoc, v_elev, v_plan, rp_cx, xR, p_mvl, 0.0)
+                    rp_x1_1 = _criar_rp_x(sdoc, v_elev, v_plan, rp_cx, x1_1, p_mtr, 0.0)
+                    rp_x2_0 = _criar_rp_x(sdoc, v_elev, v_plan, rp_cx, x2_0, p_mtr, 0.0)
+                    pares_fx_3d = (
+                        (xL, x1_1, -2.2 * CM - ft_ft * 0.5, -2.2 * CM + ft_ft * 0.5, p_f1_y0, p_f1_y1, p_v1_y0, p_v1_y1, xL + mw_2f, x1_1 - mw_2f),
+                        (x2_0, xR, 2.2 * CM - ft_ft * 0.5, 2.2 * CM + ft_ft * 0.5, p_f2_y0, p_f2_y1, p_v2_y0, p_v2_y1, x2_0 + mw_2f, xR - mw_2f),
+                    )
+
+                vx1_0, vx1_1 = xL + mw_2f, x1_1 - mw_2f
+                vx2_0, vx2_1 = x2_0 + mw_2f, xR - mw_2f
+                vz0, vz1 = finf_ft + mw_2f, z_topo - mw_2f
+
+                rp_vx1_0 = _criar_rp_x(sdoc, v_elev, v_plan, rp_xL, vx1_0, p_mw2, xL)
+                rp_vx1_1 = _criar_rp_x(sdoc, v_elev, v_plan, rp_x1_1, vx1_1, p_mw2, x1_1)
+                rp_vx2_0 = _criar_rp_x(sdoc, v_elev, v_plan, rp_x2_0, vx2_0, p_mw2, x2_0)
+                rp_vx2_1 = _criar_rp_x(sdoc, v_elev, v_plan, rp_xR, vx2_1, p_mw2, xR)
+                rp_vz0 = _criar_rp_z(sdoc, v_elev, rp_cz, vz0, p_vz0_2f, 0.0)
+                rp_vz1 = _criar_rp_z(sdoc, v_elev, rp_cz, vz1, p_vz1_2f, 0.0)
+
+                mapa_x_f1 = [
+                    (xL, rp_xL),
+                    (x1_1, rp_x1_1),
+                    (vx1_0, rp_vx1_0),
+                    (vx1_1, rp_vx1_1),
+                ]
+                mapa_x_f2 = [
+                    (x2_0, rp_x2_0),
+                    (xR, rp_xR),
+                    (vx2_0, rp_vx2_0),
+                    (vx2_1, rp_vx2_1),
+                ]
+                mapa_z = [(finf_ft, rp_z0), (z_topo, rp_z1), (vz0, rp_vz0), (vz1, rp_vz1)]
+
+                travs_v_f1 = []
+                travs_v_f2 = []
+                if n_cols >= 2 and (vx1_1 - vx1_0) > (n_cols - 1) * tw_2f + 2.0 * CM:
+                    vao_vw = vx1_1 - vx1_0
+                    passo_gx = (vao_vw - (n_cols - 1) * tw_2f) / float(n_cols)
+                    _criar_param_comprimento(
+                        sdoc, u"Vao_Vidro_3D_W", vao_vw, "other", is_instance=True,
+                        formula_str=u"Folha_Largura - (2 * Largura da Moldura da Folha)",
+                    )
+                    _criar_param_comprimento(
+                        sdoc, u"Passo_Grid_3D_X", passo_gx, "other", is_instance=True,
+                        formula_str=u"(Vao_Vidro_3D_W - ({} * Largura da Travessa)) / {}".format(n_cols - 1, n_cols),
+                    )
+                    for ic in range(1, n_cols):
+                        off_a = ic * passo_gx + (ic - 1) * tw_2f
+                        off_b = off_a + tw_2f
+                        p_ga = _criar_param_comprimento(
+                            sdoc, u"Grid3D_VX0_{}".format(ic), off_a, "other", is_instance=True,
+                            formula_str=u"({} * Passo_Grid_3D_X) + ({} * Largura da Travessa)".format(ic, ic - 1),
+                        )
+                        p_gb = _criar_param_comprimento(
+                            sdoc, u"Grid3D_VX1_{}".format(ic), off_b, "other", is_instance=True,
+                            formula_str=u"Grid3D_VX0_{} + Largura da Travessa".format(ic),
+                        )
+                        mx1_a, mx1_b = vx1_0 + off_a, vx1_0 + off_b
+                        mx2_a, mx2_b = vx2_0 + off_a, vx2_0 + off_b
+                        rp_m1_a = _criar_rp_x(sdoc, v_elev, v_plan, rp_vx1_0, mx1_a, p_ga, vx1_0)
+                        rp_m1_b = _criar_rp_x(sdoc, v_elev, v_plan, rp_vx1_0, mx1_b, p_gb, vx1_0)
+                        rp_m2_a = _criar_rp_x(sdoc, v_elev, v_plan, rp_vx2_0, mx2_a, p_ga, vx2_0)
+                        rp_m2_b = _criar_rp_x(sdoc, v_elev, v_plan, rp_vx2_0, mx2_b, p_gb, vx2_0)
+                        mapa_x_f1.extend([(mx1_a, rp_m1_a), (mx1_b, rp_m1_b)])
+                        mapa_x_f2.extend([(mx2_a, rp_m2_a), (mx2_b, rp_m2_b)])
+                        travs_v_f1.append((mx1_a, mx1_b))
+                        travs_v_f2.append((mx2_a, mx2_b))
+
+                travs_h_z = []
+                if n_rows >= 2 and (vz1 - vz0) > (n_rows - 1) * tw_2f + 2.0 * CM:
+                    vao_vh = vz1 - vz0
+                    passo_gz = (vao_vh - (n_rows - 1) * tw_2f) / float(n_rows)
+                    _criar_param_comprimento(
+                        sdoc, u"Vao_Vidro_3D_H", vao_vh, "other", is_instance=True,
+                        formula_str=u"Folha_Altura - (2 * Largura da Moldura da Folha)",
+                    )
+                    _criar_param_comprimento(
+                        sdoc, u"Passo_Grid_3D_Z", passo_gz, "other", is_instance=True,
+                        formula_str=u"(Vao_Vidro_3D_H - ({} * Largura da Travessa)) / {}".format(n_rows - 1, n_rows),
+                    )
+                    for ir in range(1, n_rows):
+                        off_za = ir * passo_gz + (ir - 1) * tw_2f
+                        off_zb = off_za + tw_2f
+                        p_gza = _criar_param_comprimento(
+                            sdoc, u"Grid3D_HZ0_{}".format(ir), off_za, "other", is_instance=True,
+                            formula_str=u"({} * Passo_Grid_3D_Z) + ({} * Largura da Travessa)".format(ir, ir - 1),
+                        )
+                        p_gzb = _criar_param_comprimento(
+                            sdoc, u"Grid3D_HZ1_{}".format(ir), off_zb, "other", is_instance=True,
+                            formula_str=u"Grid3D_HZ0_{} + Largura da Travessa".format(ir),
+                        )
+                        mz_a, mz_b = vz0 + off_za, vz0 + off_zb
+                        rp_mz_a = _criar_rp_z(sdoc, v_elev, rp_vz0, mz_a, p_gza, vz0)
+                        rp_mz_b = _criar_rp_z(sdoc, v_elev, rp_vz0, mz_b, p_gzb, vz0)
+                        mapa_z.extend([(mz_a, rp_mz_a), (mz_b, rp_mz_b)])
+                        travs_h_z.append((mz_a, mz_b))
+
+                grupos_join_3d = []
+                pares_travar_3d = []
+                for idx_f3d, (fx0, fx1, l_y0, l_y1, p_ly0, p_ly1, p_vy0, p_vy1, vx_a, vx_b) in enumerate(pares_fx_3d):
+                    mapa_x_folha = mapa_x_f1 if idx_f3d == 0 else mapa_x_f2
+                    ex_f = _criar_extrusao_xz_com_furo(
+                        sdoc, fx0, fx1, finf_ft, z_topo, vx_a, vx_b, vz0, vz1, l_y0, l_y1, ancorar_y_zero=True
+                    )
+                    _aplicar_mat_e_subcat(sdoc, ex_f, p_mat_fol, mat_fol, None, modo_planta="normal")
+                    _associar_extrusao_y(sdoc, ex_f, p_ly0, p_ly1)
+                    exs_para_ocultar.append(ex_f)
+                    pares_travar_3d.append((ex_f, mapa_x_folha))
+                    grupo_f = [ex_f]
+
+                    ym_v = 0.5 * (l_y0 + l_y1)
+                    ex_v = _criar_extrusao_xz(
+                        sdoc, vx_a, vx_b, ym_v - 3.0 * MM, ym_v + 3.0 * MM, vz0, vz1, ancorar_y_zero=True
+                    )
+                    _aplicar_mat_e_subcat(sdoc, ex_v, p_mat_vid, mat_vid, None, modo_planta="normal")
+                    _associar_extrusao_y(sdoc, ex_v, p_vy0, p_vy1)
+                    exs_para_ocultar.append(ex_v)
+                    pares_travar_3d.append((ex_v, mapa_x_folha))
+
+                    for mx_a, mx_b in (travs_v_f1 if idx_f3d == 0 else travs_v_f2):
+                        ex_tv = _criar_extrusao_xz(sdoc, mx_a, mx_b, l_y0, l_y1, vz0, vz1, ancorar_y_zero=True)
+                        _aplicar_mat_e_subcat(sdoc, ex_tv, p_mat_fol, mat_fol, None, modo_planta="normal")
+                        _associar_extrusao_y(sdoc, ex_tv, p_ly0, p_ly1)
+                        exs_para_ocultar.append(ex_tv)
+                        pares_travar_3d.append((ex_tv, mapa_x_folha))
+                        grupo_f.append(ex_tv)
+
+                    for mz_a, mz_b in travs_h_z:
+                        ex_th = _criar_extrusao_xz(sdoc, vx_a, vx_b, l_y0, l_y1, mz_a, mz_b, ancorar_y_zero=True)
+                        _aplicar_mat_e_subcat(sdoc, ex_th, p_mat_fol, mat_fol, None, modo_planta="normal")
+                        _associar_extrusao_y(sdoc, ex_th, p_ly0, p_ly1)
+                        exs_para_ocultar.append(ex_th)
+                        pares_travar_3d.append((ex_th, mapa_x_folha))
+                        grupo_f.append(ex_th)
+
+                    grupos_join_3d.append(grupo_f)
+
+                sdoc.Regenerate()
+                for ex_i, mapa_x_i in pares_travar_3d:
+                    _travar_extrusao_xz(sdoc, v_plan, v_elev, ex_i, mapa_x_i, mapa_z)
+                for grp_f in grupos_join_3d:
+                    _unir_geometrias_lista(sdoc, grp_f)
+
+            elif modelo in ("correr_2f", "balcao_correr_2f"):
+                # 'pivotante' ou 'correr' 1F (folha unica centrada em X=0)
+                rp_x_esq = _criar_rp_x(sdoc, v_elev, v_plan, rp_cx, -hw, p_mfw, 0.0)
+                rp_x_dir = _criar_rp_x(sdoc, v_elev, v_plan, rp_cx, hw, p_mfw, 0.0)
+                ex = _criar_extrusao_xz(sdoc, -hw, hw, y0_init, y1_init, finf_ft, z_topo, ancorar_y_zero=True)
+                _aplicar_mat_e_subcat(sdoc, ex, p_mat_fol, mat_fol, None, modo_planta="normal")
+                _associar_extrusao_y(sdoc, ex, p_fy0, p_fy1)
+                exs_para_ocultar.append(ex)
+                sdoc.Regenerate()
+                _travar_extrusao_xz(sdoc, v_plan, v_elev, ex, [(-hw, rp_x_esq), (hw, rp_x_dir)], [(finf_ft, rp_z0), (z_topo, rp_z1)])
+
+            # Oculta o painel 3D em Planta somente APOS travar os planos X e Z!
+            sdoc.Regenerate()
+            for ex_h in exs_para_ocultar:
+                _aplicar_modo_planta(ex_h, "ocultar_total")
+
+            sdoc.Regenerate()
+            t.Commit()
+
+        opts = SaveAsOptions()
+        opts.OverwriteExistingFile = True
+        sdoc.SaveAs(out_path, opts)
+    finally:
+        sdoc.Close(False)
+
+
+def _construir_subfamilia_folha_2d_camarao(app, rft_gen, out_path, fw_ft, ft_ft):
+    """Peca retangular 2D parametrica (origem X=0 no eixo da dobradica) usada inclinada a 60 graus na Camarao."""
+    sdoc = app.NewFamilyDocument(rft_gen)
+    try:
+        with Transaction(sdoc, u"AutoBIM - Folha 2D Camarao") as t:
+            _configurar_silenciador_avisos(t)
+            t.Start()
+            _limpar_geometria_nativa_rft(sdoc)
+            _garantir_nao_compartilhada(sdoc)
+
+            p_fw = _criar_param_comprimento(sdoc, u"Folha_Largura", fw_ft, "geometry", is_instance=True)
+            _criar_param_comprimento(sdoc, u"Espessura da Folha", ft_ft, "geometry", is_instance=True)
+            p_mft = _criar_param_comprimento(
+                sdoc, u"Meia_Esp_Folha", ft_ft * 0.5, "other", is_instance=True, formula_str=u"Espessura da Folha / 2"
+            )
+
+            v_plan, v_elev = _encontrar_vistas_alinhamento(sdoc)
+            rp_cx, rp_cy, _ = _obter_planos_origem(sdoc, v_plan, v_elev)
+            rp_x_end = _criar_rp_x(sdoc, None, v_plan, rp_cx, fw_ft, p_fw, 0.0)
+            rp_y0 = _criar_rp_y(sdoc, v_plan, rp_cy, -ft_ft * 0.5, p_mft, 0.0)
+            rp_y1 = _criar_rp_y(sdoc, v_plan, rp_cy, ft_ft * 0.5, p_mft, 0.0)
+            sdoc.Regenerate()
+
+            sp = _obter_sketch_plane_planta(sdoc, v_plan)
+            mat_br = _obter_ou_criar_material(sdoc, u"AutoBIM - Mascara Branca", (255, 255, 255), transp=0, smooth=0)
+            ex_m = _criar_extrusao_poligono_xy(
+                sdoc, [(0.0, -ft_ft * 0.5), (fw_ft, -ft_ft * 0.5), (fw_ft, ft_ft * 0.5), (0.0, ft_ft * 0.5)], 0.0, 1.0 * MM
+            )
+            if ex_m is not None:
+                _aplicar_mat_e_subcat(sdoc, ex_m, None, mat_br, None, modo_planta="normal")
+                sdoc.Regenerate()
+                _travar_extrusao_xy(
+                    sdoc, v_plan, ex_m, [(0.0, rp_cx), (fw_ft, rp_x_end)], [(-ft_ft * 0.5, rp_y0), (ft_ft * 0.5, rp_y1)]
+                )
+                try:
+                    vis = ex_m.GetVisibility()
+                    vis.IsShownInTopBottom = True
+                    vis.IsShownInFrontBack = False
+                    vis.IsShownInLeftRight = False
+                    ex_m.SetVisibility(vis)
+                except Exception:
+                    pass
+
+            sdoc.Regenerate()
+            t.Commit()
+
+        opts = SaveAsOptions()
+        opts.OverwriteExistingFile = True
+        sdoc.SaveAs(out_path, opts)
+    finally:
+        sdoc.Close(False)
+
+
+def _construir_subfamilia_abertura_planta(app, rft_gen, out_path, modelo, plano_ref, sub_dir=None, nome_tipo=u"Abertura Planta"):
+    """Subfamilia 2D de Planta 100% parametrica por modelo (com verificacao real de flex no Revit)."""
+    sdoc = app.NewFamilyDocument(rft_gen)
+    try:
+        with Transaction(sdoc, u"AutoBIM - Subfamilia Abertura Planta Parametrica") as t:
+            _configurar_silenciador_avisos(t)
+            t.Start()
+            _limpar_geometria_nativa_rft(sdoc)
+            _garantir_nao_compartilhada(sdoc)
+
+            fm = sdoc.FamilyManager
+            if fm.CurrentType is not None:
+                try:
+                    fm.RenameCurrentType(nome_tipo)
+                except Exception:
+                    pass
+            else:
+                fm.NewType(nome_tipo)
+
+            met = plano_ref["metricas"]
+            fw_ft = met["folha_w_ft"]
+            ft_ft = met["ft_ft"]
+            w_livre_ft = met["w_livre_ft"]
+            by1_ft = plano_ref["by1"]
+
+            v_plan, v_elev = _encontrar_vistas_alinhamento(sdoc)
+            rp_cx, rp_cy, _ = _obter_planos_origem(sdoc, v_plan, v_elev)
+            sp = _obter_sketch_plane_planta(sdoc, v_plan)
+            sub_swing = _garantir_subcategoria_giro_tracejada(sdoc)
+            mat_branca = _obter_ou_criar_material(sdoc, u"AutoBIM - Mascara Branca", (255, 255, 255), transp=0, smooth=0)
+            mat_vidro_2d = _obter_ou_criar_material(sdoc, u"AutoBIM - Vidro 2D", (185, 208, 228), transp=35, smooth=50)
+            p_mat_fol_2d = _criar_param_material(sdoc, u"Material do Painel", is_instance=True)
+            p_mat_vid_2d = _criar_param_material(sdoc, u"Material do Visor", is_instance=True)
+
+            def _sc(crv, subcat=None):
+                try:
+                    el = sdoc.FamilyCreate.NewSymbolicCurve(crv, sp)
+                    if el is not None and subcat is not None:
+                        _aplicar_subcat_curva(el, subcat)
+                    return el
+                except Exception:
+                    return None
+
+            def _criar_solido_planta_2d(rect_xy, mapa_x, mapa_y, z_top, p_mat, mat_def):
+                """Cria chapa 2D em Planta (>= 1mm para respeitar ShortCurveTolerance do Revit) e trava em XY."""
+                x0, y0, x1, y1 = rect_xy
+                z_fim = max(1.0 * MM, float(z_top))
+                ex_s = _criar_extrusao_poligono_xy(
+                    sdoc, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], 0.0, z_fim
+                )
+                if ex_s is not None:
+                    _aplicar_mat_e_subcat(sdoc, ex_s, p_mat, mat_def, None, modo_planta="normal")
+                    sdoc.Regenerate()
+                    _travar_extrusao_xy(sdoc, v_plan, ex_s, mapa_x, mapa_y)
+                    try:
+                        vis_s = ex_s.GetVisibility()
+                        vis_s.IsShownInTopBottom = True
+                        vis_s.IsShownInFrontBack = False
+                        vis_s.IsShownInLeftRight = False
+                        ex_s.SetVisibility(vis_s)
+                    except Exception:
+                        pass
+                return ex_s
+
+            def _criar_mask_e_travar(rect_xy, mapa_x, mapa_y, fp_teste=None, val_orig=None, exp_dx=0.0, exp_dy=0.0):
+                """Cria MaskingRegion 2D pura (nunca gera solido 3D visivel fora da parede)."""
+                st_m = SubTransaction(sdoc)
+                st_m.Start()
+                try:
+                    reg = _criar_regiao_mascara_folha_2d(sdoc, sp, v_plan, rect_xy, None)
+                    if reg is None:
+                        raise RuntimeError("Sem MaskingRegion")
+                    sdoc.Regenerate()
+                    _travar_sketch_xy(sdoc, v_plan, reg, mapa_x, mapa_y)
+                    if fp_teste is not None and val_orig is not None and (exp_dx > 1e-4 or exp_dy > 1e-4):
+                        bb0 = reg.get_BoundingBox(v_plan)
+                        fm.Set(fp_teste, float(val_orig) + 10.0 * CM)
+                        sdoc.Regenerate()
+                        bb1 = reg.get_BoundingBox(v_plan)
+                        fm.Set(fp_teste, float(val_orig))
+                        sdoc.Regenerate()
+                        if bb0 is None or bb1 is None:
+                            raise RuntimeError("BoundingBox nulo")
+                        dw0 = bb0.Max.X - bb0.Min.X
+                        dw1 = bb1.Max.X - bb1.Min.X
+                        dh0 = bb0.Max.Y - bb0.Min.Y
+                        dh1 = bb1.Max.Y - bb1.Min.Y
+                        if exp_dx > 1e-4 and abs((dw1 - dw0) - exp_dx) > 3e-3:
+                            raise RuntimeError("Mask X nao flexionou")
+                        if exp_dy > 1e-4 and abs((dh1 - dh0) - exp_dy) > 3e-3:
+                            raise RuntimeError("Mask Y nao flexionou")
+                    st_m.Commit()
+                    return reg
+                except Exception:
+                    try:
+                        st_m.RollBack()
+                    except Exception:
+                        pass
+
+                reg_fb = _criar_regiao_mascara_folha_2d(sdoc, sp, v_plan, rect_xy, None)
+                if reg_fb is not None:
+                    sdoc.Regenerate()
+                    _travar_sketch_xy(sdoc, v_plan, reg_fb, mapa_x, mapa_y)
+                    return reg_fb
+
+                x0_m, y0_m, x1_m, y1_m = rect_xy
+                crvs_m = [
+                    _sc(Line.CreateBound(XYZ(x0_m, y0_m, 0.0), XYZ(x1_m, y0_m, 0.0)), None),
+                    _sc(Line.CreateBound(XYZ(x1_m, y0_m, 0.0), XYZ(x1_m, y1_m, 0.0)), None),
+                    _sc(Line.CreateBound(XYZ(x1_m, y1_m, 0.0), XYZ(x0_m, y1_m, 0.0)), None),
+                    _sc(Line.CreateBound(XYZ(x0_m, y1_m, 0.0), XYZ(x0_m, y0_m, 0.0)), None),
+                ]
+                sdoc.Regenerate()
+                for el_cm in crvs_m:
+                    _alinhar_pontos_curva(sdoc, v_plan, el_cm, mapa_x, mapa_y, modo="xy")
+                return None
+
+            def _desenhar_folha_giro_2d_lote(lista_folhas):
+                crvs_r = []
+                for pts_r, rps_x, rps_y in (lista_folhas or []):
+                    for idx_l in range(4):
+                        pa = pts_r[idx_l]
+                        pb = pts_r[(idx_l + 1) % 4]
+                        el_l = _sc(Line.CreateBound(XYZ(pa[0], pa[1], 0.0), XYZ(pb[0], pb[1], 0.0)), None)
+                        crvs_r.append((el_l, idx_l, (idx_l + 1) % 4, rps_x, rps_y))
+                if crvs_r:
+                    sdoc.Regenerate()
+                for el_l, ia, ib, rps_x, rps_y in crvs_r:
+                    if el_l is None:
+                        continue
+                    try:
+                        opts = Options()
+                        opts.ComputeReferences = True
+                        opts.IncludeNonVisibleObjects = True
+                        opts.View = v_plan
+                        geom = el_l.get_Geometry(opts)
+                        for gobj in geom:
+                            if not isinstance(gobj, Curve):
+                                continue
+                            for end_i, v_idx in ((0, ia), (1, ib)):
+                                ref_pt = gobj.GetEndPointReference(end_i)
+                                if ref_pt is not None:
+                                    try:
+                                        sdoc.FamilyCreate.NewAlignment(v_plan, rps_x[v_idx].GetReference(), ref_pt)
+                                    except Exception:
+                                        pass
+                                    try:
+                                        sdoc.FamilyCreate.NewAlignment(v_plan, rps_y[v_idx].GetReference(), ref_pt)
+                                    except Exception:
+                                        pass
+                            break
+                    except Exception:
+                        pass
+
+            def _desenhar_folha_giro_2d(pts_r, rps_x, rps_y):
+                _desenhar_folha_giro_2d_lote([(pts_r, rps_x, rps_y)])
+
+            if modelo == "correr":
+                bw_ft = met.get("bw_ft", 3.0 * CM)
+                y_bando_out_ft = by1_ft + 2.0 * CM + ft_ft + 3.0 * CM
+                p_fw = _criar_param_comprimento(sdoc, u"Folha_Largura", fw_ft, "other", is_instance=True)
+                p_ft = _criar_param_comprimento(sdoc, u"Espessura da Folha", ft_ft, "geometry", is_instance=True)
+                p_bw = _criar_param_comprimento(sdoc, u"Espessura do Marco", bw_ft, "geometry", is_instance=True)
+                p_mpos = _criar_param_comprimento(sdoc, u"Forra_Meia_Pos", by1_ft, "other", is_instance=True)
+                p_af = _criar_param_comprimento(sdoc, u"Afastamento da Folha", 2.0 * CM, "geometry", is_instance=True)
+                p_bext = _criar_param_comprimento(sdoc, u"Bando_Ext_Y", y_bando_out_ft, "other", is_instance=True)
+                p_mfw = _criar_param_comprimento(
+                    sdoc, u"Meia_Folha_W", fw_ft * 0.5, "other", is_instance=True, formula_str=u"Folha_Largura / 2"
+                )
+                p_tr_comp = _criar_param_comprimento(
+                    sdoc, u"Correr_Trilho_Comp", fw_ft * 2.0, "other", is_instance=True, formula_str=u"Folha_Largura * 2"
+                )
+                p_y0 = _criar_param_comprimento(
+                    sdoc, u"Correr_2D_Y0", by1_ft + 2.0 * CM, "other", is_instance=True, formula_str=u"Forra_Meia_Pos + Afastamento da Folha"
+                )
+                p_y1 = _criar_param_comprimento(
+                    sdoc, u"Correr_2D_Y1", by1_ft + 2.0 * CM + ft_ft, "other", is_instance=True, formula_str=u"Correr_2D_Y0 + Espessura da Folha"
+                )
+                p_sgap = _criar_param_comprimento(sdoc, u"Correr_Seta_Gap_Y", 4.0 * CM, "other", is_instance=True)
+                p_sx_h = _criar_param_comprimento(
+                    sdoc, u"Correr_Seta_Meia_X", fw_ft * 0.25, "other", is_instance=True, formula_str=u"Folha_Largura / 4"
+                )
+                p_pdx = _criar_param_comprimento(sdoc, u"Correr_Ponta_DX", 3.0 * CM, "other", is_instance=True)
+                p_pdy = _criar_param_comprimento(sdoc, u"Correr_Ponta_DY", 2.0 * CM, "other", is_instance=True)
+
+                fx0, fx1 = -fw_ft * 0.5, fw_ft * 0.5
+                x_tr0 = fx0 - bw_ft
+                x_tr1 = x_tr0 + 2.0 * fw_ft
+                y0_c = by1_ft + 2.0 * CM
+                y1_c = y0_c + ft_ft
+                ys = y_bando_out_ft + 4.0 * CM
+                sx_h = fw_ft * 0.25
+                sx_back = sx_h - 3.0 * CM
+
+                rp_fx0 = _criar_rp_x(sdoc, None, v_plan, rp_cx, fx0, p_mfw, 0.0)
+                rp_fx1 = _criar_rp_x(sdoc, None, v_plan, rp_cx, fx1, p_mfw, 0.0)
+                rp_tr0 = _criar_rp_x(sdoc, None, v_plan, rp_fx0, x_tr0, p_bw, fx0)
+                rp_tr1 = _criar_rp_x(sdoc, None, v_plan, rp_tr0, x_tr1, p_tr_comp, x_tr0)
+                rp_sx0 = _criar_rp_x(sdoc, None, v_plan, rp_cx, -sx_h, p_sx_h, 0.0)
+                rp_sx1 = _criar_rp_x(sdoc, None, v_plan, rp_cx, sx_h, p_sx_h, 0.0)
+                rp_sx_b = _criar_rp_x(sdoc, None, v_plan, rp_sx1, sx_back, p_pdx, sx_h)
+
+                rp_mpos = _criar_rp_y(sdoc, v_plan, rp_cy, by1_ft, p_mpos, 0.0)
+                rp_y0 = _criar_rp_y(sdoc, v_plan, rp_cy, y0_c, p_y0, 0.0)
+                rp_y1 = _criar_rp_y(sdoc, v_plan, rp_cy, y1_c, p_y1, 0.0)
+                rp_bext = _criar_rp_y(sdoc, v_plan, rp_cy, y_bando_out_ft, p_bext, 0.0)
+                rp_ys = _criar_rp_y(sdoc, v_plan, rp_bext, ys, p_sgap, y_bando_out_ft)
+                rp_ys_up = _criar_rp_y(sdoc, v_plan, rp_ys, ys + 2.0 * CM, p_pdy, ys)
+                rp_ys_dn = _criar_rp_y(sdoc, v_plan, rp_ys, ys - 2.0 * CM, p_pdy, ys)
+                sdoc.Regenerate()
+
+                _criar_mask_e_travar(
+                    (fx0, y0_c, fx1, y1_c), [(fx0, rp_fx0), (fx1, rp_fx1)], [(y0_c, rp_y0), (y1_c, rp_y1)],
+                    fp_teste=p_fw, val_orig=fw_ft, exp_dx=10.0 * CM,
+                )
+                el_f1 = _sc(Line.CreateBound(XYZ(fx0, y0_c, 0.0), XYZ(fx1, y0_c, 0.0)), None)
+                el_f2 = _sc(Line.CreateBound(XYZ(fx1, y0_c, 0.0), XYZ(fx1, y1_c, 0.0)), None)
+                el_f3 = _sc(Line.CreateBound(XYZ(fx1, y1_c, 0.0), XYZ(fx0, y1_c, 0.0)), None)
+                el_f4 = _sc(Line.CreateBound(XYZ(fx0, y1_c, 0.0), XYZ(fx0, y0_c, 0.0)), None)
+                el_tr1 = _sc(Line.CreateBound(XYZ(x_tr0, y_bando_out_ft, 0.0), XYZ(x_tr1, y_bando_out_ft, 0.0)), sub_swing)
+                el_tr2 = _sc(Line.CreateBound(XYZ(x_tr1, y_bando_out_ft, 0.0), XYZ(x_tr1, by1_ft, 0.0)), sub_swing)
+                el_s = _sc(Line.CreateBound(XYZ(-sx_h, ys, 0.0), XYZ(sx_h, ys, 0.0)), None)
+                el_su = _sc(Line.CreateBound(XYZ(sx_back, ys + 2.0 * CM, 0.0), XYZ(sx_h, ys, 0.0)), None)
+                el_sd = _sc(Line.CreateBound(XYZ(sx_back, ys - 2.0 * CM, 0.0), XYZ(sx_h, ys, 0.0)), None)
+                sdoc.Regenerate()
+                for el_fc in (el_f1, el_f2, el_f3, el_f4):
+                    _alinhar_pontos_curva(sdoc, v_plan, el_fc, [(fx0, rp_fx0), (fx1, rp_fx1)], [(y0_c, rp_y0), (y1_c, rp_y1)], modo="xy")
+                _alinhar_pontos_curva(sdoc, v_plan, el_tr1, [(x_tr0, rp_tr0), (x_tr1, rp_tr1)], [(y_bando_out_ft, rp_bext)], modo="xy")
+                _alinhar_pontos_curva(sdoc, v_plan, el_tr2, [(x_tr1, rp_tr1)], [(y_bando_out_ft, rp_bext), (by1_ft, rp_mpos)], modo="xy")
+                map_sx_c = [(-sx_h, rp_sx0), (sx_back, rp_sx_b), (sx_h, rp_sx1)]
+                map_sy_c = [(ys - 2.0 * CM, rp_ys_dn), (ys, rp_ys), (ys + 2.0 * CM, rp_ys_up)]
+                for el_c in (el_s, el_su, el_sd):
+                    _alinhar_pontos_curva(sdoc, v_plan, el_c, map_sx_c, map_sy_c, modo="xy")
+
+            elif modelo in ("correr_2f", "balcao_correr_2f"):
+                trans_ft = met.get("transpasse_ft", 7.0 * CM)
+                eh_balc_c = (modelo == "balcao_correr_2f")
+                mw_ft = met.get("mold_folha_ft", min(10.0 * CM, fw_ft * 0.25)) if eh_balc_c else min(7.0 * CM, fw_ft * 0.25)
+                tw_ft = met.get("trav_grid_ft", 4.0 * CM)
+                n_cols = met.get("grid_cols", 1) if eh_balc_c else 1
+
+                p_vl = _criar_param_comprimento(sdoc, u"Vao_Largura", w_livre_ft, "other", is_instance=True)
+                p_fw = _criar_param_comprimento(sdoc, u"Folha_Largura", fw_ft, "other", is_instance=True)
+                p_ft = _criar_param_comprimento(sdoc, u"Espessura da Folha", ft_ft, "geometry", is_instance=True)
+                p_tr = _criar_param_comprimento(sdoc, u"Transpasse Central", trans_ft, "geometry", is_instance=True)
+                p_mw = _criar_param_comprimento(sdoc, u"Largura da Moldura da Folha", mw_ft, "geometry", is_instance=True)
+                p_tw = _criar_param_comprimento(sdoc, u"Largura da Travessa", tw_ft, "geometry", is_instance=True)
+                p_mvw = _criar_param_comprimento(
+                    sdoc, u"Meia_Vao_W", w_livre_ft * 0.5, "other", is_instance=True, formula_str=u"Vao_Largura / 2"
+                )
+                p_mtr = _criar_param_comprimento(
+                    sdoc, u"Meio_Transpasse_2D", trans_ft * 0.5, "other", is_instance=True, formula_str=u"Transpasse Central / 2"
+                )
+                p_eixo = _criar_param_comprimento(sdoc, u"Eixo_Folha_2F", 2.2 * CM, "other", is_instance=True)
+                p_mft = _criar_param_comprimento(
+                    sdoc, u"Meia_Esp_Folha", ft_ft * 0.5, "other", is_instance=True, formula_str=u"Espessura da Folha / 2"
+                )
+                p_mvid = _criar_param_comprimento(sdoc, u"Meia_Esp_Vidro", 3.0 * MM, "other", is_instance=True)
+                p_sgap2 = _criar_param_comprimento(sdoc, u"Seta_2F_Gap_Y", 1.5 * CM, "other", is_instance=True)
+                p_pdx2 = _criar_param_comprimento(sdoc, u"Seta_2F_Ponta_DX", 2.2 * CM, "other", is_instance=True)
+                p_pdy2 = _criar_param_comprimento(sdoc, u"Seta_2F_Ponta_DY", 1.2 * CM, "other", is_instance=True)
+                p_s2_out = _criar_param_comprimento(
+                    sdoc, u"Seta_2F_Out_X", w_livre_ft * 0.36, "other", is_instance=True, formula_str=u"Vao_Largura * 36 / 100"
+                )
+                p_s2_in = _criar_param_comprimento(
+                    sdoc, u"Seta_2F_In_X", w_livre_ft * 0.14, "other", is_instance=True, formula_str=u"Vao_Largura * 14 / 100"
+                )
+
+                x_esq = -w_livre_ft * 0.5
+                x_dir = w_livre_ft * 0.5
+                x1_1 = 0.5 * trans_ft
+                x2_0 = -0.5 * trans_ft
+                vx1_0 = x_esq + mw_ft
+                vx1_1 = x1_1 - mw_ft
+                vx2_0 = x2_0 + mw_ft
+                vx2_1 = x_dir - mw_ft
+                y1_c, y2_c = -2.2 * CM, 2.2 * CM
+                ys2 = y1_c - ft_ft * 0.5 - 1.5 * CM
+                sx_out = w_livre_ft * 0.36
+                sx_in = w_livre_ft * 0.14
+
+                rp_xL = _criar_rp_x(sdoc, None, v_plan, rp_cx, x_esq, p_mvw, 0.0)
+                rp_xR = _criar_rp_x(sdoc, None, v_plan, rp_cx, x_dir, p_mvw, 0.0)
+                rp_x1_1 = _criar_rp_x(sdoc, None, v_plan, rp_cx, x1_1, p_mtr, 0.0)
+                rp_x2_0 = _criar_rp_x(sdoc, None, v_plan, rp_cx, x2_0, p_mtr, 0.0)
+                rp_vx1_0 = _criar_rp_x(sdoc, None, v_plan, rp_xL, vx1_0, p_mw, x_esq)
+                rp_vx1_1 = _criar_rp_x(sdoc, None, v_plan, rp_x1_1, vx1_1, p_mw, x1_1)
+                rp_vx2_0 = _criar_rp_x(sdoc, None, v_plan, rp_x2_0, vx2_0, p_mw, x2_0)
+                rp_vx2_1 = _criar_rp_x(sdoc, None, v_plan, rp_xR, vx2_1, p_mw, x_dir)
+
+                rp_s1_a = _criar_rp_x(sdoc, None, v_plan, rp_cx, -sx_out, p_s2_out, 0.0)
+                rp_s1_b = _criar_rp_x(sdoc, None, v_plan, rp_cx, -sx_in, p_s2_in, 0.0)
+                rp_s1_bk = _criar_rp_x(sdoc, None, v_plan, rp_s1_b, -sx_in - 2.2 * CM, p_pdx2, -sx_in)
+                rp_s2_a = _criar_rp_x(sdoc, None, v_plan, rp_cx, sx_out, p_s2_out, 0.0)
+                rp_s2_b = _criar_rp_x(sdoc, None, v_plan, rp_cx, sx_in, p_s2_in, 0.0)
+                rp_s2_bk = _criar_rp_x(sdoc, None, v_plan, rp_s2_b, sx_in + 2.2 * CM, p_pdx2, sx_in)
+
+                rp_y1_m = _criar_rp_y(sdoc, v_plan, rp_cy, y1_c, p_eixo, 0.0)
+                rp_y1_0 = _criar_rp_y(sdoc, v_plan, rp_y1_m, y1_c - ft_ft * 0.5, p_mft, y1_c)
+                rp_y1_1 = _criar_rp_y(sdoc, v_plan, rp_y1_m, y1_c + ft_ft * 0.5, p_mft, y1_c)
+                rp_v1_0 = _criar_rp_y(sdoc, v_plan, rp_y1_m, y1_c - 3.0 * MM, p_mvid, y1_c)
+                rp_v1_1 = _criar_rp_y(sdoc, v_plan, rp_y1_m, y1_c + 3.0 * MM, p_mvid, y1_c)
+
+                rp_y2_m = _criar_rp_y(sdoc, v_plan, rp_cy, y2_c, p_eixo, 0.0)
+                rp_y2_0 = _criar_rp_y(sdoc, v_plan, rp_y2_m, y2_c - ft_ft * 0.5, p_mft, y2_c)
+                rp_y2_1 = _criar_rp_y(sdoc, v_plan, rp_y2_m, y2_c + ft_ft * 0.5, p_mft, y2_c)
+                rp_v2_0 = _criar_rp_y(sdoc, v_plan, rp_y2_m, y2_c - 3.0 * MM, p_mvid, y2_c)
+                rp_v2_1 = _criar_rp_y(sdoc, v_plan, rp_y2_m, y2_c + 3.0 * MM, p_mvid, y2_c)
+
+                rp_ys2 = _criar_rp_y(sdoc, v_plan, rp_y1_0, ys2, p_sgap2, y1_c - ft_ft * 0.5)
+                rp_ys2_dn = _criar_rp_y(sdoc, v_plan, rp_ys2, ys2 - 1.2 * CM, p_pdy2, ys2)
+                rp_ys2_up = _criar_rp_y(sdoc, v_plan, rp_ys2, ys2 + 1.2 * CM, p_pdy2, ys2)
+
+                pin_f1 = []
+                pin_f2 = []
+                if n_cols >= 2 and (vx1_1 - vx1_0) > (n_cols - 1) * tw_ft + 2.0 * CM:
+                    vao_vid_w = vx1_1 - vx1_0
+                    passo_gx = (vao_vid_w - (n_cols - 1) * tw_ft) / float(n_cols)
+                    _criar_param_comprimento(
+                        sdoc, u"Vao_Vidro_2D_W", vao_vid_w, "other", is_instance=True,
+                        formula_str=u"Folha_Largura - (2 * Largura da Moldura da Folha)",
+                    )
+                    _criar_param_comprimento(
+                        sdoc, u"Passo_Grid_2D_X", passo_gx, "other", is_instance=True,
+                        formula_str=u"(Vao_Vidro_2D_W - ({} * Largura da Travessa)) / {}".format(n_cols - 1, n_cols),
+                    )
+                    for ic in range(1, n_cols):
+                        off_a = ic * passo_gx + (ic - 1) * tw_ft
+                        off_b = off_a + tw_ft
+                        p_ga = _criar_param_comprimento(
+                            sdoc, u"Pin2D_A_{}".format(ic), off_a, "other", is_instance=True,
+                            formula_str=u"({} * Passo_Grid_2D_X) + ({} * Largura da Travessa)".format(ic, ic - 1),
+                        )
+                        p_gb = _criar_param_comprimento(
+                            sdoc, u"Pin2D_B_{}".format(ic), off_b, "other", is_instance=True,
+                            formula_str=u"Pin2D_A_{} + Largura da Travessa".format(ic),
+                        )
+                        mx1_a, mx1_b = vx1_0 + off_a, vx1_0 + off_b
+                        mx2_a, mx2_b = vx2_0 + off_a, vx2_0 + off_b
+                        pin_f1.append((
+                            mx1_a, mx1_b,
+                            _criar_rp_x(sdoc, None, v_plan, rp_vx1_0, mx1_a, p_ga, vx1_0),
+                            _criar_rp_x(sdoc, None, v_plan, rp_vx1_0, mx1_b, p_gb, vx1_0),
+                        ))
+                        pin_f2.append((
+                            mx2_a, mx2_b,
+                            _criar_rp_x(sdoc, None, v_plan, rp_vx2_0, mx2_a, p_ga, vx2_0),
+                            _criar_rp_x(sdoc, None, v_plan, rp_vx2_0, mx2_b, p_gb, vx2_0),
+                        ))
+                sdoc.Regenerate()
+
+                # Corpo continuo da travessa inferior da moldura (exibe linhas horizontais da moldura sob o vidro)
+                for fx0_b, fx1_b, y0_b, y1_b, rp_fa, rp_fb, rp_ya, rp_yb in (
+                    (x_esq, x1_1, y1_c - ft_ft * 0.5, y1_c + ft_ft * 0.5, rp_xL, rp_x1_1, rp_y1_0, rp_y1_1),
+                    (x2_0, x_dir, y2_c - ft_ft * 0.5, y2_c + ft_ft * 0.5, rp_x2_0, rp_xR, rp_y2_0, rp_y2_1),
+                ):
+                    _criar_solido_planta_2d(
+                        (fx0_b, y0_b, fx1_b, y1_b),
+                        [(fx0_b, rp_fa), (fx1_b, rp_fb)],
+                        [(y0_b, rp_ya), (y1_b, rp_yb)],
+                        1.0 * MM,
+                        p_mat_fol_2d,
+                        mat_branca,
+                    )
+
+                # Montantes (moldura das 2 folhas em corte 2D acima da base e do vidro)
+                for rect_m, map_mx, map_my in (
+                    (
+                        (x_esq, y1_c - ft_ft * 0.5, vx1_0, y1_c + ft_ft * 0.5),
+                        [(x_esq, rp_xL), (vx1_0, rp_vx1_0)],
+                        [(y1_c - ft_ft * 0.5, rp_y1_0), (y1_c + ft_ft * 0.5, rp_y1_1)],
+                    ),
+                    (
+                        (vx1_1, y1_c - ft_ft * 0.5, x1_1, y1_c + ft_ft * 0.5),
+                        [(vx1_1, rp_vx1_1), (x1_1, rp_x1_1)],
+                        [(y1_c - ft_ft * 0.5, rp_y1_0), (y1_c + ft_ft * 0.5, rp_y1_1)],
+                    ),
+                    (
+                        (x2_0, y2_c - ft_ft * 0.5, vx2_0, y2_c + ft_ft * 0.5),
+                        [(x2_0, rp_x2_0), (vx2_0, rp_vx2_0)],
+                        [(y2_c - ft_ft * 0.5, rp_y2_0), (y2_c + ft_ft * 0.5, rp_y2_1)],
+                    ),
+                    (
+                        (vx2_1, y2_c - ft_ft * 0.5, x_dir, y2_c + ft_ft * 0.5),
+                        [(vx2_1, rp_vx2_1), (x_dir, rp_xR)],
+                        [(y2_c - ft_ft * 0.5, rp_y2_0), (y2_c + ft_ft * 0.5, rp_y2_1)],
+                    ),
+                ):
+                    _criar_solido_planta_2d(rect_m, map_mx, map_my, 2.0 * MM, p_mat_fol_2d, mat_branca)
+
+                # Painel de vidro central em 2D (segmentado entre pinazios) + pinazios verticais (quando grid > 1)
+                for fx0_f, fx1_f, vx_a, vx_b, yc_f, yv0, yv1, rp_fa, rp_fb, rp_va, rp_vb, rp_y0_f, rp_y1_f, rp_yv0, rp_yv1, pins_f in (
+                    (x_esq, x1_1, vx1_0, vx1_1, y1_c, y1_c - 3.0 * MM, y1_c + 3.0 * MM, rp_xL, rp_x1_1, rp_vx1_0, rp_vx1_1, rp_y1_0, rp_y1_1, rp_v1_0, rp_v1_1, pin_f1),
+                    (x2_0, x_dir, vx2_0, vx2_1, y2_c, y2_c - 3.0 * MM, y2_c + 3.0 * MM, rp_x2_0, rp_xR, rp_vx2_0, rp_vx2_1, rp_y2_0, rp_y2_1, rp_v2_0, rp_v2_1, pin_f2),
+                ):
+                    y0_f = yc_f - ft_ft * 0.5
+                    y1_f = yc_f + ft_ft * 0.5
+                    segs_vidro_x = []
+                    cur_vx, cur_rp_vx = vx_a, rp_va
+                    for mx_a, mx_b, rp_ma, rp_mb in pins_f:
+                        if mx_a > cur_vx + 1e-4:
+                            segs_vidro_x.append((cur_vx, mx_a, cur_rp_vx, rp_ma))
+                        cur_vx, cur_rp_vx = mx_b, rp_mb
+                    if vx_b > cur_vx + 1e-4:
+                        segs_vidro_x.append((cur_vx, vx_b, cur_rp_vx, rp_vb))
+
+                    for sx0, sx1, rp_sx0, rp_sx1 in segs_vidro_x:
+                        _criar_solido_planta_2d(
+                            (sx0, yv0, sx1, yv1),
+                            [(sx0, rp_sx0), (sx1, rp_sx1)],
+                            [(yv0, rp_yv0), (yv1, rp_yv1)],
+                            1.5 * MM,
+                            p_mat_vid_2d,
+                            mat_vidro_2d,
+                        )
+
+                    for mx_a, mx_b, rp_ma, rp_mb in pins_f:
+                        _criar_solido_planta_2d(
+                            (mx_a, y0_f, mx_b, y1_f),
+                            [(mx_a, rp_ma), (mx_b, rp_mb)],
+                            [(y0_f, rp_y0_f), (y1_f, rp_y1_f)],
+                            2.0 * MM,
+                            p_mat_fol_2d,
+                            mat_branca,
+                        )
+
+                    # Linhas simbolicas explicitas da moldura completa, divisorias dos montantes, pinazios e vidro segmentado
+                    crvs_f = [
+                        _sc(Line.CreateBound(XYZ(fx0_f, y0_f, 0.0), XYZ(fx1_f, y0_f, 0.0)), None),
+                        _sc(Line.CreateBound(XYZ(fx0_f, y1_f, 0.0), XYZ(fx1_f, y1_f, 0.0)), None),
+                        _sc(Line.CreateBound(XYZ(fx0_f, y0_f, 0.0), XYZ(fx0_f, y1_f, 0.0)), None),
+                        _sc(Line.CreateBound(XYZ(fx1_f, y0_f, 0.0), XYZ(fx1_f, y1_f, 0.0)), None),
+                        _sc(Line.CreateBound(XYZ(vx_a, y0_f, 0.0), XYZ(vx_a, y1_f, 0.0)), None),
+                        _sc(Line.CreateBound(XYZ(vx_b, y0_f, 0.0), XYZ(vx_b, y1_f, 0.0)), None),
+                    ]
+                    for sx0, sx1, _, _ in segs_vidro_x:
+                        crvs_f.append(_sc(Line.CreateBound(XYZ(sx0, yv0, 0.0), XYZ(sx1, yv0, 0.0)), None))
+                        crvs_f.append(_sc(Line.CreateBound(XYZ(sx0, yv1, 0.0), XYZ(sx1, yv1, 0.0)), None))
+                    map_fx_l = [(fx0_f, rp_fa), (fx1_f, rp_fb), (vx_a, rp_va), (vx_b, rp_vb)]
+                    for mx_a, mx_b, rp_ma, rp_mb in pins_f:
+                        crvs_f.append(_sc(Line.CreateBound(XYZ(mx_a, y0_f, 0.0), XYZ(mx_a, y1_f, 0.0)), None))
+                        crvs_f.append(_sc(Line.CreateBound(XYZ(mx_b, y0_f, 0.0), XYZ(mx_b, y1_f, 0.0)), None))
+                        map_fx_l.extend([(mx_a, rp_ma), (mx_b, rp_mb)])
+                    sdoc.Regenerate()
+                    map_fy_l = [(y0_f, rp_y0_f), (y1_f, rp_y1_f), (yv0, rp_yv0), (yv1, rp_yv1)]
+                    for el_cf in crvs_f:
+                        _alinhar_pontos_curva(sdoc, v_plan, el_cf, map_fx_l, map_fy_l, modo="xy")
+
+                # Setas solidas convergentes (Folha 1 ->, Folha 2 <-) no corredor inferior
+                el_s1 = _sc(Line.CreateBound(XYZ(-sx_out, ys2, 0.0), XYZ(-sx_in, ys2, 0.0)), None)
+                el_s1u = _sc(Line.CreateBound(XYZ(-sx_in - 2.2 * CM, ys2 + 1.2 * CM, 0.0), XYZ(-sx_in, ys2, 0.0)), None)
+                el_s1d = _sc(Line.CreateBound(XYZ(-sx_in - 2.2 * CM, ys2 - 1.2 * CM, 0.0), XYZ(-sx_in, ys2, 0.0)), None)
+                el_s2 = _sc(Line.CreateBound(XYZ(sx_out, ys2, 0.0), XYZ(sx_in, ys2, 0.0)), None)
+                el_s2u = _sc(Line.CreateBound(XYZ(sx_in + 2.2 * CM, ys2 + 1.2 * CM, 0.0), XYZ(sx_in, ys2, 0.0)), None)
+                el_s2d = _sc(Line.CreateBound(XYZ(sx_in + 2.2 * CM, ys2 - 1.2 * CM, 0.0), XYZ(sx_in, ys2, 0.0)), None)
+                sdoc.Regenerate()
+                map_s2_x = [
+                    (-sx_out, rp_s1_a), (-sx_in - 2.2 * CM, rp_s1_bk), (-sx_in, rp_s1_b),
+                    (sx_in, rp_s2_b), (sx_in + 2.2 * CM, rp_s2_bk), (sx_out, rp_s2_a),
+                ]
+                map_s2_y = [(ys2 - 1.2 * CM, rp_ys2_dn), (ys2, rp_ys2), (ys2 + 1.2 * CM, rp_ys2_up)]
+                for el_s2i in (el_s1, el_s1u, el_s1d, el_s2, el_s2u, el_s2d):
+                    _alinhar_pontos_curva(sdoc, v_plan, el_s2i, map_s2_x, map_s2_y, modo="xy")
+
+            elif modelo == "balcao_giro_2f":
+                fresta_ft = met.get("fresta_ft", 0.20 * CM)
+                p_fw = _criar_param_comprimento(sdoc, u"Folha_Largura", fw_ft, "other", is_instance=True)
+                p_ft = _criar_param_comprimento(sdoc, u"Espessura da Folha", ft_ft, "geometry", is_instance=True)
+                _criar_param_comprimento(sdoc, u"Fresta_Central_Dupla", fresta_ft, "other", is_instance=True)
+                p_mf = _criar_param_comprimento(
+                    sdoc, u"Meia_Fresta_2D", fresta_ft * 0.5, "other", is_instance=True, formula_str=u"Fresta_Central_Dupla / 2"
+                )
+                p_ang2d, _, _ = _criar_params_angulo_efetivo(
+                    sdoc, u"Ângulo de Abertura 2D", math.radians(90.0), grupo_usuario="graphics",
+                    max_graus=175, min_zero_seguro=True, nome_efetivo=u"Ang_2D_Efet", sufixo=u"2D",
+                )
+                _criar_param_angulo(
+                    sdoc, u"Ang_2D_Arco", math.radians(90.0), grupo_tipo="other", is_instance=True,
+                    formula_str=u"if(Ang_2D_Efet < 5°, 5°, Ang_2D_Efet)",
+                )
+                p_vis_arco = _criar_param_booleano(
+                    sdoc, u"Vis_Arco_2D", grupo_tipo="other", valor_padrao=True, is_instance=True
+                )
+                if p_vis_arco is not None:
+                    try:
+                        fm.SetFormula(p_vis_arco, u"not(Ângulo de Abertura 2D < 2°)")
+                    except Exception:
+                        pass
+                base_2d = 10.0 * FT
+                p_b2d = _criar_param_comprimento(sdoc, u"Base_Off_2D", base_2d, "other", is_instance=True)
+
+                hinge_x = 0.5 * fresta_ft + fw_ft
+                x1_e, x1_i = -hinge_x, -hinge_x + ft_ft
+                x2_d, x2_i = hinge_x, hinge_x - ft_ft
+
+                lote_cotas_bg = []
+                rp_f1 = _criar_rp_x(sdoc, None, v_plan, rp_cx, -0.5 * fresta_ft, p_mf, 0.0, lote_cotas=lote_cotas_bg)
+                rp_f2 = _criar_rp_x(sdoc, None, v_plan, rp_cx, 0.5 * fresta_ft, p_mf, 0.0, lote_cotas=lote_cotas_bg)
+                rp_x1_e = _criar_rp_x(sdoc, None, v_plan, rp_f1, x1_e, p_fw, -0.5 * fresta_ft, lote_cotas=lote_cotas_bg)
+                rp_x2_d = _criar_rp_x(sdoc, None, v_plan, rp_f2, x2_d, p_fw, 0.5 * fresta_ft, lote_cotas=lote_cotas_bg)
+
+                rp_bx1 = _criar_rp_x(sdoc, None, v_plan, rp_x1_e, x1_e - base_2d, p_b2d, x1_e, lote_cotas=lote_cotas_bg)
+                rp_bx2 = _criar_rp_x(sdoc, None, v_plan, rp_x2_d, x2_d - base_2d, p_b2d, x2_d, lote_cotas=lote_cotas_bg)
+                rp_by = _criar_rp_y(sdoc, v_plan, rp_cy, -base_2d, p_b2d, 0.0, lote_cotas=lote_cotas_bg)
+
+                formulas_bg2d = []
+                rp_tx1, _ = _criar_rp_x_formula_diferida(
+                    sdoc, None, v_plan, rp_bx1, x1_e, u"BG_TipX_E",
+                    u"Base_Off_2D + (Folha_Largura * cos(Ang_2D_Efet))", x1_e - base_2d, formulas_bg2d, lote_cotas=lote_cotas_bg
+                )
+                rp_ex1, _ = _criar_rp_x_formula_diferida(
+                    sdoc, None, v_plan, rp_bx1, x1_i, u"BG_EspX_E",
+                    u"Base_Off_2D + (Espessura da Folha * sin(Ang_2D_Efet))", x1_e - base_2d, formulas_bg2d, lote_cotas=lote_cotas_bg
+                )
+                rp_tex1, _ = _criar_rp_x_formula_diferida(
+                    sdoc, None, v_plan, rp_bx1, x1_i, u"BG_TipEX_E",
+                    u"BG_TipX_E + (Espessura da Folha * sin(Ang_2D_Efet))", x1_e - base_2d, formulas_bg2d, lote_cotas=lote_cotas_bg
+                )
+                rp_tx2, _ = _criar_rp_x_formula_diferida(
+                    sdoc, None, v_plan, rp_bx2, x2_d, u"BG_TipX_D",
+                    u"Base_Off_2D - (Folha_Largura * cos(Ang_2D_Efet))", x2_d - base_2d, formulas_bg2d, lote_cotas=lote_cotas_bg
+                )
+                rp_ex2, _ = _criar_rp_x_formula_diferida(
+                    sdoc, None, v_plan, rp_bx2, x2_i, u"BG_EspX_D",
+                    u"Base_Off_2D - (Espessura da Folha * sin(Ang_2D_Efet))", x2_d - base_2d, formulas_bg2d, lote_cotas=lote_cotas_bg
+                )
+                rp_tex2, _ = _criar_rp_x_formula_diferida(
+                    sdoc, None, v_plan, rp_bx2, x2_i, u"BG_TipEX_D",
+                    u"BG_TipX_D - (Espessura da Folha * sin(Ang_2D_Efet))", x2_d - base_2d, formulas_bg2d, lote_cotas=lote_cotas_bg
+                )
+                rp_ty, _ = _criar_rp_y_formula_diferida(
+                    sdoc, v_plan, rp_by, fw_ft, u"BG_TipY",
+                    u"Base_Off_2D + (Folha_Largura * sin(Ang_2D_Efet))", -base_2d, formulas_bg2d, lote_cotas=lote_cotas_bg
+                )
+                rp_ey, _ = _criar_rp_y_formula_diferida(
+                    sdoc, v_plan, rp_by, 0.0, u"BG_EspY",
+                    u"Base_Off_2D - (Espessura da Folha * cos(Ang_2D_Efet))", -base_2d, formulas_bg2d, lote_cotas=lote_cotas_bg
+                )
+                rp_tey, _ = _criar_rp_y_formula_diferida(
+                    sdoc, v_plan, rp_by, fw_ft, u"BG_TipEY",
+                    u"BG_TipY - (Espessura da Folha * cos(Ang_2D_Efet))", -base_2d, formulas_bg2d, lote_cotas=lote_cotas_bg
+                )
+                rp_ax1, _ = _criar_rp_x_formula_diferida(
+                    sdoc, None, v_plan, rp_bx1, x1_e, u"BG_ArcX_E",
+                    u"Base_Off_2D + (Folha_Largura * cos(Ang_2D_Arco))", x1_e - base_2d, formulas_bg2d, lote_cotas=lote_cotas_bg
+                )
+                rp_ax2, _ = _criar_rp_x_formula_diferida(
+                    sdoc, None, v_plan, rp_bx2, x2_d, u"BG_ArcX_D",
+                    u"Base_Off_2D - (Folha_Largura * cos(Ang_2D_Arco))", x2_d - base_2d, formulas_bg2d, lote_cotas=lote_cotas_bg
+                )
+                rp_ay, _ = _criar_rp_y_formula_diferida(
+                    sdoc, v_plan, rp_by, fw_ft, u"BG_ArcY",
+                    u"Base_Off_2D + (Folha_Largura * sin(Ang_2D_Arco))", -base_2d, formulas_bg2d, lote_cotas=lote_cotas_bg
+                )
+                _finalizar_lote_cotas(sdoc, lote_cotas_bg)
+                _aplicar_formulas_diferidas(fm, formulas_bg2d)
+                sdoc.Regenerate()
+
+                # Folhas abertas rotacionaveis (100% 2D SymbolicCurve, invisivel no 3D)
+                _desenhar_folha_giro_2d_lote([
+                    ([(x1_e, 0.0), (x1_i, 0.0), (x1_i, fw_ft), (x1_e, fw_ft)],
+                     [rp_x1_e, rp_ex1, rp_tex1, rp_tx1],
+                     [rp_cy, rp_ey, rp_tey, rp_ty]),
+                    ([(x2_d, 0.0), (x2_i, 0.0), (x2_i, fw_ft), (x2_d, fw_ft)],
+                     [rp_x2_d, rp_ex2, rp_tex2, rp_tx2],
+                     [rp_cy, rp_ey, rp_tey, rp_ty]),
+                ])
+
+                rl_2d_e = _criar_reference_line_xy(sdoc, v_plan, sp, (x1_e, 0.0), (x1_e, fw_ft), rp_x1_e, rp_cy, rp_ax1, rp_ay)
+                rl_2d_d = _criar_reference_line_xy(sdoc, v_plan, sp, (x2_d, 0.0), (x2_d, fw_ft), rp_x2_d, rp_cy, rp_ax2, rp_ay)
+
+                def _tentar_arcos_balcao_giro(travar_pontas, usar_rl=True):
+                    st_bg = SubTransaction(sdoc)
+                    st_bg.Start()
+                    try:
+                        ang_45 = math.pi * 0.25
+                        arc_e = Arc.Create(
+                            XYZ(-0.5 * fresta_ft, 0.0, 0.0),
+                            XYZ(-hinge_x, fw_ft, 0.0),
+                            XYZ(-hinge_x + fw_ft * math.cos(ang_45), fw_ft * math.sin(ang_45), 0.0),
+                        )
+                        arc_d = Arc.Create(
+                            XYZ(0.5 * fresta_ft, 0.0, 0.0),
+                            XYZ(hinge_x, fw_ft, 0.0),
+                            XYZ(hinge_x - fw_ft * math.cos(ang_45), fw_ft * math.sin(ang_45), 0.0),
+                        )
+                        el_ae = _sc(arc_e, sub_swing)
+                        el_ad = _sc(arc_d, sub_swing)
+                        _associar_visibilidade(sdoc, el_ae, p_vis_arco)
+                        _associar_visibilidade(sdoc, el_ad, p_vis_arco)
+                        sdoc.Regenerate()
+                        alvo_e = rl_2d_e if (usar_rl and rl_2d_e is not None) else rp_ax1
+                        alvo_d = rl_2d_d if (usar_rl and rl_2d_d is not None) else rp_ax2
+                        _configurar_arco_radial_2d(
+                            sdoc, v_plan, el_ae, rp_x1_e, rp_cy, rp_cy, alvo_e, p_fw,
+                            XYZ(-hinge_x + fw_ft * 0.65, fw_ft * 0.65, 0.0), travar_pontas=travar_pontas
+                        )
+                        _configurar_arco_radial_2d(
+                            sdoc, v_plan, el_ad, rp_x2_d, rp_cy, rp_cy, alvo_d, p_fw,
+                            XYZ(hinge_x - fw_ft * 0.65, fw_ft * 0.65, 0.0), travar_pontas=travar_pontas
+                        )
+                        fm.Set(p_fw, fw_ft + 10.0 * CM)
+                        sdoc.Regenerate()
+                        if abs(el_ae.GeometryCurve.Radius - (fw_ft + 10.0 * CM)) > 5e-3:
+                            raise RuntimeError("Raio balcao giro nao flexionou")
+                        fm.Set(p_fw, fw_ft)
+                        if usar_rl and p_ang2d is not None:
+                            fm.Set(p_ang2d, 0.0)
+                            sdoc.Regenerate()
+                            fm.Set(p_ang2d, math.radians(45.0))
+                            sdoc.Regenerate()
+                            fm.Set(p_ang2d, math.radians(90.0))
+                        sdoc.Regenerate()
+                        st_bg.Commit()
+                        return True
+                    except Exception:
+                        try:
+                            st_bg.RollBack()
+                        except Exception:
+                            pass
+                        return False
+
+                if not _tentar_arcos_balcao_giro(True, usar_rl=True):
+                    if not _tentar_arcos_balcao_giro(True, usar_rl=False):
+                        if not _tentar_arcos_balcao_giro(False, usar_rl=False):
+                            simb_bg = _planejar_simbologia_2d_porta(
+                                -0.5 * w_livre_ft, 0.5 * w_livre_ft, 0.0, ft_ft,
+                                modelo="balcao_giro_2f", w_livre_ft=w_livre_ft, fresta_ft=fresta_ft, folha_w_ft=fw_ft
+                            )
+                            for pa, pb, pm in simb_bg.get("arcos", []):
+                                el_fb = _sc(Arc.Create(XYZ(pa[0], pa[1], 0.0), XYZ(pb[0], pb[1], 0.0), XYZ(pm[0], pm[1], 0.0)), sub_swing)
+                                _associar_visibilidade(sdoc, el_fb, p_vis_arco)
+
+            elif modelo in ("camarao_2f", "camarao_4f"):
+                c45 = math.cos(math.radians(45.0))
+                s45 = math.sin(math.radians(45.0))
+                base_2d = 10.0 * FT
+                eh_4f_2d = (modelo == "camarao_4f")
+                div_2d = 4 if eh_4f_2d else 2
+                wf_2d = w_livre_ft / float(div_2d)
+
+                p_vl = _criar_param_comprimento(sdoc, u"Vao_Largura", w_livre_ft, "other", is_instance=True)
+                p_fw = _criar_param_comprimento(sdoc, u"Folha_Largura", fw_ft, "other", is_instance=True)
+                p_ft = _criar_param_comprimento(sdoc, u"Espessura da Folha", ft_ft, "geometry", is_instance=True)
+                p_ang2d, _, _ = _criar_params_angulo_efetivo(
+                    sdoc, u"Ângulo de Abertura 2D", math.radians(45.0), grupo_usuario="graphics",
+                    max_graus=85, min_zero_seguro=True, nome_efetivo=u"Ang_2D_Efet", sufixo=u"2D",
+                )
+                p_mvw = _criar_param_comprimento(
+                    sdoc, u"Meia_Vao_W", w_livre_ft * 0.5, "other", is_instance=True, formula_str=u"Vao_Largura / 2"
+                )
+                p_b2d = _criar_param_comprimento(sdoc, u"Base_Off_2D", base_2d, "other", is_instance=True)
+                _criar_param_comprimento(
+                    sdoc, u"Folha_Cam_2D_W", wf_2d, "other", is_instance=True,
+                    formula_str=u"Vao_Largura / {}".format(div_2d),
+                )
+                _criar_param_comprimento(
+                    sdoc, u"Meia_Esp_Cam", ft_ft * 0.5, "other", is_instance=True, formula_str=u"Espessura da Folha / 2"
+                )
+                _criar_param_comprimento(
+                    sdoc, u"Chev_Passo_X", wf_2d * c45, "other", is_instance=True, formula_str=u"Folha_Cam_2D_W * cos(Ang_2D_Efet)"
+                )
+                _criar_param_comprimento(
+                    sdoc, u"Chev_Passo_Y", wf_2d * s45, "other", is_instance=True, formula_str=u"Folha_Cam_2D_W * sin(Ang_2D_Efet)"
+                )
+                _criar_param_comprimento(
+                    sdoc, u"Cam_Esp_Sin", ft_ft * s45, "other", is_instance=True, formula_str=u"Espessura da Folha * sin(Ang_2D_Efet)"
+                )
+                _criar_param_comprimento(
+                    sdoc, u"Cam_Esp_Cos", ft_ft * c45, "other", is_instance=True, formula_str=u"Espessura da Folha * cos(Ang_2D_Efet)"
+                )
+
+                x_esq = -w_livre_ft * 0.5
+                x_dir = w_livre_ft * 0.5
+                dx_h = wf_2d * c45
+                dy_h = wf_2d * s45
+                tx_s = ft_ft * s45
+                ty_c = ft_ft * c45
+                y_b0 = -ft_ft * 0.5
+
+                lote_cotas_cam = []
+                rp_xL = _criar_rp_x(sdoc, None, v_plan, rp_cx, x_esq, p_mvw, 0.0, lote_cotas=lote_cotas_cam)
+                rp_xR = _criar_rp_x(sdoc, None, v_plan, rp_cx, x_dir, p_mvw, 0.0, lote_cotas=lote_cotas_cam)
+                rp_bx_e = _criar_rp_x(sdoc, None, v_plan, rp_xL, x_esq - base_2d, p_b2d, x_esq, lote_cotas=lote_cotas_cam)
+                rp_by = _criar_rp_y(sdoc, v_plan, rp_cy, -base_2d, p_b2d, 0.0, lote_cotas=lote_cotas_cam)
+
+                formulas_cam_2d = []
+                rp_ce0_b, _ = _criar_rp_x_formula_diferida(
+                    sdoc, None, v_plan, rp_bx_e, x_esq + tx_s, u"CE_X0_Back",
+                    u"Base_Off_2D + Cam_Esp_Sin", x_esq - base_2d, formulas_cam_2d, lote_cotas=lote_cotas_cam
+                )
+                rp_cem_f1, _ = _criar_rp_x_formula_diferida(
+                    sdoc, None, v_plan, rp_bx_e, x_esq + dx_h, u"CE_XM_F1",
+                    u"Base_Off_2D + Chev_Passo_X", x_esq - base_2d, formulas_cam_2d, lote_cotas=lote_cotas_cam
+                )
+                rp_cem_b, _ = _criar_rp_x_formula_diferida(
+                    sdoc, None, v_plan, rp_bx_e, x_esq + dx_h + tx_s, u"CE_XM_Back",
+                    u"Base_Off_2D + Chev_Passo_X + Cam_Esp_Sin", x_esq - base_2d, formulas_cam_2d, lote_cotas=lote_cotas_cam
+                )
+                rp_cem_f2, _ = _criar_rp_x_formula_diferida(
+                    sdoc, None, v_plan, rp_bx_e, x_esq + dx_h + 2.0 * tx_s, u"CE_XM_F2",
+                    u"Base_Off_2D + Chev_Passo_X + (2 * Cam_Esp_Sin)", x_esq - base_2d, formulas_cam_2d, lote_cotas=lote_cotas_cam
+                )
+                rp_cef_b, _ = _criar_rp_x_formula_diferida(
+                    sdoc, None, v_plan, rp_bx_e, x_esq + 2.0 * dx_h + tx_s, u"CE_XF_Back",
+                    u"Base_Off_2D + (2 * Chev_Passo_X) + Cam_Esp_Sin", x_esq - base_2d, formulas_cam_2d, lote_cotas=lote_cotas_cam
+                )
+                rp_cef_f, _ = _criar_rp_x_formula_diferida(
+                    sdoc, None, v_plan, rp_bx_e, x_esq + 2.0 * dx_h + 2.0 * tx_s, u"CE_XF_Front",
+                    u"Base_Off_2D + (2 * Chev_Passo_X) + (2 * Cam_Esp_Sin)", x_esq - base_2d, formulas_cam_2d, lote_cotas=lote_cotas_cam
+                )
+                rp_y_b0, _ = _criar_rp_y_formula_diferida(
+                    sdoc, v_plan, rp_by, y_b0, u"C_Y_B0",
+                    u"Base_Off_2D - Meia_Esp_Cam", -base_2d, formulas_cam_2d, lote_cotas=lote_cotas_cam
+                )
+                rp_y_f0, _ = _criar_rp_y_formula_diferida(
+                    sdoc, v_plan, rp_by, y_b0 + ty_c, u"C_Y_F0",
+                    u"Base_Off_2D - Meia_Esp_Cam + Cam_Esp_Cos", -base_2d, formulas_cam_2d, lote_cotas=lote_cotas_cam
+                )
+                rp_y_bm, _ = _criar_rp_y_formula_diferida(
+                    sdoc, v_plan, rp_by, y_b0 + dy_h, u"C_Y_BM",
+                    u"Base_Off_2D - Meia_Esp_Cam + Chev_Passo_Y", -base_2d, formulas_cam_2d, lote_cotas=lote_cotas_cam
+                )
+                rp_y_fm, _ = _criar_rp_y_formula_diferida(
+                    sdoc, v_plan, rp_by, y_b0 + dy_h + ty_c, u"C_Y_FM",
+                    u"Base_Off_2D - Meia_Esp_Cam + Chev_Passo_Y + Cam_Esp_Cos", -base_2d, formulas_cam_2d, lote_cotas=lote_cotas_cam
+                )
+
+                if eh_4f_2d:
+                    rp_bx_d = _criar_rp_x(sdoc, None, v_plan, rp_xR, x_dir - base_2d, p_b2d, x_dir, lote_cotas=lote_cotas_cam)
+                    rp_cd0_b, _ = _criar_rp_x_formula_diferida(
+                        sdoc, None, v_plan, rp_bx_d, x_dir - tx_s, u"CD_X0_Back",
+                        u"Base_Off_2D - Cam_Esp_Sin", x_dir - base_2d, formulas_cam_2d, lote_cotas=lote_cotas_cam
+                    )
+                    rp_cdm_f1, _ = _criar_rp_x_formula_diferida(
+                        sdoc, None, v_plan, rp_bx_d, x_dir - dx_h, u"CD_XM_F1",
+                        u"Base_Off_2D - Chev_Passo_X", x_dir - base_2d, formulas_cam_2d, lote_cotas=lote_cotas_cam
+                    )
+                    rp_cdm_b, _ = _criar_rp_x_formula_diferida(
+                        sdoc, None, v_plan, rp_bx_d, x_dir - dx_h - tx_s, u"CD_XM_Back",
+                        u"Base_Off_2D - Chev_Passo_X - Cam_Esp_Sin", x_dir - base_2d, formulas_cam_2d, lote_cotas=lote_cotas_cam
+                    )
+                    rp_cdm_f2, _ = _criar_rp_x_formula_diferida(
+                        sdoc, None, v_plan, rp_bx_d, x_dir - dx_h - 2.0 * tx_s, u"CD_XM_F2",
+                        u"Base_Off_2D - Chev_Passo_X - (2 * Cam_Esp_Sin)", x_dir - base_2d, formulas_cam_2d, lote_cotas=lote_cotas_cam
+                    )
+                    rp_cdf_b, _ = _criar_rp_x_formula_diferida(
+                        sdoc, None, v_plan, rp_bx_d, x_dir - 2.0 * dx_h - tx_s, u"CD_XF_Back",
+                        u"Base_Off_2D - (2 * Chev_Passo_X) - Cam_Esp_Sin", x_dir - base_2d, formulas_cam_2d, lote_cotas=lote_cotas_cam
+                    )
+                    rp_cdf_f, _ = _criar_rp_x_formula_diferida(
+                        sdoc, None, v_plan, rp_bx_d, x_dir - 2.0 * dx_h - 2.0 * tx_s, u"CD_XF_Front",
+                        u"Base_Off_2D - (2 * Chev_Passo_X) - (2 * Cam_Esp_Sin)", x_dir - base_2d, formulas_cam_2d, lote_cotas=lote_cotas_cam
+                    )
+                _finalizar_lote_cotas(sdoc, lote_cotas_cam)
+
+                folhas_cam_2d = [
+                    ([(x_esq + tx_s, y_b0), (x_esq + dx_h + tx_s, y_b0 + dy_h), (x_esq + dx_h, y_b0 + dy_h + ty_c), (x_esq, y_b0 + ty_c)],
+                     [rp_ce0_b, rp_cem_b, rp_cem_f1, rp_xL],
+                     [rp_y_b0, rp_y_bm, rp_y_fm, rp_y_f0]),
+                    ([(x_esq + dx_h + tx_s, y_b0 + dy_h), (x_esq + 2.0 * dx_h + tx_s, y_b0), (x_esq + 2.0 * dx_h + 2.0 * tx_s, y_b0 + ty_c), (x_esq + dx_h + 2.0 * tx_s, y_b0 + dy_h + ty_c)],
+                     [rp_cem_b, rp_cef_b, rp_cef_f, rp_cem_f2],
+                     [rp_y_bm, rp_y_b0, rp_y_f0, rp_y_fm]),
+                ]
+                if eh_4f_2d:
+                    folhas_cam_2d.extend([
+                        ([(x_dir - tx_s, y_b0), (x_dir - dx_h - tx_s, y_b0 + dy_h), (x_dir - dx_h, y_b0 + dy_h + ty_c), (x_dir, y_b0 + ty_c)],
+                         [rp_cd0_b, rp_cdm_b, rp_cdm_f1, rp_xR],
+                         [rp_y_b0, rp_y_bm, rp_y_fm, rp_y_f0]),
+                        ([(x_dir - dx_h - tx_s, y_b0 + dy_h), (x_dir - 2.0 * dx_h - tx_s, y_b0), (x_dir - 2.0 * dx_h - 2.0 * tx_s, y_b0 + ty_c), (x_dir - dx_h - 2.0 * tx_s, y_b0 + dy_h + ty_c)],
+                         [rp_cdm_b, rp_cdf_b, rp_cdf_f, rp_cdm_f2],
+                         [rp_y_bm, rp_y_b0, rp_y_f0, rp_y_fm]),
+                    ])
+                _desenhar_folha_giro_2d_lote(folhas_cam_2d)
+                _aplicar_formulas_diferidas(fm, formulas_cam_2d)
+
+            elif modelo == "pivotante":
+                rec_ft = met["recuo_pivo_ft"]
+                r_maior = max(0.20, fw_ft - rec_ft)
+                r_menor = max(0.05, rec_ft)
+
+                p_fw = _criar_param_comprimento(sdoc, u"Folha_Largura", fw_ft, "other", is_instance=True)
+                p_ft = _criar_param_comprimento(sdoc, u"Espessura da Folha", ft_ft, "geometry", is_instance=True)
+                p_rec = _criar_param_comprimento(sdoc, u"Recuo do Pivô", rec_ft, "geometry", is_instance=True)
+                p_rmaior = _criar_param_comprimento(
+                    sdoc, u"Raio_Pivo_Maior", r_maior, "other", is_instance=True, formula_str=u"Folha_Largura - Recuo do Pivô"
+                )
+                p_mft = _criar_param_comprimento(
+                    sdoc, u"Meia_Esp_Folha", ft_ft * 0.5, "other", is_instance=True, formula_str=u"Espessura da Folha / 2"
+                )
+
+                # Origem (0, 0) no eixo do pivo!
+                rp_x_e = _criar_rp_x(sdoc, None, v_plan, rp_cx, -ft_ft * 0.5, p_mft, 0.0)
+                rp_x_d = _criar_rp_x(sdoc, None, v_plan, rp_cx, ft_ft * 0.5, p_mft, 0.0)
+                rp_x_n = _criar_rp_x(sdoc, None, v_plan, rp_cx, r_maior, p_rmaior, 0.0)
+                rp_x_c = _criar_rp_x(sdoc, None, v_plan, rp_cx, -r_menor, p_rec, 0.0)
+                rp_y_n = _criar_rp_y(sdoc, v_plan, rp_cy, r_maior, p_rmaior, 0.0)
+                rp_y_c = _criar_rp_y(sdoc, v_plan, rp_cy, -r_menor, p_rec, 0.0)
+                sdoc.Regenerate()
+
+                _criar_mask_e_travar(
+                    (-ft_ft * 0.5, -r_menor, ft_ft * 0.5, r_maior),
+                    [(-ft_ft * 0.5, rp_x_e), (ft_ft * 0.5, rp_x_d)],
+                    [(-r_menor, rp_y_c), (r_maior, rp_y_n)],
+                    fp_teste=p_fw, val_orig=fw_ft, exp_dy=10.0 * CM,
+                )
+
+                def _tentar_arcos_pivot(travar_pontas):
+                    st_a = SubTransaction(sdoc)
+                    st_a.Start()
+                    try:
+                        ang_45 = math.pi * 0.25
+                        arc1 = Arc.Create(
+                            XYZ(r_maior, 0.0, 0.0),
+                            XYZ(0.0, r_maior, 0.0),
+                            XYZ(r_maior * math.cos(ang_45), r_maior * math.sin(ang_45), 0.0),
+                        )
+                        arc2 = Arc.Create(
+                            XYZ(-r_menor, 0.0, 0.0),
+                            XYZ(0.0, -r_menor, 0.0),
+                            XYZ(-r_menor * math.cos(ang_45), -r_menor * math.sin(ang_45), 0.0),
+                        )
+                        el_a1 = _sc(arc1, sub_swing)
+                        el_a2 = _sc(arc2, sub_swing)
+                        sdoc.Regenerate()
+                        _configurar_arco_radial_2d(
+                            sdoc, v_plan, el_a1, rp_cx, rp_cy, rp_cy, rp_cx, p_rmaior,
+                            XYZ(r_maior * 0.65, r_maior * 0.65, 0.0), travar_pontas=travar_pontas
+                        )
+                        _configurar_arco_radial_2d(
+                            sdoc, v_plan, el_a2, rp_cx, rp_cy, rp_cy, rp_cx, p_rec,
+                            XYZ(-r_menor * 0.65, -r_menor * 0.65, 0.0), travar_pontas=travar_pontas
+                        )
+                        fm.Set(p_fw, fw_ft + 10.0 * CM)
+                        sdoc.Regenerate()
+                        if abs(el_a1.GeometryCurve.Radius - (r_maior + 10.0 * CM)) > 5e-3:
+                            raise RuntimeError("Raio pivotante nao flexionou")
+                        fm.Set(p_fw, fw_ft)
+                        sdoc.Regenerate()
+                        st_a.Commit()
+                        return True
+                    except Exception:
+                        try:
+                            st_a.RollBack()
+                        except Exception:
+                            pass
+                        return False
+
+                if not _tentar_arcos_pivot(True):
+                    if not _tentar_arcos_pivot(False):
+                        simb_fb = _planejar_simbologia_2d_porta(-rec_ft, fw_ft - rec_ft, 0.0, ft_ft, modelo="pivotante", recuo_pivo_ft=rec_ft)
+                        for pa, pb, pm in simb_fb.get("arcos", []):
+                            _sc(Arc.Create(XYZ(pa[0], pa[1], 0.0), XYZ(pb[0], pb[1], 0.0), XYZ(pm[0], pm[1], 0.0)), sub_swing)
+
+            else:
+                # Giro ('lisa', 'frisada', 'visor'): origem (0, 0) no eixo da dobradica com rotacao 2D parametrica!
+                p_fw = _criar_param_comprimento(sdoc, u"Folha_Largura", fw_ft, "other", is_instance=True)
+                p_ft = _criar_param_comprimento(sdoc, u"Espessura da Folha", ft_ft, "geometry", is_instance=True)
+                p_ang2d, _, _ = _criar_params_angulo_efetivo(
+                    sdoc, u"Ângulo de Abertura 2D", math.radians(90.0), grupo_usuario="graphics",
+                    max_graus=175, min_zero_seguro=True, nome_efetivo=u"Ang_2D_Efet", sufixo=u"2D",
+                )
+                _criar_param_angulo(
+                    sdoc, u"Ang_2D_Arco", math.radians(90.0), grupo_tipo="other", is_instance=True,
+                    formula_str=u"if(Ang_2D_Efet < 5°, 5°, Ang_2D_Efet)",
+                )
+                p_vis_arco = _criar_param_booleano(
+                    sdoc, u"Vis_Arco_2D", grupo_tipo="other", valor_padrao=True, is_instance=True
+                )
+                if p_vis_arco is not None:
+                    try:
+                        fm.SetFormula(p_vis_arco, u"not(Ângulo de Abertura 2D < 2°)")
+                    except Exception:
+                        pass
+                base_2d = 10.0 * FT
+                p_b2d = _criar_param_comprimento(sdoc, u"Base_Off_2D", base_2d, "other", is_instance=True)
+                lote_cotas_g1 = []
+                rp_bx = _criar_rp_x(sdoc, None, v_plan, rp_cx, -base_2d, p_b2d, 0.0, lote_cotas=lote_cotas_g1)
+                rp_by = _criar_rp_y(sdoc, v_plan, rp_cy, -base_2d, p_b2d, 0.0, lote_cotas=lote_cotas_g1)
+                formulas_g1 = []
+                rp_tx, _ = _criar_rp_x_formula_diferida(
+                    sdoc, None, v_plan, rp_bx, 0.0, u"Giro_TipX",
+                    u"Base_Off_2D + (Folha_Largura * cos(Ang_2D_Efet))", -base_2d, formulas_g1, lote_cotas=lote_cotas_g1
+                )
+                rp_ty, _ = _criar_rp_y_formula_diferida(
+                    sdoc, v_plan, rp_by, fw_ft, u"Giro_TipY",
+                    u"Base_Off_2D + (Folha_Largura * sin(Ang_2D_Efet))", -base_2d, formulas_g1, lote_cotas=lote_cotas_g1
+                )
+                rp_ex, _ = _criar_rp_x_formula_diferida(
+                    sdoc, None, v_plan, rp_bx, ft_ft, u"Giro_EspX",
+                    u"Base_Off_2D + (Espessura da Folha * sin(Ang_2D_Efet))", -base_2d, formulas_g1, lote_cotas=lote_cotas_g1
+                )
+                rp_ey, _ = _criar_rp_y_formula_diferida(
+                    sdoc, v_plan, rp_by, 0.0, u"Giro_EspY",
+                    u"Base_Off_2D - (Espessura da Folha * cos(Ang_2D_Efet))", -base_2d, formulas_g1, lote_cotas=lote_cotas_g1
+                )
+                rp_tex, _ = _criar_rp_x_formula_diferida(
+                    sdoc, None, v_plan, rp_bx, ft_ft, u"Giro_TipEX",
+                    u"Giro_TipX + (Espessura da Folha * sin(Ang_2D_Efet))", -base_2d, formulas_g1, lote_cotas=lote_cotas_g1
+                )
+                rp_tey, _ = _criar_rp_y_formula_diferida(
+                    sdoc, v_plan, rp_by, fw_ft, u"Giro_TipEY",
+                    u"Giro_TipY - (Espessura da Folha * cos(Ang_2D_Efet))", -base_2d, formulas_g1, lote_cotas=lote_cotas_g1
+                )
+                rp_ax, _ = _criar_rp_x_formula_diferida(
+                    sdoc, None, v_plan, rp_bx, 0.0, u"Arc_TipX",
+                    u"Base_Off_2D + (Folha_Largura * cos(Ang_2D_Arco))", -base_2d, formulas_g1, lote_cotas=lote_cotas_g1
+                )
+                rp_ay, _ = _criar_rp_y_formula_diferida(
+                    sdoc, v_plan, rp_by, fw_ft, u"Arc_TipY",
+                    u"Base_Off_2D + (Folha_Largura * sin(Ang_2D_Arco))", -base_2d, formulas_g1, lote_cotas=lote_cotas_g1
+                )
+                _finalizar_lote_cotas(sdoc, lote_cotas_g1)
+                _aplicar_formulas_diferidas(fm, formulas_g1)
+                sdoc.Regenerate()
+
+                _desenhar_folha_giro_2d_lote([
+                    ([(0.0, 0.0), (ft_ft, 0.0), (ft_ft, fw_ft), (0.0, fw_ft)],
+                     [rp_cx, rp_ex, rp_tex, rp_tx],
+                     [rp_cy, rp_ey, rp_tey, rp_ty]),
+                ])
+
+                rl_2d_g = _criar_reference_line_xy(sdoc, v_plan, sp, (0.0, 0.0), (0.0, fw_ft), rp_cx, rp_cy, rp_ax, rp_ay)
+
+                def _tentar_arco_giro(travar_pontas, usar_rl=True):
+                    st_g = SubTransaction(sdoc)
+                    st_g.Start()
+                    try:
+                        ang_45 = math.pi * 0.25
+                        arc_g = Arc.Create(
+                            XYZ(fw_ft, 0.0, 0.0),
+                            XYZ(0.0, fw_ft, 0.0),
+                            XYZ(fw_ft * math.cos(ang_45), fw_ft * math.sin(ang_45), 0.0),
+                        )
+                        el_ag = _sc(arc_g, sub_swing)
+                        _associar_visibilidade(sdoc, el_ag, p_vis_arco)
+                        sdoc.Regenerate()
+                        alvo_g = rl_2d_g if (usar_rl and rl_2d_g is not None) else rp_ax
+                        _configurar_arco_radial_2d(
+                            sdoc, v_plan, el_ag, rp_cx, rp_cy, rp_cy, alvo_g, p_fw,
+                            XYZ(fw_ft * 0.65, fw_ft * 0.65, 0.0), travar_pontas=travar_pontas
+                        )
+                        fm.Set(p_fw, fw_ft + 10.0 * CM)
+                        sdoc.Regenerate()
+                        if abs(el_ag.GeometryCurve.Radius - (fw_ft + 10.0 * CM)) > 5e-3:
+                            raise RuntimeError("Raio giro nao flexionou")
+                        fm.Set(p_fw, fw_ft)
+                        if usar_rl and p_ang2d is not None:
+                            fm.Set(p_ang2d, 0.0)
+                            sdoc.Regenerate()
+                            fm.Set(p_ang2d, math.radians(45.0))
+                            sdoc.Regenerate()
+                            fm.Set(p_ang2d, math.radians(90.0))
+                        sdoc.Regenerate()
+                        st_g.Commit()
+                        return True
+                    except Exception:
+                        try:
+                            st_g.RollBack()
+                        except Exception:
+                            pass
+                        return False
+
+                if not _tentar_arco_giro(True, usar_rl=True):
+                    if not _tentar_arco_giro(True, usar_rl=False):
+                        if not _tentar_arco_giro(False, usar_rl=False):
+                            simb_g = _planejar_simbologia_2d_porta(0.0, fw_ft, 0.0, ft_ft, modelo="lisa")
+                            for pa, pb, pm in simb_g.get("arcos", []):
+                                el_gfb = _sc(Arc.Create(XYZ(pa[0], pa[1], 0.0), XYZ(pb[0], pb[1], 0.0), XYZ(pm[0], pm[1], 0.0)), sub_swing)
+                                _associar_visibilidade(sdoc, el_gfb, p_vis_arco)
+
+            sdoc.Regenerate()
+            t.Commit()
+
+        opts = SaveAsOptions()
+        opts.OverwriteExistingFile = True
+        sdoc.SaveAs(out_path, opts)
+    finally:
+        sdoc.Close(False)
+
+
+# ==============================================================================
+# MONTAGEM DA FAMILIA HOSPEDEIRA (.RFA)
+# ==============================================================================
+
+def _configurar_abertura_parede_porta(fdoc, w_bruto_ft, h_bruto_ft, w_livre_ft, h_livre_ft):
+    """Desacopla as cotas da abertura da parede (Largura bruta / Altura bruta = vao na alvenaria)
+    dos parametros nominais Largura e Altura (valores fechados de passagem livre, ex: 70x210 cm),
+    limpando parametros orfaos do template.
+    """
+    fm = fdoc.FamilyManager
+    fp_w = fm.get_Parameter(BuiltInParameter.DOOR_WIDTH)
+    fp_h = fm.get_Parameter(BuiltInParameter.DOOR_HEIGHT)
+    fp_rw = fm.get_Parameter(BuiltInParameter.FAMILY_ROUGH_WIDTH_PARAM)
+    fp_rh = fm.get_Parameter(BuiltInParameter.FAMILY_ROUGH_HEIGHT_PARAM)
+
+    for fp in (fp_w, fp_h, fp_rw, fp_rh):
+        if fp is not None:
+            try:
+                fm.SetFormula(fp, None)
+            except Exception:
+                pass
+
+    revinculou_w = False
+    revinculou_h = False
+    try:
+        dims = list(FilteredElementCollector(fdoc).OfClass(Dimension).ToElements())
+    except Exception:
+        dims = []
+
+    for dim in dims:
+        try:
+            lbl = getattr(dim, "FamilyLabel", None)
+            if lbl is None:
+                continue
+            if fp_rw is not None and lbl.Id == fp_rw.Id:
+                revinculou_w = True
+            elif fp_w is not None and fp_rw is not None and lbl.Id == fp_w.Id:
+                dim.FamilyLabel = fp_rw
+                revinculou_w = True
+            elif fp_rh is not None and lbl.Id == fp_rh.Id:
+                revinculou_h = True
+            elif fp_h is not None and fp_rh is not None and lbl.Id == fp_h.Id:
+                dim.FamilyLabel = fp_rh
+                revinculou_h = True
+        except Exception:
+            pass
+
+    if fp_rw is not None:
+        try:
+            fm.Set(fp_rw, float(w_bruto_ft))
+        except Exception:
+            pass
+    if fp_rh is not None:
+        try:
+            fm.Set(fp_rh, float(h_bruto_ft))
+        except Exception:
+            pass
+
+    if fp_w is not None:
+        try:
+            fm.Set(fp_w, float(w_livre_ft) if revinculou_w else float(w_bruto_ft))
+        except Exception:
+            pass
+    if fp_h is not None:
+        try:
+            fm.Set(fp_h, float(h_livre_ft) if revinculou_h else float(h_bruto_ft))
+        except Exception:
+            pass
+
+    alvos_orfaos = set([
+        u"largura da estrutura",
+        u"projecao da estrutura externa",
+        u"projecao da estrutura interna",
+        u"trim width",
+        u"exterior trim projection",
+        u"interior trim projection",
+    ])
+    for p in list(fm.Parameters):
+        try:
+            nm = _sem_acentos_lower(p.Definition.Name)
+            if nm in alvos_orfaos and not p.IsReadOnly:
+                fm.RemoveParameter(p)
+        except Exception:
+            pass
+
+    return {
+        "revinculou_w": revinculou_w,
+        "revinculou_h": revinculou_h,
+        "fp_w": fp_w,
+        "fp_h": fp_h,
+        "fp_rw": fp_rw,
+        "fp_rh": fp_rh,
+    }
+
+
+def _aplicar_formulas_vao_bruto_porta(fdoc, info_abert=None):
+    """Trava Largura bruta e Altura bruta por formula com base em Largura, Altura e Espessura do Marco."""
+    fm = fdoc.FamilyManager
+    info = info_abert or {}
+    fp_w = info.get("fp_w") or fm.get_Parameter(BuiltInParameter.DOOR_WIDTH)
+    fp_h = info.get("fp_h") or fm.get_Parameter(BuiltInParameter.DOOR_HEIGHT)
+    fp_rw = info.get("fp_rw") or fm.get_Parameter(BuiltInParameter.FAMILY_ROUGH_WIDTH_PARAM)
+    fp_rh = info.get("fp_rh") or fm.get_Parameter(BuiltInParameter.FAMILY_ROUGH_HEIGHT_PARAM)
+
+    w_nm = fp_w.Definition.Name if fp_w is not None else u"Largura"
+    h_nm = fp_h.Definition.Name if fp_h is not None else u"Altura"
+
+    rev_w = info.get("revinculou_w", True)
+    rev_h = info.get("revinculou_h", True)
+
+    if rev_w and fp_rw is not None:
+        try:
+            fm.SetFormula(fp_rw, u"{} + (2 * Espessura do Marco)".format(w_nm))
+        except Exception:
+            pass
+    if rev_h and fp_rh is not None:
+        try:
+            fm.SetFormula(fp_rh, u"{} + Espessura do Marco".format(h_nm))
+        except Exception:
+            pass
+
+
+def _carregar_e_obter_simbolos(fdoc, rfa_path):
+    """Carrega uma subfamilia no fdoc e retorna lista de FamilySymbols ativados."""
+    fam_ref = clr.Reference[Family]()
+    ok = False
+    try:
+        ok = fdoc.LoadFamily(rfa_path, _FamLoadOpts(), fam_ref)
+    except Exception:
+        ok = False
+    if not ok or fam_ref.Value is None:
+        return []
+    syms = []
+    for sid in fam_ref.Value.GetFamilySymbolIds():
+        sym = fdoc.GetElement(sid)
+        if sym is not None:
+            try:
+                if not sym.IsActive:
+                    sym.Activate()
+            except Exception:
+                pass
+            syms.append(sym)
+    return syms
+
+
+def _nome_param_bip(fm, bip_attr, fallback):
+    """Obtem o nome localizado de um parametro embutido no FamilyManager com seguranca."""
+    try:
+        bip = getattr(BuiltInParameter, bip_attr, None)
+        getter = getattr(fm, "get_Parameter", None)
+        if bip is not None and callable(getter):
+            fp = getter(bip)
+            if fp is not None:
+                return unicode(fp.Definition.Name)
+    except Exception:
+        pass
+    return unicode(fallback)
+
+
+def _criar_parametros_dimensao_porta(fdoc, modelo, plano_dados, op):
+    """Cria parametros construtivos editaveis em Cotas e auxiliares calculados por formula em Outros."""
+    fm = fdoc.FamilyManager
+    met = plano_dados["metricas"]
+    defaults = []
+    formulas_info = []
+
+    w_nm = _nome_param_bip(fm, "DOOR_WIDTH", u"Largura")
+    h_nm = _nome_param_bip(fm, "DOOR_HEIGHT", u"Altura")
+    rw_nm = _nome_param_bip(fm, "FAMILY_ROUGH_WIDTH_PARAM", u"Largura bruta")
+    rh_nm = _nome_param_bip(fm, "FAMILY_ROUGH_HEIGHT_PARAM", u"Altura bruta")
+
+    def _add_len(nome, val, grp="geometry", formula=None, is_instance=False):
+        fp = _criar_param_comprimento(fdoc, nome, val, grp, is_instance=is_instance, formula_str=formula)
+        if fp is not None:
+            if formula:
+                formulas_info.append((nome, unicode(formula)))
+            else:
+                defaults.append((fp, float(val)))
+        return fp
+
+    def _add_int(nome, val, grp="construction"):
+        fp = _criar_param_inteiro(fdoc, nome, val, grupo_tipo=grp)
+        if fp is not None:
+            defaults.append((fp, int(val)))
+        return fp
+
+    eh_giro = modelo in ("lisa", "frisada", "visor", "balcao_giro_2f")
+    eh_correr_duplo = modelo in ("correr_2f", "balcao_correr_2f")
+    eh_balcao = modelo in ("balcao_giro_2f", "balcao_correr_2f")
+
+    # Parametros editaveis pelo usuario em Cotas
+    p_bd = _add_len(u"Largura da Forra", met["bd_ft"], "geometry")
+    p_ft = _add_len(u"Espessura da Folha", met["ft_ft"], "geometry")
+    p_bw = _add_len(u"Espessura do Marco", met["bw_ft"], "geometry")
+    p_reb = _add_len(u"Rebaixo do Marco", met["reb_x"], "geometry" if eh_giro else "other")
+    p_finf = _add_len(u"Folga Inferior", met["folga_inf"], "geometry")
+    p_finst = _add_len(u"Folga de Instalação", met["folga_inst"], "geometry")
+    p_hmac = _add_len(u"Altura da Maçaneta", plano_dados["hz_fech"], "geometry")
+    p_gw = _add_len(u"Largura da Guarnição", met["gw_ft"], "geometry")
+    p_ge = _add_len(u"Espessura da Guarnição", met["ge_ft"], "geometry")
+
+    # Auxiliares gerais em Outros (ForgeTypeId("")) para formulas e restricoes geometricas
+    p_meia_bruta = _add_len(u"Meia_Largura_Bruta", met["w_bruto_ft"] * 0.5, "other", formula=u"{} / 2".format(rw_nm))
+    p_meia_livre = _add_len(u"Meia_Largura_Livre", met["w_livre_ft"] * 0.5, "other", formula=u"{} / 2".format(w_nm))
+    p_meia_h_livre = _add_len(u"Meia_Altura_Livre", met["h_livre_ft"] * 0.5, "other", formula=u"{} / 2".format(h_nm))
+    p_mpos = _add_len(u"Forra_Meia_Pos", met["bd_ft"] * 0.5, "other", formula=u"Largura da Forra / 2")
+    p_mneg = _add_len(u"Forra_Meia_Neg", -met["bd_ft"] * 0.5, "other", formula=u"-Largura da Forra / 2")
+
+    rec_g_ext_val = 2.25 * CM if eh_giro else 1.75 * CM
+    rec_g_int_val = 1.25 * CM if eh_giro else 1.75 * CM
+    _add_len(u"Recuo_Guarn_Ext", rec_g_ext_val, "other")
+    _add_len(u"Recuo_Guarn_Int", rec_g_int_val, "other")
+    p_gext_w = _add_len(u"Guarn_Ext_Largura", met["guarn_ext_w_ft"], "other", formula=u"{} - (2 * Recuo_Guarn_Ext)".format(rw_nm))
+    p_gext_h = _add_len(u"Guarn_Ext_Altura", met["guarn_ext_h_ft"], "other", formula=u"{} - Recuo_Guarn_Ext".format(rh_nm))
+    p_gint_w = _add_len(u"Guarn_Int_Largura", met["guarn_int_w_ft"], "other", formula=u"{} - (2 * Recuo_Guarn_Int)".format(rw_nm))
+    p_gint_h = _add_len(u"Guarn_Int_Altura", met["guarn_int_h_ft"], "other", formula=u"{} - Recuo_Guarn_Int".format(rh_nm))
+
+    # Parametros especificos do modelo em Cotas + formulas da folha e subcomponentes em Outros
+    extras = {}
+    if modelo == "visor":
+        vb = plano_dados.get("visor_bounds")
+        vw_v = (vb[1] - vb[0]) if vb else float(op.get("visor_larg_cm", 45.0)) * CM
+        vh_v = (vb[3] - vb[2]) if vb else float(op.get("visor_alt_cm", 55.0)) * CM
+        vp_v = vb[2] if vb else float(op.get("visor_peit_cm", 135.0)) * CM
+        extras["vw"] = _add_len(u"Largura do Visor", vw_v, "geometry")
+        extras["vh"] = _add_len(u"Altura do Visor", vh_v, "geometry")
+        extras["vp"] = _add_len(u"Peitoril do Visor", vp_v, "geometry")
+        extras["vm"] = _add_len(u"Moldura do Visor", float(op.get("visor_mold_cm", 2.0)) * CM, "geometry")
+    elif modelo == "frisada":
+        extras["fqtd"] = _add_int(u"Quantidade de Frisos", int(op.get("frisos_qtd", 5)), "construction")
+        extras["flarg"] = _add_len(u"Largura do Friso", float(op.get("friso_larg_cm", 1.0)) * CM, "geometry")
+    elif modelo == "pivotante":
+        extras["pivo"] = _add_len(u"Recuo do Pivô", met["recuo_pivo_ft"], "geometry")
+        extras["pux"] = _add_len(u"Comprimento do Puxador", plano_dados.get("pux_comp_ft", 100.0 * CM), "geometry")
+        extras["bat_esp"] = _add_len(u"Espessura do Batedor", 1.0 * CM, "geometry")
+        extras["bat_prof"] = _add_len(u"Profundidade do Batedor", 2.5 * CM, "geometry")
+    elif modelo == "correr":
+        extras["bando_alt"] = _add_len(u"Altura do Bandô", 8.0 * CM, "geometry")
+        extras["afast_folha"] = _add_len(u"Afastamento da Folha", 2.0 * CM, "geometry")
+    elif eh_correr_duplo:
+        extras["mold_2f"] = _add_len(
+            u"Largura da Moldura da Folha",
+            met.get("mold_folha_ft", 10.0 * CM) if eh_balcao else 7.0 * CM,
+            "geometry",
+        )
+        extras["transpasse"] = _add_len(
+            u"Transpasse Central",
+            met.get("transpasse_ft", 7.0 * CM),
+            "geometry",
+            formula=u"Largura da Moldura da Folha",
+        )
+        if eh_balcao:
+            extras["trav_grid"] = _add_len(u"Largura da Travessa", met.get("trav_grid_ft", 4.0 * CM), "geometry")
+            extras["grid_cols"] = _add_int(u"Painéis Horizontais do Grid", int(met.get("grid_cols", 2)), "construction")
+            extras["grid_rows"] = _add_int(u"Painéis Verticais do Grid", int(met.get("grid_rows", 5)), "construction")
+    elif modelo == "balcao_giro_2f":
+        extras["mold_2f"] = _add_len(u"Largura da Moldura da Folha", met.get("mold_folha_ft", 10.0 * CM), "geometry")
+        extras["trav_grid"] = _add_len(u"Largura da Travessa", met.get("trav_grid_ft", 4.0 * CM), "geometry")
+        extras["grid_cols"] = _add_int(u"Painéis Horizontais do Grid", int(met.get("grid_cols", 2)), "construction")
+        extras["grid_rows"] = _add_int(u"Painéis Verticais do Grid", int(met.get("grid_rows", 5)), "construction")
+    elif modelo in ("camarao_2f", "camarao_4f"):
+        extras["nf_cam"] = _add_int(u"Quantidade de Folhas", int(met.get("n_folhas", 2)), "construction")
+
+    # Calculo parametrico da folha em Outros (dependendo das variaveis acima)
+    if modelo == "correr":
+        _add_len(u"Transpasse_Correr", 5.0 * CM, "other")
+        _add_len(u"Sobreposicao_Topo_Correr", 2.0 * CM, "other")
+        p_fw = _add_len(u"Folha_Largura", met["folha_w_ft"], "other", formula=u"{} + Transpasse_Correr".format(w_nm))
+        p_fh = _add_len(u"Folha_Altura", met["folha_h_ft"], "other", formula=u"{} + Sobreposicao_Topo_Correr".format(h_nm))
+        f_y0_f = u"(Largura da Forra / 2) + Afastamento da Folha"
+        f_y1_f = u"Folha_Y0 + Espessura da Folha"
+        p_yreb = _add_len(u"Forra_Rebaixo_Y", met["bd_ft"] * 0.5, "other", formula=u"Largura da Forra / 2")
+        p_fint = _add_len(u"Folha_Face_Int_Y", met["bd_ft"] * 0.5 + 2.0 * CM, "other", formula=f_y0_f)
+        p_fy0 = _add_len(u"Folha_Y0", met["bd_ft"] * 0.5 + 2.0 * CM, "other", formula=f_y0_f)
+        p_fy1 = _add_len(u"Folha_Y1", met["bd_ft"] * 0.5 + 2.0 * CM + met["ft_ft"], "other", formula=f_y1_f)
+        extras["fech_y_off"] = _add_len(u"Fech_Afast_Y", 2.0 * CM + met["ft_ft"] * 0.5, "other", formula=u"Afastamento da Folha + (Espessura da Folha / 2)")
+        extras["trilho_comp"] = _add_len(u"Trilho_Correr_Comp", met["folha_w_ft"] * 2.0, "other", formula=u"2 * Folha_Largura")
+        extras["folga_rold_z"] = _add_len(u"Folga_Roldana_Z", 1.5 * CM, "other")
+        extras["alt_trilho_1f"] = _add_len(u"Alt_Trilho_Correr", 3.5 * CM, "other")
+        extras["bando_esp"] = _add_len(u"Esp_Bando_Correr", 1.5 * CM, "other")
+        extras["bando_topo_folga"] = _add_len(u"Folga_Topo_Bando", 2.5 * CM, "other")
+        extras["bando_proj_y"] = _add_len(u"Bando_Frente_Folha_Y", 1.5 * CM, "other")
+        extras["trilho_ov_y"] = _add_len(u"Trilho_Correr_Ov_Y", 0.5 * CM, "other")
+        extras["rold_x_in"] = _add_len(u"Roldana_Recuo_Int", 8.0 * CM, "other")
+        extras["rold_x_out"] = _add_len(u"Roldana_Recuo_Ext", 12.0 * CM, "other")
+        extras["trilho_y1"] = _add_len(u"Trilho_Correr_Y1", met["bd_ft"] * 0.5 + 2.5 * CM, "other", formula=u"Folha_Y0 + Trilho_Correr_Ov_Y")
+        extras["bando_y_in"] = _add_len(u"Bando_Face_Y", met["bd_ft"] * 0.5 + 2.0 * CM + met["ft_ft"] + 1.5 * CM, "other", formula=u"Folha_Y1 + Bando_Frente_Folha_Y")
+        extras["bando_y_out"] = _add_len(u"Bando_Ext_Y", met["bd_ft"] * 0.5 + 2.0 * CM + met["ft_ft"] + 3.0 * CM, "other", formula=u"Bando_Face_Y + Esp_Bando_Correr")
+    elif eh_correr_duplo:
+        extras["reb_2f"] = _add_len(u"Rebaixo_Trilho_2F", plano_dados.get("reb_2f_x", 0.8 * CM), "other")
+        extras["sol_h_2f"] = _add_len(u"Alt_Soleira_2F", 0.5 * CM, "other")
+        extras["eixo_f_2f"] = _add_len(u"Eixo_Folha_2F", 2.2 * CM, "other")
+        extras["tr_y_pos"] = _add_len(u"Trilho_2F_Y_Pos", 4.2 * CM, "other")
+        extras["tr_y_neg"] = _add_len(u"Trilho_2F_Y_Neg", -4.2 * CM, "other", formula=u"-Trilho_2F_Y_Pos")
+        p_fw = _add_len(u"Folha_Largura", met["folha_w_ft"], "other", formula=u"({} + Transpasse Central) / 2".format(w_nm))
+        p_fh = _add_len(u"Folha_Altura", met["folha_h_ft"], "other", formula=u"{} - Folga Inferior - Folga de Instalação".format(h_nm))
+        p_yreb = _add_len(u"Forra_Rebaixo_Y", -met["ft_ft"] * 0.5, "other", formula=u"-Espessura da Folha / 2")
+        p_fint = _add_len(u"Folha_Face_Int_Y", met["ft_ft"] * 0.5, "other", formula=u"Espessura da Folha / 2")
+        p_fy0 = _add_len(u"Folha_Y0", -2.2 * CM - met["ft_ft"] * 0.5, "other", formula=u"-Eixo_Folha_2F - (Espessura da Folha / 2)")
+        p_fy1 = _add_len(u"Folha_Y1", 2.2 * CM + met["ft_ft"] * 0.5, "other", formula=u"Eixo_Folha_2F + (Espessura da Folha / 2)")
+    elif modelo in ("camarao_2f", "camarao_4f"):
+        extras["fresta_cam"] = _add_len(u"Fresta_Camarao", 0.20 * CM, "other")
+        if modelo == "camarao_2f":
+            fw_f = u"({} - (2 * Folga de Instalação) - Fresta_Camarao) / 2".format(w_nm)
+        else:
+            fw_f = u"({} - (2 * Folga de Instalação) - (3 * Fresta_Camarao)) / 4".format(w_nm)
+        p_fw = _add_len(u"Folha_Largura", met["folha_w_ft"], "other", formula=fw_f)
+        p_fh = _add_len(u"Folha_Altura", met["folha_h_ft"], "other", formula=u"{} - Folga Inferior - Folga de Instalação".format(h_nm))
+        p_yreb = _add_len(u"Forra_Rebaixo_Y", -met["ft_ft"] * 0.5, "other", formula=u"-Espessura da Folha / 2")
+        p_fint = _add_len(u"Folha_Face_Int_Y", met["ft_ft"] * 0.5, "other", formula=u"Espessura da Folha / 2")
+        p_fy0 = _add_len(u"Folha_Y0", -met["ft_ft"] * 0.5, "other", formula=u"-Espessura da Folha / 2")
+        p_fy1 = _add_len(u"Folha_Y1", met["ft_ft"] * 0.5, "other", formula=u"Espessura da Folha / 2")
+        extras["fech_cam_off"] = _add_len(
+            u"Fech_Cam_Off",
+            met["folga_inst"] + 2.0 * met["folha_w_ft"] + met["fresta_ft"],
+            "other",
+            formula=u"Folga de Instalação + (2 * Folha_Largura) + Fresta_Camarao",
+        )
+    elif modelo == "pivotante":
+        p_fw = _add_len(u"Folha_Largura", met["folha_w_ft"], "other", formula=u"{} - (2 * Folga de Instalação)".format(w_nm))
+        p_fh = _add_len(u"Folha_Altura", met["folha_h_ft"], "other", formula=u"{} - Folga Inferior - Folga de Instalação".format(h_nm))
+        p_yreb = _add_len(u"Forra_Rebaixo_Y", -met["ft_ft"] * 0.5, "other", formula=u"-Espessura da Folha / 2")
+        p_fint = _add_len(u"Folha_Face_Int_Y", met["ft_ft"] * 0.5, "other", formula=u"Espessura da Folha / 2")
+        p_fy0 = p_yreb
+        p_fy1 = p_fint
+        extras["folga_bat_y"] = _add_len(u"Folga_Batedor_Pivot", 0.05 * CM, "other")
+        extras["folga_bat_x"] = _add_len(u"Folga_Batedor_Eixo", 0.20 * CM, "other")
+        extras["bat_y_int0"] = _add_len(u"Bat_Y_Int0", met["ft_ft"] * 0.5 + 0.05 * CM, "other", formula=u"(Espessura da Folha / 2) + Folga_Batedor_Pivot")
+        extras["bat_y_int1"] = _add_len(u"Bat_Y_Int1", met["ft_ft"] * 0.5 + 2.55 * CM, "other", formula=u"Bat_Y_Int0 + Profundidade do Batedor")
+        extras["bat_y_ext1"] = _add_len(u"Bat_Y_Ext1", -met["ft_ft"] * 0.5 - 0.05 * CM, "other", formula=u"-(Espessura da Folha / 2) - Folga_Batedor_Pivot")
+        extras["bat_y_ext0"] = _add_len(u"Bat_Y_Ext0", -met["ft_ft"] * 0.5 - 2.55 * CM, "other", formula=u"Bat_Y_Ext1 - Profundidade do Batedor")
+        extras["bat_topo_z0"] = _add_len(u"Bat_Topo_Z0", met["h_livre_ft"] - 1.0 * CM, "other", formula=u"{} - Espessura do Batedor".format(h_nm))
+        extras["raio_maior"] = _add_len(u"Raio_Pivo_Maior", met["folha_w_ft"] - met["recuo_pivo_ft"], "other", formula=u"Folha_Largura - Recuo do Pivô")
+    else:
+        # Modelos de giro com rebaixo ('lisa', 'frisada', 'visor', 'balcao_giro_2f')
+        if modelo == "balcao_giro_2f":
+            extras["fresta_dupla"] = _add_len(u"Fresta_Central_Dupla", met["fresta_ft"], "other")
+            extras["meia_fresta"] = _add_len(u"Meia_Fresta", met["fresta_ft"] * 0.5, "other", formula=u"Fresta_Central_Dupla / 2")
+            fw_giro_f = u"({} + (2 * Rebaixo do Marco) - (2 * Folga de Instalação) - Fresta_Central_Dupla) / 2".format(w_nm)
+        else:
+            fw_giro_f = u"{} + (2 * Rebaixo do Marco) - (2 * Folga de Instalação)".format(w_nm)
+        p_fw = _add_len(u"Folha_Largura", met["folha_w_ft"], "other", formula=fw_giro_f)
+        p_fh = _add_len(u"Folha_Altura", met["folha_h_ft"], "other", formula=u"{} + Rebaixo do Marco - Folga Inferior - Folga de Instalação".format(h_nm))
+        y_reb_val = met["bd_ft"] * 0.5 - met["ft_ft"] - met["folga_inst"]
+        y_fint_val = met["bd_ft"] * 0.5 - met["folga_inst"]
+        p_yreb = _add_len(u"Forra_Rebaixo_Y", y_reb_val, "other", formula=u"(Largura da Forra / 2) - Espessura da Folha - Folga de Instalação")
+        p_fint = _add_len(u"Folha_Face_Int_Y", y_fint_val, "other", formula=u"(Largura da Forra / 2) - Folga de Instalação")
+        p_fy0 = p_yreb
+        p_fy1 = p_fint
+        extras["meia_reb"] = _add_len(u"Meia_Largura_Rebaixo", met["w_livre_ft"] * 0.5 + met["reb_x"], "other", formula=u"({} / 2) + Rebaixo do Marco".format(w_nm))
+        extras["h_reb"] = _add_len(u"Altura_Rebaixo_Topo", met["h_livre_ft"] + met["reb_x"], "other", formula=u"{} + Rebaixo do Marco".format(h_nm))
+        extras["fech_dist_int"] = _add_len(u"Fechadura_Dist_Int_Y", met["folga_inst"] + met["ft_ft"] * 0.5, "other", formula=u"Folga de Instalação + (Espessura da Folha / 2)")
+        extras["reb_prof_y"] = _add_len(u"Marco_Rebaixo_Prof_Y", met["folga_inst"] + met["ft_ft"], "other", formula=u"Folga de Instalação + Espessura da Folha")
+
+    p_meia_fw = _add_len(u"Meia_Folha_Largura", met["folha_w_ft"] * 0.5, "other", formula=u"Folha_Largura / 2")
+    p_fz_topo = _add_len(u"Folha_Z_Topo", met["folga_inf"] + met["folha_h_ft"], "other", formula=u"Folga Inferior + Folha_Altura")
+    p_fz_meio = _add_len(u"Folha_Z_Meio", met["folga_inf"] + met["folha_h_ft"] * 0.5, "other", formula=u"Folga Inferior + (Folha_Altura / 2)")
+
+    if modelo in ("lisa", "frisada", "visor", "balcao_giro_2f", "camarao_2f", "camarao_4f"):
+        eh_cam_ang = modelo in ("camarao_2f", "camarao_4f")
+        ang2d_def_rad = math.radians(45.0 if eh_cam_ang else 90.0)
+        ang3d_max_deg = 85 if eh_cam_ang else 175
+        p_ang3d, p_ang3d_ef, f_ang3d_ef = _criar_params_angulo_efetivo(
+            fdoc, u"Ângulo de Abertura 3D", 0.0, grupo_usuario="constraints",
+            max_graus=ang3d_max_deg, min_zero_seguro=True,
+            nome_efetivo=u"Ang_3D_Efet", sufixo=u"3D", valor_efet_init_rad=0.0,
+        )
+        p_ang2d = _criar_param_angulo(fdoc, u"Ângulo de Abertura 2D", ang2d_def_rad, grupo_tipo="graphics", is_instance=True)
+        if p_ang3d is not None:
+            defaults.append((p_ang3d, 0.0))
+        if p_ang2d is not None:
+            defaults.append((p_ang2d, float(ang2d_def_rad)))
+        if p_ang3d_ef is not None:
+            formulas_info.append((u"Ang_3D_Efet", f_ang3d_ef))
+        extras["ang_3d"] = p_ang3d
+        extras["ang_2d"] = p_ang2d
+        extras["ang_3d_efet"] = p_ang3d_ef
+        base_rot = 10.0 * FT
+        extras["base_off_rot"] = _add_len(u"Base_Off_Rot", base_rot, "other", is_instance=False)
+        extras["rot3d_tip_x"] = _add_len(
+            u"Rot3D_Tip_X", base_rot + met["folha_w_ft"], "other",
+            formula=u"Base_Off_Rot + (Folha_Largura * cos(Ang_3D_Efet))", is_instance=True,
+        )
+        extras["rot3d_tip_y"] = _add_len(
+            u"Rot3D_Tip_Y", base_rot, "other",
+            formula=u"Base_Off_Rot + (Folha_Largura * sin(Ang_3D_Efet))", is_instance=True,
+        )
+        if modelo in ("balcao_giro_2f", "camarao_4f"):
+            extras["rot3d_tip_x_dir"] = _add_len(
+                u"Rot3D_Tip_X_Dir", base_rot - met["folha_w_ft"], "other",
+                formula=u"Base_Off_Rot - (Folha_Largura * cos(Ang_3D_Efet))", is_instance=True,
+            )
+        if eh_cam_ang:
+            extras["rot3d_fim_x"] = _add_len(
+                u"Rot3D_Fim_X", base_rot + 2.0 * met["folha_w_ft"], "other",
+                formula=u"Base_Off_Rot + (2 * Folha_Largura * cos(Ang_3D_Efet)) + (3 * Espessura da Folha * sin(Ang_3D_Efet) / 2)",
+                is_instance=True,
+            )
+            extras["rot3d_fim_y"] = _add_len(
+                u"Rot3D_Fim_Y", base_rot, "other",
+                formula=u"Base_Off_Rot - (Espessura da Folha / 2) + ((Espessura da Folha / 2) * cos(Ang_3D_Efet))",
+                is_instance=True,
+            )
+            if modelo == "camarao_4f":
+                extras["rot3d_fim_x_dir"] = _add_len(
+                    u"Rot3D_Fim_X_Dir", base_rot - 2.0 * met["folha_w_ft"], "other",
+                    formula=u"Base_Off_Rot - (2 * Folha_Largura * cos(Ang_3D_Efet)) - (3 * Espessura da Folha * sin(Ang_3D_Efet) / 2)",
+                    is_instance=True,
+                )
+
+    if modelo == "correr":
+        extras["trilho_z0"] = _add_len(u"Trilho_Correr_Z0", met["folga_inf"] + met["folha_h_ft"] + 1.5 * CM, "other", formula=u"Folha_Z_Topo + Folga_Roldana_Z")
+        extras["trilho_z1"] = _add_len(u"Trilho_Correr_Z1", met["folga_inf"] + met["folha_h_ft"] + 5.0 * CM, "other", formula=u"Trilho_Correr_Z0 + Alt_Trilho_Correr")
+        extras["bando_z1"] = _add_len(u"Bando_Correr_Z1", met["folga_inf"] + met["folha_h_ft"] + 7.5 * CM, "other", formula=u"Trilho_Correr_Z1 + Folga_Topo_Bando")
+        extras["bando_z0"] = _add_len(u"Bando_Correr_Z0", met["folga_inf"] + met["folha_h_ft"] - 0.5 * CM, "other", formula=u"Bando_Correr_Z1 - Altura do Bandô")
+        extras["bando_z_int"] = _add_len(u"Bando_Correr_Z_Int", met["folga_inf"] + met["folha_h_ft"] + 6.0 * CM, "other", formula=u"Bando_Correr_Z1 - Esp_Bando_Correr")
+
+    return {
+        "bd": p_bd,
+        "ft": p_ft,
+        "bw": p_bw,
+        "reb": p_reb,
+        "finf": p_finf,
+        "finst": p_finst,
+        "hmac": p_hmac,
+        "gw": p_gw,
+        "ge": p_ge,
+        "mpos": p_mpos,
+        "mneg": p_mneg,
+        "yreb": p_yreb,
+        "fint": p_fint,
+        "fy0": p_fy0,
+        "fy1": p_fy1,
+        "fw": p_fw,
+        "fh": p_fh,
+        "meia_fw": p_meia_fw,
+        "fz_topo": p_fz_topo,
+        "fz_meio": p_fz_meio,
+        "meia_bruta": p_meia_bruta,
+        "meia_livre": p_meia_livre,
+        "meia_h_livre": p_meia_h_livre,
+        "gext_w": p_gext_w,
+        "gext_h": p_gext_h,
+        "gint_w": p_gint_w,
+        "gint_h": p_gint_h,
+        "extras": extras,
+        "_defaults": defaults,
+        "_formulas": formulas_info,
+    }
+
+
+def _preparar_tipos_familia(fm, nomes_tipos):
+    """Cria todos os FamilyTypes desejados no documento e remove tipos residuais do template."""
+    nomes_unicos = []
+    for nm in (nomes_tipos or []):
+        if nm and nm not in nomes_unicos:
+            nomes_unicos.append(nm)
+    if not nomes_unicos:
+        return {}
+
+    primeiro = nomes_unicos[0]
+    if fm.CurrentType is not None:
+        try:
+            fm.RenameCurrentType(primeiro)
+        except Exception:
+            try:
+                fm.NewType(primeiro)
+            except Exception:
+                pass
+    else:
+        fm.NewType(primeiro)
+
+    try:
+        tipos_existentes = list(fm.Types)
+    except Exception:
+        tipos_existentes = []
+
+    for ft_old in tipos_existentes:
+        nm_old = getattr(ft_old, "Name", u"")
+        if nm_old and nm_old != primeiro:
+            try:
+                fm.CurrentType = ft_old
+                fm.DeleteCurrentType()
+            except Exception:
+                pass
+
+    try:
+        for ft_cur in fm.Types:
+            if getattr(ft_cur, "Name", u"") == primeiro:
+                fm.CurrentType = ft_cur
+                break
+    except Exception:
+        pass
+
+    for nm in nomes_unicos[1:]:
+        ja_existe = False
+        try:
+            for ft_cur in fm.Types:
+                if getattr(ft_cur, "Name", u"") == nm:
+                    ja_existe = True
+                    break
+        except Exception:
+            ja_existe = False
+        if not ja_existe:
+            try:
+                fm.NewType(nm)
+            except Exception:
+                pass
+
+    mapa = {}
+    try:
+        for ft_cur in fm.Types:
+            nm_c = getattr(ft_cur, "Name", u"")
+            if nm_c:
+                mapa[nm_c] = ft_cur
+    except Exception:
+        pass
+    return mapa
+
+
+def _construir_familia_rfa_multitipo(
+    app,
+    rft_path,
+    out_path,
+    categoria,
+    modelo,
+    lista_tipos,
+    op,
+    rft_gen=None,
+):
+    """Constroi UMA unica familia .rfa contendo todas as dimensoes selecionadas como Tipos."""
+    tipos_unicos = []
+    vistos_slug = set()
+    for w_t, h_t in (lista_tipos or []):
+        sl = _slug_tipo_esquadria(w_t, h_t)
+        if sl not in vistos_slug:
+            vistos_slug.add(sl)
+            tipos_unicos.append((float(w_t), float(h_t)))
+    tipos_unicos.sort(key=lambda wh: (wh[0], wh[1]))
+    if not tipos_unicos:
+        return
+
+    multi = (len(tipos_unicos) > 1)
+    fdoc = app.NewFamilyDocument(rft_path)
+    try:
+        with Transaction(fdoc, u"AutoBIM - Gerar Esquadria") as t:
+            _configurar_silenciador_avisos(t)
+            t.Start()
+            fm = fdoc.FamilyManager
+
+            _limpar_geometria_nativa_rft(fdoc)
+
+            rgb_painel = op.get("cor_rgb", (165, 118, 84))
+            nome_mat_painel = op.get("nome_mat", u"AutoBIM - Madeira Nogueira")
+            mat_painel = _obter_ou_criar_material(fdoc, nome_mat_painel, rgb_painel, transp=0, smooth=45)
+            mat_vidro = _obter_ou_criar_material(fdoc, u"AutoBIM - Vidro Transparente", (185, 225, 242), transp=75, smooth=90)
+            mat_cromado = _obter_ou_criar_material(fdoc, u"AutoBIM - Metal Cromado", (212, 216, 220), transp=0, smooth=90)
+
+            p_mat_bat = _criar_param_material(fdoc, u"Material da Estrutura", mat_default=mat_painel)
+            p_mat_fol = _criar_param_material(fdoc, u"Material do Painel", mat_default=mat_painel)
+            p_mat_vid = _criar_param_material(fdoc, u"Material do Visor", mat_default=mat_vidro)
+            p_mat_fer = _criar_param_material(fdoc, u"Material da Ferragem", mat_default=mat_cromado)
+
+            sub_panel = _obter_subcategoria(fdoc, [u"panel", u"painel"])
+            sub_frame = _obter_subcategoria(fdoc, [u"frame", u"mullion", u"estrutura", u"marco", u"montante"])
+            sub_glass = _obter_subcategoria(fdoc, [u"glass", u"vidro"])
+            sub_swing_dashed = _garantir_subcategoria_giro_tracejada(fdoc) if categoria == "porta" else None
+            sub_proj_elev = _garantir_subcategoria_proj_abertura_tracejada(fdoc) if categoria == "porta" else None
+
+            v_plan, _ = _encontrar_vistas_alinhamento(fdoc)
+            prof_uso_cm = float(op["prof_batente_cm"])
+            sill_m = op["sill_m"] if categoria == "janela" else None
+
+            nomes_tipos = [_nome_tipo_esquadria(w_t, h_t) for w_t, h_t in tipos_unicos]
+
+            if categoria == "porta":
+                fmt_mac = op.get("formato_macaneta", "quadrada")
+                planos_por_tipo = []
+                for w_t, h_t in tipos_unicos:
+                    t_nome = _nome_tipo_esquadria(w_t, h_t)
+                    plano_d = _planejar_caixas_porta(
+                        w_t,
+                        h_t,
+                        modelo=modelo,
+                        folha_cm=op["folha_cm"],
+                        batente_cm=op["batente_cm"],
+                        prof_batente_cm=prof_uso_cm,
+                        guarnicao=op.get("guarnicao", True),
+                        guarn_larg_cm=op.get("guarn_larg_cm", 4.0),
+                        guarn_esp_cm=op.get("guarn_esp_cm", 1.0),
+                        formato_macaneta=fmt_mac,
+                        alt_macaneta_m=op.get("alt_macaneta_m", 1.10),
+                        visor_larg_cm=op.get("visor_larg_cm", 45.0),
+                        visor_alt_cm=op.get("visor_alt_cm", 55.0),
+                        visor_peit_cm=op.get("visor_peit_cm", 135.0),
+                        visor_mold_cm=op.get("visor_mold_cm", 2.0),
+                        frisos_qtd=op.get("frisos_qtd", 5),
+                        friso_larg_cm=op.get("friso_larg_cm", 1.0),
+                        recuo_pivo_cm=op.get("recuo_pivo_cm", 15.0),
+                        puxador_comp_cm=op.get("puxador_comp_cm", 100.0),
+                        grid_cols=op.get("grid_cols", 2),
+                        grid_rows=op.get("grid_rows", 5),
+                        balcao_mold_cm=op.get("balcao_mold_cm", 10.0),
+                        balcao_trav_cm=op.get("balcao_trav_cm", 4.0),
+                    )
+                    planos_por_tipo.append({
+                        "w_t": w_t,
+                        "h_t": h_t,
+                        "t_nome": t_nome,
+                        "plano": plano_d,
+                    })
+
+                # Fase A: Abertura nominal fechada + formulas de vao bruto + parametros limpos
+                plano_0 = planos_por_tipo[0]["plano"]
+                met_0 = plano_0["metricas"]
+                info_abert = _configurar_abertura_parede_porta(
+                    fdoc, met_0["w_bruto_ft"], met_0["h_bruto_ft"], met_0["w_livre_ft"], met_0["h_livre_ft"]
+                )
+                fdoc.Regenerate()
+
+                p_dim = _criar_parametros_dimensao_porta(fdoc, modelo, plano_0, op)
+                _aplicar_formulas_vao_bruto_porta(fdoc, info_abert)
+                fdoc.Regenerate()
+
+                incluir_g = bool(op.get("guarnicao", True))
+                incluir_g_int = incluir_g and (modelo != "correr")
+                p_vis_gext = _criar_param_booleano(fdoc, u"Guarnição Exterior", "construction", valor_padrao=incluir_g)
+                p_vis_gint = _criar_param_booleano(fdoc, u"Guarnição Interior", "construction", valor_padrao=incluir_g_int)
+                p_vis_fech = _criar_param_booleano(fdoc, u"Conjunto de Fechadura", "construction", valor_padrao=True)
+                p_vis_abert = _criar_param_booleano(fdoc, u"Exibir Abertura 2D", "graphics", valor_padrao=True)
+                p_vis_proj = _criar_param_booleano(fdoc, u"Exibir Projeção de Abertura", "graphics", valor_padrao=True)
+
+                mapa_tipos = _preparar_tipos_familia(fm, nomes_tipos)
+                ft_0 = mapa_tipos.get(planos_por_tipo[0]["t_nome"])
+                if ft_0 is not None:
+                    try:
+                        fm.CurrentType = ft_0
+                    except Exception:
+                        pass
+
+                tem_gen = bool(rft_gen and os.path.exists(rft_gen))
+                sub_dir = os.path.join(os.path.dirname(out_path), "_subfamilias")
+                if tem_gen and not os.path.isdir(sub_dir):
+                    os.makedirs(sub_dir)
+
+                # Fase B: Esqueleto parametrico de ReferencePlanes na hospedeira (1 conjunto unico)
+                v_plan, v_elev = _encontrar_vistas_alinhamento(fdoc)
+                rp_cx, rp_cy, rp_cz = _obter_planos_origem(fdoc, v_plan, v_elev)
+                fp_w = info_abert.get("fp_w")
+                fp_h = info_abert.get("fp_h")
+                ext_d = p_dim.get("extras", {})
+
+                x_bruto_h = met_0["w_bruto_ft"] * 0.5
+                x_livre_h = met_0["w_livre_ft"] * 0.5
+                x_folha_h = met_0["folha_w_ft"] * 0.5
+                h_livre_v = met_0["h_livre_ft"]
+                h_bruto_v = met_0["h_bruto_ft"]
+                z_l0 = plano_0["z_l0"]
+                z_l1 = plano_0["z_l1"]
+                zm_f = 0.5 * (z_l0 + z_l1)
+
+                rp_nat_e, rp_nat_d, rp_nat_top = _encontrar_planos_nativos_porta(fdoc, x_bruto_h, h_bruto_v)
+                rp_bruto_e = (
+                    rp_nat_e
+                    if rp_nat_e is not None
+                    else _criar_rp_x(fdoc, v_elev, v_plan, rp_cx, -x_bruto_h, p_dim["meia_bruta"], 0.0)
+                )
+                rp_bruto_d = (
+                    rp_nat_d
+                    if rp_nat_d is not None
+                    else _criar_rp_x(fdoc, v_elev, v_plan, rp_cx, x_bruto_h, p_dim["meia_bruta"], 0.0)
+                )
+                rp_livre_e = _criar_rp_x(fdoc, v_elev, v_plan, rp_bruto_e, -x_livre_h, p_dim["bw"], -x_bruto_h)
+                rp_livre_d = _criar_rp_x(fdoc, v_elev, v_plan, rp_bruto_d, x_livre_h, p_dim["bw"], x_bruto_h)
+                rp_folha_e = _criar_rp_x(fdoc, v_elev, v_plan, rp_cx, -x_folha_h, p_dim["meia_fw"], 0.0)
+                rp_folha_d = _criar_rp_x(fdoc, v_elev, v_plan, rp_cx, x_folha_h, p_dim["meia_fw"], 0.0)
+
+                if rp_nat_top is not None:
+                    rp_z_bruto = rp_nat_top
+                    rp_z_livre = _criar_rp_z(fdoc, v_elev, rp_z_bruto, h_livre_v, p_dim["bw"], h_bruto_v)
+                else:
+                    rp_z_livre = _criar_rp_z(fdoc, v_elev, rp_cz, h_livre_v, fp_h, 0.0)
+                    rp_z_bruto = _criar_rp_z(fdoc, v_elev, rp_z_livre, h_bruto_v, p_dim["bw"], h_livre_v)
+                rp_fz0 = _criar_rp_z(fdoc, v_elev, rp_cz, z_l0, p_dim["finf"], 0.0)
+                rp_fz1 = _criar_rp_z(fdoc, v_elev, rp_cz, z_l1, p_dim["fz_topo"], 0.0)
+                rp_fzm = _criar_rp_z(fdoc, v_elev, rp_cz, zm_f, p_dim["fz_meio"], 0.0)
+
+                mapa_x_host = [
+                    (0.0, rp_cx),
+                    (-x_bruto_h, rp_bruto_e),
+                    (x_bruto_h, rp_bruto_d),
+                    (-x_livre_h, rp_livre_e),
+                    (x_livre_h, rp_livre_d),
+                    (-x_folha_h, rp_folha_e),
+                    (x_folha_h, rp_folha_d),
+                ]
+                mapa_z_host = [
+                    (0.0, rp_cz),
+                    (h_livre_v, rp_z_livre),
+                    (h_bruto_v, rp_z_bruto),
+                    (z_l0, rp_fz0),
+                    (z_l1, rp_fz1),
+                    (zm_f, rp_fzm),
+                ]
+
+                rp_forra_int = _criar_rp_y(fdoc, v_plan, rp_cy, plano_0["by1"], p_dim["mpos"], 0.0)
+                rp_forra_ext = _criar_rp_y(fdoc, v_plan, rp_cy, plano_0["by0"], p_dim["mpos"], 0.0)
+                mapa_y_host = [
+                    (0.0, rp_cy),
+                    (plano_0["by0"], rp_forra_ext),
+                    (plano_0["by1"], rp_forra_int),
+                ]
+                rp_fech_x = rp_folha_d
+                rp_fech_y = rp_cy
+                rp_fech_y_esq = None
+                rp_pivo_x = rp_cx
+
+                if modelo in ("lisa", "frisada", "visor", "balcao_giro_2f"):
+                    x_reb_e = -x_livre_h - met_0["reb_x"]
+                    x_reb_d = x_livre_h + met_0["reb_x"]
+                    z_reb = h_livre_v + met_0["reb_x"]
+                    rp_reb_e = _criar_rp_x(fdoc, v_elev, v_plan, rp_livre_e, x_reb_e, p_dim["reb"], -x_livre_h)
+                    rp_reb_d = _criar_rp_x(fdoc, v_elev, v_plan, rp_livre_d, x_reb_d, p_dim["reb"], x_livre_h)
+                    rp_z_reb = _criar_rp_z(fdoc, v_elev, rp_z_livre, z_reb, p_dim["reb"], h_livre_v)
+                    rp_y_reb = _criar_rp_y(
+                        fdoc, v_plan, rp_forra_int, plano_0["y_reb"], ext_d["reb_prof_y"], plano_0["by1"]
+                    )
+                    mapa_x_host.extend([(x_reb_e, rp_reb_e), (x_reb_d, rp_reb_d)])
+                    mapa_y_host.append((plano_0["y_reb"], rp_y_reb))
+                    mapa_z_host.append((z_reb, rp_z_reb))
+                    if modelo == "balcao_giro_2f":
+                        rp_fech_x = rp_cx
+                    rp_fech_y = _criar_rp_y(
+                        fdoc, v_plan, rp_forra_int, plano_0["ym_folha"], ext_d["fech_dist_int"], plano_0["by1"]
+                    )
+                elif modelo == "pivotante":
+                    xp_h = -x_folha_h + met_0["recuo_pivo_ft"]
+                    bat_esp = 1.0 * CM
+                    rp_pivo_x = _criar_rp_x(fdoc, v_elev, v_plan, rp_folha_e, xp_h, ext_d["pivo"], -x_folha_h)
+                    rp_bat_e = _criar_rp_x(fdoc, v_elev, v_plan, rp_livre_e, -x_livre_h + bat_esp, ext_d["bat_esp"], -x_livre_h)
+                    rp_bat_d = _criar_rp_x(fdoc, v_elev, v_plan, rp_livre_d, x_livre_h - bat_esp, ext_d["bat_esp"], x_livre_h)
+                    rp_bat_pe = _criar_rp_x(fdoc, v_elev, v_plan, rp_pivo_x, xp_h - 0.2 * CM, ext_d["folga_bat_x"], xp_h)
+                    rp_bat_pd = _criar_rp_x(fdoc, v_elev, v_plan, rp_pivo_x, xp_h + 0.2 * CM, ext_d["folga_bat_x"], xp_h)
+                    rp_bat_z0 = _criar_rp_z(fdoc, v_elev, rp_cz, h_livre_v - bat_esp, ext_d["bat_topo_z0"], 0.0)
+                    mapa_x_host.extend([
+                        (xp_h, rp_pivo_x),
+                        (-x_livre_h + bat_esp, rp_bat_e),
+                        (x_livre_h - bat_esp, rp_bat_d),
+                        (xp_h - 0.2 * CM, rp_bat_pe),
+                        (xp_h + 0.2 * CM, rp_bat_pd),
+                    ])
+                    mapa_z_host.append((h_livre_v - bat_esp, rp_bat_z0))
+                    rp_fech_x = rp_folha_d
+                    rp_fech_y = rp_cy
+                elif modelo == "correr":
+                    rp_fech_x = rp_folha_e
+                    rp_fech_y = _criar_rp_y(
+                        fdoc, v_plan, rp_forra_int, plano_0["ym_folha"], ext_d["fech_y_off"], plano_0["by1"]
+                    )
+                    x_t0 = -x_folha_h - met_0["bw_ft"]
+                    x_t1 = x_t0 + 2.0 * met_0["folha_w_ft"]
+                    rp_tr_l = _criar_rp_x(fdoc, v_elev, v_plan, rp_folha_e, x_t0, p_dim["bw"], -x_folha_h)
+                    rp_tr_r = _criar_rp_x(fdoc, v_elev, v_plan, rp_tr_l, x_t1, ext_d["trilho_comp"], x_t0)
+                    rp_lat_lip = _criar_rp_x(fdoc, v_elev, v_plan, rp_folha_e, -x_folha_h + 1.5 * CM, ext_d["bando_esp"], -x_folha_h)
+                    rp_b_lin = _criar_rp_x(fdoc, v_elev, v_plan, rp_tr_l, x_t0 + 1.5 * CM, ext_d["bando_esp"], x_t0)
+                    rp_b_rin = _criar_rp_x(fdoc, v_elev, v_plan, rp_tr_r, x_t1 - 1.5 * CM, ext_d["bando_esp"], x_t1)
+                    rp_rl0 = _criar_rp_x(fdoc, v_elev, v_plan, rp_folha_e, -x_folha_h + 8.0 * CM, ext_d["rold_x_in"], -x_folha_h)
+                    rp_rl1 = _criar_rp_x(fdoc, v_elev, v_plan, rp_folha_e, -x_folha_h + 12.0 * CM, ext_d["rold_x_out"], -x_folha_h)
+                    rp_rr0 = _criar_rp_x(fdoc, v_elev, v_plan, rp_folha_d, x_folha_h - 12.0 * CM, ext_d["rold_x_out"], x_folha_h)
+                    rp_rr1 = _criar_rp_x(fdoc, v_elev, v_plan, rp_folha_d, x_folha_h - 8.0 * CM, ext_d["rold_x_in"], x_folha_h)
+                    y_bz_in_v = plano_0["by1"] + 2.0 * CM + met_0["ft_ft"] + 1.5 * CM
+                    y_bz_out_v = y_bz_in_v + 1.5 * CM
+                    rp_bando_yin = _criar_rp_y(fdoc, v_plan, rp_cy, y_bz_in_v, ext_d["bando_y_in"], 0.0)
+                    rp_bando_yout = _criar_rp_y(fdoc, v_plan, rp_cy, y_bz_out_v, ext_d["bando_y_out"], 0.0)
+                    z_tr0 = z_l1 + 1.5 * CM
+                    z_tr1 = z_tr0 + 3.5 * CM
+                    z_bz1 = z_tr1 + 2.5 * CM
+                    z_bz0 = max(z_l1 - 1.5 * CM, z_bz1 - 8.0 * CM)
+                    z_bz_i = z_bz1 - 1.5 * CM
+                    rp_trz0 = _criar_rp_z(fdoc, v_elev, rp_cz, z_tr0, ext_d["trilho_z0"], 0.0)
+                    rp_trz1 = _criar_rp_z(fdoc, v_elev, rp_cz, z_tr1, ext_d["trilho_z1"], 0.0)
+                    rp_bz0 = _criar_rp_z(fdoc, v_elev, rp_cz, z_bz0, ext_d["bando_z0"], 0.0)
+                    rp_bz1 = _criar_rp_z(fdoc, v_elev, rp_cz, z_bz1, ext_d["bando_z1"], 0.0)
+                    rp_bzi = _criar_rp_z(fdoc, v_elev, rp_cz, z_bz_i, ext_d["bando_z_int"], 0.0)
+                    mapa_x_host.extend([
+                        (x_t0, rp_tr_l),
+                        (x_t1, rp_tr_r),
+                        (-x_folha_h + 1.5 * CM, rp_lat_lip),
+                        (x_t0 + 1.5 * CM, rp_b_lin),
+                        (x_t1 - 1.5 * CM, rp_b_rin),
+                        (-x_folha_h + 8.0 * CM, rp_rl0),
+                        (-x_folha_h + 12.0 * CM, rp_rl1),
+                        (x_folha_h - 12.0 * CM, rp_rr0),
+                        (x_folha_h - 8.0 * CM, rp_rr1),
+                    ])
+                    mapa_y_host.extend([
+                        (y_bz_in_v, rp_bando_yin),
+                        (y_bz_out_v, rp_bando_yout),
+                    ])
+                    mapa_z_host.extend([
+                        (z_tr0, rp_trz0),
+                        (z_tr1, rp_trz1),
+                        (z_bz0, rp_bz0),
+                        (z_bz1, rp_bz1),
+                        (z_bz_i, rp_bzi),
+                    ])
+                elif modelo in ("correr_2f", "balcao_correr_2f"):
+                    reb_2f_v = plano_0.get("reb_2f_x", min(0.8 * CM, met_0["bw_ft"] * 0.35))
+                    xL_rec_h = -x_livre_h - reb_2f_v
+                    xR_rec_h = x_livre_h + reb_2f_v
+                    rp_reb2f_e = _criar_rp_x(fdoc, v_elev, v_plan, rp_livre_e, xL_rec_h, ext_d["reb_2f"], -x_livre_h)
+                    rp_reb2f_d = _criar_rp_x(fdoc, v_elev, v_plan, rp_livre_d, xR_rec_h, ext_d["reb_2f"], x_livre_h)
+                    mapa_x_host.extend([(xL_rec_h, rp_reb2f_e), (xR_rec_h, rp_reb2f_d)])
+                    rp_sol_z1 = _criar_rp_z(fdoc, v_elev, rp_cz, 0.5 * CM, ext_d["sol_h_2f"], 0.0)
+                    mapa_z_host.append((0.5 * CM, rp_sol_z1))
+                    rp_fech_x = rp_livre_d
+                    rp_fech_y = _criar_rp_y(fdoc, v_plan, rp_cy, 2.2 * CM, ext_d["eixo_f_2f"], 0.0)
+                    rp_fech_y_esq = _criar_rp_y(fdoc, v_plan, rp_cy, -2.2 * CM, ext_d["eixo_f_2f"], 0.0)
+                elif modelo in ("camarao_2f", "camarao_4f"):
+                    w_nm_cam = fp_w.Definition.Name if fp_w is not None else u"Largura"
+                    w_livre_v = met_0["w_livre_ft"]
+                    rp_fech_x = _criar_rp_x(
+                        fdoc, v_elev, v_plan, rp_livre_e, plano_0["ferragem_pos"][0], ext_d["fech_cam_off"], -x_livre_h
+                    )
+                    mapa_x_host.append((plano_0["ferragem_pos"][0], rp_fech_x))
+
+                    p_cam_qw = _criar_param_comprimento(
+                        fdoc, u"Cam_Elev_Quarto_W", w_livre_v * 0.25, "other", formula_str=u"{} / 4".format(w_nm_cam)
+                    )
+                    rp_cam_qw_e = _criar_rp_x(fdoc, v_elev, v_plan, rp_cx, -0.25 * w_livre_v, p_cam_qw, 0.0)
+                    rp_cam_qw_d = _criar_rp_x(fdoc, v_elev, v_plan, rp_cx, 0.25 * w_livre_v, p_cam_qw, 0.0)
+                    mapa_x_host.extend([(-0.25 * w_livre_v, rp_cam_qw_e), (0.25 * w_livre_v, rp_cam_qw_d)])
+
+                    p_seta_meio = _criar_param_comprimento(fdoc, u"Cam_Elev_Seta_Meio", 2.5 * CM, "other")
+                    p_seta_asa = _criar_param_comprimento(fdoc, u"Cam_Elev_Seta_Asa", 1.3 * CM, "other")
+                    p_seta_dz = _criar_param_comprimento(fdoc, u"Cam_Elev_Seta_DZ", 0.8 * CM, "other")
+                    rp_sz_dn = _criar_rp_z(fdoc, v_elev, rp_fzm, zm_f - 0.8 * CM, p_seta_dz, zm_f)
+                    rp_sz_up = _criar_rp_z(fdoc, v_elev, rp_fzm, zm_f + 0.8 * CM, p_seta_dz, zm_f)
+                    mapa_z_host.extend([(zm_f - 0.8 * CM, rp_sz_dn), (zm_f + 0.8 * CM, rp_sz_up)])
+
+                    if modelo == "camarao_2f":
+                        centros_setas_c = [(-0.25 * w_livre_v, rp_cam_qw_e, -1.0), (0.25 * w_livre_v, rp_cam_qw_d, -1.0)]
+                    else:
+                        p_cam_ow = _criar_param_comprimento(
+                            fdoc, u"Cam_Elev_Oitavo_W", w_livre_v * 0.125, "other", formula_str=u"{} / 8".format(w_nm_cam)
+                        )
+                        p_cam_tow = _criar_param_comprimento(
+                            fdoc, u"Cam_Elev_TresOit_W", w_livre_v * 0.375, "other", formula_str=u"{} * 3 / 8".format(w_nm_cam)
+                        )
+                        rp_cam_o_e = _criar_rp_x(fdoc, v_elev, v_plan, rp_cx, -0.125 * w_livre_v, p_cam_ow, 0.0)
+                        rp_cam_o_d = _criar_rp_x(fdoc, v_elev, v_plan, rp_cx, 0.125 * w_livre_v, p_cam_ow, 0.0)
+                        rp_cam_to_e = _criar_rp_x(fdoc, v_elev, v_plan, rp_cx, -0.375 * w_livre_v, p_cam_tow, 0.0)
+                        rp_cam_to_d = _criar_rp_x(fdoc, v_elev, v_plan, rp_cx, 0.375 * w_livre_v, p_cam_tow, 0.0)
+                        centros_setas_c = [
+                            (-0.375 * w_livre_v, rp_cam_to_e, -1.0),
+                            (-0.125 * w_livre_v, rp_cam_o_e, -1.0),
+                            (0.125 * w_livre_v, rp_cam_o_d, 1.0),
+                            (0.375 * w_livre_v, rp_cam_to_d, 1.0),
+                        ]
+
+                    for xc_s, rp_xc_s, sinal_s in centros_setas_c:
+                        rp_sl = _criar_rp_x(fdoc, v_elev, v_plan, rp_xc_s, xc_s - 2.5 * CM, p_seta_meio, xc_s)
+                        rp_sr = _criar_rp_x(fdoc, v_elev, v_plan, rp_xc_s, xc_s + 2.5 * CM, p_seta_meio, xc_s)
+                        rp_sa = _criar_rp_x(fdoc, v_elev, v_plan, rp_xc_s, xc_s + sinal_s * 1.3 * CM, p_seta_asa, xc_s)
+                        mapa_x_host.extend([
+                            (xc_s - 2.5 * CM, rp_sl),
+                            (xc_s + 2.5 * CM, rp_sr),
+                            (xc_s + sinal_s * 1.3 * CM, rp_sa),
+                        ])
+                    rp_fech_y = rp_cy
+
+                fdoc.Regenerate()
+
+                # 1. Marco parametrico unico (montantes monoliticos em XY + travessa em XZ)
+                def _resolver_y_marco(y_mode_str):
+                    if y_mode_str == "forra_base":
+                        return (plano_0["by0"], met_0["bd_ft"] * 0.5 - met_0["ft_ft"] - met_0["folga_inst"], p_dim["mneg"], p_dim["yreb"])
+                    if y_mode_str == "forra_reb":
+                        return (met_0["bd_ft"] * 0.5 - met_0["ft_ft"] - met_0["folga_inst"], plano_0["by1"], p_dim["yreb"], p_dim["mpos"])
+                    return (plano_0["by0"], plano_0["by1"], p_dim["mneg"], p_dim["mpos"])
+
+                exs_marco_vert = []
+                exs_marco_topo = []
+                exs_trilho_xy = []
+                pares_modo_planta = []
+                for m_xy in plano_0.get("batente_montantes_xy", []):
+                    ex_v = _criar_extrusao_poligono_xy(fdoc, m_xy["pts_xy"], m_xy["z0"], m_xy["z1"])
+                    _aplicar_mat_e_subcat(fdoc, ex_v, p_mat_bat, mat_painel, sub_frame, modo_planta="normal")
+                    if ex_v is not None:
+                        pares_modo_planta.append((ex_v, "apenas_corte"))
+                        exs_marco_vert.append(ex_v)
+
+                for parte_m in plano_0.get("batente_partes_param", []):
+                    if parte_m["peca"] == "vert":
+                        continue
+                    ym_a, ym_b, py_a, py_b = _resolver_y_marco(parte_m["y_mode"])
+                    ex_m = _criar_extrusao_xz(
+                        fdoc, parte_m["x0"], parte_m["x1"], ym_a, ym_b, parte_m["z0"], parte_m["z1"], ancorar_y_zero=True
+                    )
+                    _aplicar_mat_e_subcat(fdoc, ex_m, p_mat_bat, mat_painel, sub_frame, modo_planta="normal")
+                    _associar_extrusao_y(fdoc, ex_m, py_a, py_b)
+                    if ex_m is not None:
+                        pares_modo_planta.append((ex_m, "ocultar_total"))
+                        exs_marco_topo.append(ex_m)
+
+                # 1B. Batedores da Pivotante (1 conjunto parametrico unico)
+                grupos_bat_join = {}
+                exs_batedores = []
+                for item_b in plano_0.get("batedores_pivotante", []):
+                    bx0, bx1, by0_b, by1_b, bz0, bz1 = item_b["box"]
+                    ex_b = _criar_extrusao_xz(fdoc, bx0, bx1, by0_b, by1_b, bz0, bz1, ancorar_y_zero=True)
+                    modo_b = "apenas_corte" if item_b["peca"] == "vert" else "ocultar_total"
+                    _aplicar_mat_e_subcat(fdoc, ex_b, p_mat_bat, mat_painel, sub_frame, modo_planta="normal")
+                    if item_b["grupo_join"] == "esq":
+                        _associar_extrusao_y(fdoc, ex_b, ext_d["bat_y_int0"], ext_d["bat_y_int1"])
+                    else:
+                        _associar_extrusao_y(fdoc, ex_b, ext_d["bat_y_ext0"], ext_d["bat_y_ext1"])
+                    if ex_b is not None:
+                        pares_modo_planta.append((ex_b, modo_b))
+                        exs_batedores.append(ex_b)
+                        grupos_bat_join.setdefault(item_b["grupo_join"], []).append(ex_b)
+
+                # 1C. Sistema de trilhos / roldanas / bando / peca lateral correr (1 conjunto parametrico unico)
+                grupos_tr_join = {}
+                exs_trilho = []
+                for idx_tr, item_tr in enumerate(plano_0.get("trilho_sistema", [])):
+                    eh_metal_tr = (item_tr.get("mat") == "metal")
+                    if item_tr.get("pts_xy"):
+                        ex_tr = _criar_extrusao_poligono_xy(fdoc, item_tr["pts_xy"], item_tr["z0"], item_tr["z1"])
+                        _aplicar_mat_e_subcat(fdoc, ex_tr, p_mat_bat, mat_painel, sub_frame, modo_planta="normal")
+                        if ex_tr is not None:
+                            pares_modo_planta.append((ex_tr, "apenas_corte"))
+                            exs_trilho_xy.append(ex_tr)
+                            grupos_tr_join.setdefault(item_tr.get("grupo_join", "bando"), []).append(ex_tr)
+                        continue
+                    tx0, tx1, ty0, ty1, tz0, tz1 = item_tr["box"]
+                    ex_tr = _criar_extrusao_xz(fdoc, tx0, tx1, ty0, ty1, tz0, tz1, ancorar_y_zero=True)
+                    _aplicar_mat_e_subcat(
+                        fdoc,
+                        ex_tr,
+                        p_mat_fer if eh_metal_tr else p_mat_bat,
+                        mat_cromado if eh_metal_tr else mat_painel,
+                        sub_frame,
+                        modo_planta="normal",
+                    )
+                    if modelo == "correr":
+                        grp_tr = item_tr.get("grupo_join", "")
+                        if grp_tr == "trilho":
+                            _associar_extrusao_y(fdoc, ex_tr, p_dim["mpos"], ext_d["trilho_y1"])
+                        elif grp_tr == "roldana":
+                            _associar_extrusao_y(fdoc, ex_tr, p_dim["fy0"], p_dim["fy1"])
+                        elif idx_tr == 3:
+                            _associar_extrusao_y(fdoc, ex_tr, p_dim["mpos"], ext_d["bando_y_out"])
+                        elif idx_tr == 4:
+                            _associar_extrusao_y(fdoc, ex_tr, ext_d["bando_y_in"], ext_d["bando_y_out"])
+                        else:
+                            _associar_extrusao_y(fdoc, ex_tr, p_dim["mpos"], ext_d["bando_y_in"])
+                    elif modelo in ("correr_2f", "balcao_correr_2f"):
+                        _associar_extrusao_y(fdoc, ex_tr, ext_d["tr_y_neg"], ext_d["tr_y_pos"])
+                    if ex_tr is not None:
+                        pares_modo_planta.append((ex_tr, "ocultar_total"))
+                        exs_trilho.append(ex_tr)
+                        if not eh_metal_tr:
+                            grupos_tr_join.setdefault(item_tr.get("grupo_join", "bando"), []).append(ex_tr)
+
+                fdoc.Regenerate()
+                for ex_xy in exs_marco_vert + exs_trilho_xy:
+                    _travar_extrusao_xyz(fdoc, v_plan, v_elev, ex_xy, mapa_x_host, mapa_y_host, mapa_z_host)
+                for ex_i in exs_marco_topo + exs_batedores + exs_trilho:
+                    _travar_extrusao_xz(fdoc, v_plan, v_elev, ex_i, mapa_x_host, mapa_z_host)
+                _unir_geometrias_lista(fdoc, exs_marco_topo)
+                for exs_j in grupos_bat_join.values():
+                    _unir_geometrias_lista(fdoc, exs_j)
+                for exs_tj in grupos_tr_join.values():
+                    _unir_geometrias_lista(fdoc, exs_tj)
+                fdoc.Regenerate()
+                for ex_i, modo_i in pares_modo_planta:
+                    _aplicar_modo_planta(ex_i, modo_i)
+
+                # 2. Projecao ABNT em Elevacao/Corte (criada UMA vez + alinhada aos ReferencePlanes)
+                sp_xz = _obter_sketch_plane_elevacao_frontal(fdoc)
+                if sp_xz is not None:
+                    linhas_elev = plano_0["simbologia_2d"].get("linhas_elevacao") or []
+                    linhas_elev_sol = plano_0["simbologia_2d"].get("linhas_elevacao_solidas") or []
+                    evs_proj = []
+                    for lista_e, sub_e in ((linhas_elev, sub_proj_elev), (linhas_elev_sol, sub_panel)):
+                        for (xa, za), (xb, zb) in lista_e:
+                            pa_e = XYZ(float(xa), 0.0, float(za))
+                            pb_e = XYZ(float(xb), 0.0, float(zb))
+                            if pa_e.DistanceTo(pb_e) > 1e-4:
+                                try:
+                                    el_v = fdoc.FamilyCreate.NewSymbolicCurve(Line.CreateBound(pa_e, pb_e), sp_xz)
+                                    if el_v is not None:
+                                        _aplicar_subcat_curva(el_v, sub_e)
+                                        _definir_visibilidade_apenas_elevacao_xz(el_v)
+                                        _associar_visibilidade(fdoc, el_v, p_vis_proj)
+                                        evs_proj.append(el_v)
+                                except Exception:
+                                    pass
+                    if evs_proj:
+                        fdoc.Regenerate()
+                        for el_v in evs_proj:
+                            _alinhar_pontos_curva(fdoc, v_elev, el_v, mapa_x_host, mapa_z_host, modo="xz")
+
+                # 3. Construcao e carregamento das SUBFAMILIAS UNICAS (sem sufixo de dimensao)
+                syms_ferr_q = []
+                syms_ferr_r = []
+                syms_ferr = []
+                sym_fech_padrao = None
+                sym_painel = None
+                sym_guarn = None
+                sym_abert = None
+
+                if tem_gen:
+                    if modelo == "pivotante":
+                        tipos_ferr_cfg = PUXADOR_TIPOS
+                        pux_cm_i = int(round(plano_0.get("pux_comp_ft", 100.0 * CM) / CM))
+                        path_ferr_q = os.path.join(sub_dir, u"AutoBIM_Sub_Puxador_Quadrado_{}cm.rfa".format(pux_cm_i))
+                        path_ferr_r = os.path.join(sub_dir, u"AutoBIM_Sub_Puxador_Redondo_{}cm.rfa".format(pux_cm_i))
+                    elif modelo in ("camarao_2f", "camarao_4f"):
+                        tipos_ferr_cfg = CONCHA_TIPOS
+                        path_ferr_q = os.path.join(sub_dir, u"AutoBIM_Sub_Concha_Camarao_Quadrada.rfa")
+                        path_ferr_r = os.path.join(sub_dir, u"AutoBIM_Sub_Concha_Camarao_Redonda.rfa")
+                    elif modelo in ("correr", "correr_2f", "balcao_correr_2f"):
+                        tipos_ferr_cfg = CONCHA_TIPOS
+                        path_ferr_q = os.path.join(sub_dir, u"AutoBIM_Sub_Concha_Quadrada.rfa")
+                        path_ferr_r = os.path.join(sub_dir, u"AutoBIM_Sub_Concha_Redonda.rfa")
+                    else:
+                        tipos_ferr_cfg = FECHADURA_TIPOS
+                        path_ferr_q = os.path.join(sub_dir, u"AutoBIM_Sub_Fechadura_Quadrada.rfa")
+                        path_ferr_r = os.path.join(sub_dir, u"AutoBIM_Sub_Fechadura_Redonda.rfa")
+
+                    _construir_subfamilia_fechadura_formato(
+                        app, rft_gen, path_ferr_q, met_0["ft_ft"], "quadrada", tipos_ferr_cfg[0][1],
+                        modelo=modelo, pux_comp_ft=plano_0.get("pux_comp_ft", 100.0 * CM),
+                    )
+                    _construir_subfamilia_fechadura_formato(
+                        app, rft_gen, path_ferr_r, met_0["ft_ft"], "redonda", tipos_ferr_cfg[1][1],
+                        modelo=modelo, pux_comp_ft=plano_0.get("pux_comp_ft", 100.0 * CM),
+                    )
+                    syms_ferr_q = _carregar_e_obter_simbolos(fdoc, path_ferr_q)
+                    syms_ferr_r = _carregar_e_obter_simbolos(fdoc, path_ferr_r)
+                    syms_ferr = list(syms_ferr_q) + list(syms_ferr_r)
+                    if syms_ferr:
+                        sym_fech_padrao = syms_ferr_r[0] if (fmt_mac == "redonda" and syms_ferr_r) else syms_ferr_q[0]
+
+                    path_painel = os.path.join(sub_dir, u"AutoBIM_Sub_Painel_{}.rfa".format(modelo))
+                    path_guarn = os.path.join(sub_dir, u"AutoBIM_Sub_Guarnicao.rfa")
+                    path_abert = os.path.join(sub_dir, u"AutoBIM_Sub_AberturaPlanta_{}.rfa".format(modelo))
+
+                    _construir_subfamilia_painel(
+                        app, rft_gen, path_painel, modelo, plano_0, op, nome_mat_painel, rgb_painel, nome_tipo=u"Painel Padrão"
+                    )
+                    gw_i = int(round(float(op.get("guarn_larg_cm", 4.0))))
+                    ge_i = int(round(float(op.get("guarn_esp_cm", 1.0))))
+                    nome_tipo_guarn = u"{}x{} cm".format(gw_i, ge_i)
+                    _construir_subfamilia_guarnicao(
+                        app, rft_gen, path_guarn, met_0["gw_ft"], met_0["ge_ft"],
+                        met_0["guarn_int_w_ft"], met_0["guarn_int_h_ft"], plano_0["by1"],
+                        nome_mat_painel, rgb_painel, nome_tipo=nome_tipo_guarn,
+                    )
+                    _construir_subfamilia_abertura_planta(
+                        app, rft_gen, path_abert, modelo, plano_0, sub_dir=sub_dir, nome_tipo=u"Abertura Planta"
+                    )
+
+                    sp_list = _carregar_e_obter_simbolos(fdoc, path_painel)
+                    gu_list = _carregar_e_obter_simbolos(fdoc, path_guarn)
+                    ab_list = _carregar_e_obter_simbolos(fdoc, path_abert)
+                    if sp_list:
+                        sym_painel = sp_list[0]
+                    if gu_list:
+                        sym_guarn = gu_list[0]
+                    if ab_list:
+                        sym_abert = ab_list[0]
+
+                usou_aninhadas = False
+                p_tipo_folha = None
+                p_tipo_fech = None
+                p_tipo_gint = None
+                p_tipo_gext = None
+
+                if (
+                    tem_gen
+                    and syms_ferr
+                    and sym_fech_padrao is not None
+                    and sym_painel is not None
+                    and sym_abert is not None
+                ):
+                    usou_aninhadas = True
+                    fdoc.Regenerate()
+
+                    try:
+                        cat_gm = fdoc.Settings.Categories.get_Item(BuiltInCategory.OST_GenericModel)
+                    except Exception:
+                        cat_gm = None
+                    p_tipo_folha = _criar_param_tipo_familia(fdoc, u"Tipo de Folha", cat_gm, is_instance=False)
+                    p_tipo_fech = _criar_param_tipo_familia(fdoc, u"Tipo de Conjunto da Fechadura", cat_gm, is_instance=False)
+                    p_tipo_gint = _criar_param_tipo_familia(fdoc, u"Tipo de Guarnição Interior", cat_gm, is_instance=False)
+                    p_tipo_gext = _criar_param_tipo_familia(fdoc, u"Tipo de Guarnição Exterior", cat_gm, is_instance=False)
+
+                    # Inicializa seletores <Tipo de familia> em TODOS os tipos antes de associar instancias
+                    for info_k in planos_por_tipo:
+                        ft_obj = mapa_tipos.get(info_k["t_nome"])
+                        if ft_obj is not None:
+                            try:
+                                fm.CurrentType = ft_obj
+                            except Exception:
+                                pass
+                        for fp_sel, sym_sel in [
+                            (p_tipo_folha, sym_painel),
+                            (p_tipo_fech, sym_fech_padrao),
+                            (p_tipo_gint, sym_guarn),
+                            (p_tipo_gext, sym_guarn),
+                        ]:
+                            if fp_sel is not None and sym_sel is not None:
+                                try:
+                                    fm.Set(fp_sel, sym_sel.Id)
+                                except Exception:
+                                    pass
+
+                    if ft_0 is not None:
+                        try:
+                            fm.CurrentType = ft_0
+                        except Exception:
+                            pass
+
+                    # 3A. Instancia Painel 3D unica 100% parametrica (rotacao 3D interna na subfamilia)
+                    eh_modelo_rot3d = modelo in ("lisa", "frisada", "visor", "balcao_giro_2f", "camarao_2f", "camarao_4f")
+                    if modelo in ("lisa", "frisada", "visor"):
+                        pt_p0 = XYZ(-x_folha_h, plano_0["ym_folha"], 0.0)
+                        rp_px0, rp_py0 = rp_folha_e, rp_fech_y
+                    elif modelo == "balcao_giro_2f":
+                        pt_p0 = XYZ(0.0, plano_0["ym_folha"], 0.0)
+                        rp_px0, rp_py0 = rp_cx, rp_fech_y
+                    else:
+                        pt_p0 = XYZ.Zero
+                        rp_px0, rp_py0 = rp_cx, rp_cy
+
+                    inst_painel = _inserir_instancia_aninhada(fdoc, pt_p0, sym_painel, v_plan=v_plan)
+                    if inst_painel is not None:
+                        _associar_tipo_instancia_aninhada(fdoc, inst_painel, p_tipo_folha)
+                        _associar_param_elemento(fdoc, inst_painel, u"Material do Painel", p_mat_fol)
+                        _associar_param_elemento(fdoc, inst_painel, u"Material do Visor", p_mat_vid)
+                        _associar_param_elemento(fdoc, inst_painel, u"Folha_Largura", p_dim["fw"])
+                        _associar_param_elemento(fdoc, inst_painel, u"Folha_Altura", p_dim["fh"])
+                        _associar_param_elemento(fdoc, inst_painel, u"Folga Inferior", p_dim["finf"])
+                        _associar_param_elemento(fdoc, inst_painel, u"Espessura da Folha", p_dim["ft"])
+                        if eh_modelo_rot3d and ext_d.get("ang_3d") is not None:
+                            _associar_param_elemento(fdoc, inst_painel, u"Ângulo de Abertura 3D", ext_d.get("ang_3d"))
+                        else:
+                            _associar_param_elemento(fdoc, inst_painel, u"Folha_Y0", p_dim["fy0"])
+                            _associar_param_elemento(fdoc, inst_painel, u"Folha_Y1", p_dim["fy1"])
+                        if modelo == "frisada":
+                            _associar_param_elemento(fdoc, inst_painel, u"Largura do Friso", ext_d.get("flarg"))
+                        elif modelo == "visor":
+                            _associar_param_elemento(fdoc, inst_painel, u"Largura do Visor", ext_d.get("vw"))
+                            _associar_param_elemento(fdoc, inst_painel, u"Altura do Visor", ext_d.get("vh"))
+                            _associar_param_elemento(fdoc, inst_painel, u"Peitoril do Visor", ext_d.get("vp"))
+                            _associar_param_elemento(fdoc, inst_painel, u"Moldura do Visor", ext_d.get("vm"))
+                        elif modelo in ("correr_2f", "balcao_correr_2f", "balcao_giro_2f"):
+                            _associar_param_elemento(fdoc, inst_painel, u"Largura da Moldura da Folha", ext_d.get("mold_2f"))
+                            _associar_param_elemento(fdoc, inst_painel, u"Largura da Travessa", ext_d.get("trav_grid"))
+                            if modelo == "balcao_giro_2f" and ext_d.get("fresta_dupla") is not None:
+                                _associar_param_elemento(fdoc, inst_painel, u"Fresta_Central_Dupla", ext_d.get("fresta_dupla"))
+                            if modelo in ("correr_2f", "balcao_correr_2f"):
+                                _associar_param_elemento(fdoc, inst_painel, u"Vao_Largura", fp_w)
+                                _associar_param_elemento(fdoc, inst_painel, u"Transpasse Central", ext_d.get("transpasse"))
+                        elif modelo in ("camarao_2f", "camarao_4f"):
+                            _associar_param_elemento(fdoc, inst_painel, u"Vao_Largura", fp_w)
+                            _associar_param_elemento(fdoc, inst_painel, u"Folga de Instalação", p_dim["finst"])
+                        fdoc.Regenerate()
+                        _alinhar_instancia_xy(fdoc, v_plan, inst_painel, rp_px0, rp_py0)
+
+                    # 3B. Guarnicoes Interior e Exterior compartilhando a MESMA subfamilia parametrica
+                    if sym_guarn is not None:
+                        inst_gint = _inserir_instancia_aninhada(fdoc, XYZ.Zero, sym_guarn, v_plan=v_plan)
+                        if inst_gint is not None:
+                            _associar_tipo_instancia_aninhada(fdoc, inst_gint, p_tipo_gint)
+                            _associar_visibilidade(fdoc, inst_gint, p_vis_gint)
+                            _associar_param_elemento(fdoc, inst_gint, u"Material da Estrutura", p_mat_bat)
+                            _associar_param_elemento(fdoc, inst_gint, u"Largura da Guarnição", p_dim["gw"])
+                            _associar_param_elemento(fdoc, inst_gint, u"Espessura da Guarnição", p_dim["ge"])
+                            _associar_param_elemento(fdoc, inst_gint, u"Vao_Largura", p_dim["gint_w"])
+                            _associar_param_elemento(fdoc, inst_gint, u"Vao_Altura", p_dim["gint_h"])
+                            _associar_param_elemento(fdoc, inst_gint, u"Offset_Face_Y", p_dim["mpos"])
+                            fdoc.Regenerate()
+                            _alinhar_instancia_xy(fdoc, v_plan, inst_gint, rp_cx, rp_cy)
+
+                        inst_gext = _inserir_instancia_aninhada(fdoc, XYZ.Zero, sym_guarn, v_plan=v_plan)
+                        if inst_gext is not None:
+                            try:
+                                eixo_z = Line.CreateBound(XYZ.Zero, XYZ(0.0, 0.0, 1.0))
+                                ElementTransformUtils.RotateElement(fdoc, inst_gext.Id, eixo_z, math.pi)
+                            except Exception:
+                                pass
+                            _associar_tipo_instancia_aninhada(fdoc, inst_gext, p_tipo_gext)
+                            _associar_visibilidade(fdoc, inst_gext, p_vis_gext)
+                            _associar_param_elemento(fdoc, inst_gext, u"Material da Estrutura", p_mat_bat)
+                            _associar_param_elemento(fdoc, inst_gext, u"Largura da Guarnição", p_dim["gw"])
+                            _associar_param_elemento(fdoc, inst_gext, u"Espessura da Guarnição", p_dim["ge"])
+                            _associar_param_elemento(fdoc, inst_gext, u"Vao_Largura", p_dim["gext_w"])
+                            _associar_param_elemento(fdoc, inst_gext, u"Vao_Altura", p_dim["gext_h"])
+                            _associar_param_elemento(fdoc, inst_gext, u"Offset_Face_Y", p_dim["mpos"])
+                            fdoc.Regenerate()
+                            _alinhar_instancia_xy(fdoc, v_plan, inst_gext, rp_cx, rp_cy)
+
+                    # 3C. Conjunto de Fechadura / Puxador unico alinhado aos planos trigonometricos (XY) e rotacionado internamente
+                    fx_rot_alvo, fy_rot_alvo = plano_0["ferragem_pos"][0], plano_0["ferragem_pos"][1]
+                    if eh_modelo_rot3d:
+                        base_r = 10.0 * FT
+                        ym_f0 = plano_0["ym_folha"]
+                        fw_h0 = met_0["folha_w_ft"]
+                        if modelo in ("lisa", "frisada", "visor"):
+                            x_h0 = -x_folha_h
+                            rp_rot_bx = _criar_rp_x(fdoc, None, v_plan, rp_folha_e, x_h0 - base_r, ext_d["base_off_rot"], x_h0)
+                            rp_rot_by = _criar_rp_y(fdoc, v_plan, rp_fech_y, ym_f0 - base_r, ext_d["base_off_rot"], ym_f0)
+                            rp_fech_x = _criar_rp_x(fdoc, None, v_plan, rp_rot_bx, x_h0 + fw_h0, ext_d["rot3d_tip_x"], x_h0 - base_r)
+                            rp_fech_y = _criar_rp_y(fdoc, v_plan, rp_rot_by, ym_f0, ext_d["rot3d_tip_y"], ym_f0 - base_r)
+                            fx_rot_alvo = x_h0 + fw_h0
+                        elif modelo == "balcao_giro_2f":
+                            fresta_h0 = met_0["fresta_ft"] * 0.5
+                            x_he = -(fresta_h0 + fw_h0)
+                            rp_bg_x1 = _criar_rp_x(fdoc, None, v_plan, rp_cx, -fresta_h0, ext_d["meia_fresta"], 0.0)
+                            rp_bg_he = _criar_rp_x(fdoc, None, v_plan, rp_bg_x1, x_he, p_dim["fw"], -fresta_h0)
+                            rp_bg_bxe = _criar_rp_x(fdoc, None, v_plan, rp_bg_he, x_he - base_r, ext_d["base_off_rot"], x_he)
+                            rp_bg_by = _criar_rp_y(fdoc, v_plan, rp_fech_y, ym_f0 - base_r, ext_d["base_off_rot"], ym_f0)
+                            rp_fech_x = _criar_rp_x(fdoc, None, v_plan, rp_bg_bxe, -fresta_h0, ext_d["rot3d_tip_x"], x_he - base_r)
+                            rp_fech_y = _criar_rp_y(fdoc, v_plan, rp_bg_by, ym_f0, ext_d["rot3d_tip_y"], ym_f0 - base_r)
+                            fx_rot_alvo = -fresta_h0
+                        elif modelo in ("camarao_2f", "camarao_4f"):
+                            x_ce0 = -x_livre_h + met_0["folga_inst"]
+                            rp_cam_e0 = _criar_rp_x(fdoc, None, v_plan, rp_livre_e, x_ce0, p_dim["finst"], -x_livre_h)
+                            rp_cam_bxe = _criar_rp_x(fdoc, None, v_plan, rp_cam_e0, x_ce0 - base_r, ext_d["base_off_rot"], x_ce0)
+                            rp_cam_by = _criar_rp_y(fdoc, v_plan, rp_cy, -base_r, ext_d["base_off_rot"], 0.0)
+                            rp_fech_x = _criar_rp_x(fdoc, None, v_plan, rp_cam_bxe, x_ce0 + 2.0 * fw_h0, ext_d["rot3d_fim_x"], x_ce0 - base_r)
+                            rp_fech_y = _criar_rp_y(fdoc, v_plan, rp_cam_by, 0.0, ext_d["rot3d_fim_y"], -base_r)
+                            fx_rot_alvo = x_ce0 + 2.0 * fw_h0
+                            fy_rot_alvo = 0.0
+                        fdoc.Regenerate()
+
+                    alvos_ferragem = [((fx_rot_alvo, fy_rot_alvo, plano_0["ferragem_pos"][2]), float(plano_0.get("ferragem_rot_z", 0.0)), rp_fech_x, rp_fech_y)]
+                    if modelo in ("correr_2f", "balcao_correr_2f") and rp_fech_y_esq is not None:
+                        pos_fech_esq = plano_0.get("ferragem_pos_esq") or (-x_livre_h, -2.2 * CM, plano_0["ferragem_pos"][2])
+                        alvos_ferragem.append((pos_fech_esq, math.pi, rp_livre_e, rp_fech_y_esq))
+                    for (fx, fy, fz), rot_f, rp_fx_i, rp_fy_i in alvos_ferragem:
+                        pt_f0 = XYZ(fx, fy, 0.0)
+                        inst_fech = _inserir_instancia_aninhada(fdoc, pt_f0, sym_fech_padrao, v_plan=v_plan)
+                        if inst_fech is not None:
+                            if abs(rot_f) > 1e-4:
+                                try:
+                                    eixo_zf = Line.CreateBound(pt_f0, XYZ(fx, fy, 1.0))
+                                    ElementTransformUtils.RotateElement(fdoc, inst_fech.Id, eixo_zf, rot_f)
+                                except Exception:
+                                    pass
+                            _associar_visibilidade(fdoc, inst_fech, p_vis_fech)
+                            _associar_tipo_instancia_aninhada(fdoc, inst_fech, p_tipo_fech)
+                            _associar_param_elemento(fdoc, inst_fech, u"Material da Ferragem", p_mat_fer)
+                            if eh_modelo_rot3d and ext_d.get("ang_3d") is not None:
+                                _associar_param_elemento(fdoc, inst_fech, u"Ângulo de Abertura 3D", ext_d.get("ang_3d"))
+                            ok_h = _associar_param_elemento(
+                                fdoc, inst_fech, BuiltInParameter.INSTANCE_FREE_HOST_OFFSET_PARAM, p_dim["hmac"]
+                            )
+                            if not ok_h:
+                                bip_elev = getattr(BuiltInParameter, "INSTANCE_ELEVATION_PARAM", None)
+                                if bip_elev is not None:
+                                    ok_h = _associar_param_elemento(fdoc, inst_fech, bip_elev, p_dim["hmac"])
+                            if not ok_h and abs(fz) > 1e-4:
+                                try:
+                                    ElementTransformUtils.MoveElement(fdoc, inst_fech.Id, XYZ(0.0, 0.0, float(fz)))
+                                except Exception:
+                                    pass
+                            fdoc.Regenerate()
+                            _alinhar_instancia_xy(fdoc, v_plan, inst_fech, rp_fx_i, rp_fy_i)
+
+                    # 3D. Abertura 2D em Planta parametrica unica (sem poluir Construcao)
+                    if modelo in ("lisa", "frisada", "visor"):
+                        pt_ab = XYZ(plano_0["x_l0"], plano_0["by1"], 0.0)
+                        rp_ab_x, rp_ab_y = rp_folha_e, rp_forra_int
+                    elif modelo == "balcao_giro_2f":
+                        pt_ab = XYZ(0.0, plano_0["by1"], 0.0)
+                        rp_ab_x, rp_ab_y = rp_cx, rp_forra_int
+                    elif modelo == "pivotante":
+                        pt_ab = XYZ(-x_folha_h + met_0["recuo_pivo_ft"], 0.0, 0.0)
+                        rp_ab_x, rp_ab_y = rp_pivo_x, rp_cy
+                    else:
+                        pt_ab = XYZ.Zero
+                        rp_ab_x, rp_ab_y = rp_cx, rp_cy
+
+                    inst_abert = _inserir_instancia_aninhada(fdoc, pt_ab, sym_abert, v_plan=v_plan)
+                    if inst_abert is not None:
+                        _associar_visibilidade(fdoc, inst_abert, p_vis_abert)
+                        _associar_param_elemento(fdoc, inst_abert, u"Material do Painel", p_mat_fol)
+                        _associar_param_elemento(fdoc, inst_abert, u"Material do Visor", p_mat_vid)
+                        _associar_param_elemento(fdoc, inst_abert, u"Folha_Largura", p_dim["fw"])
+                        _associar_param_elemento(fdoc, inst_abert, u"Espessura da Folha", p_dim["ft"])
+                        if eh_modelo_rot3d and ext_d.get("ang_2d") is not None:
+                            _associar_param_elemento(fdoc, inst_abert, u"Ângulo de Abertura 2D", ext_d.get("ang_2d"))
+                        if modelo == "pivotante":
+                            _associar_param_elemento(fdoc, inst_abert, u"Recuo do Pivô", ext_d.get("pivo"))
+                        elif modelo == "correr":
+                            _associar_param_elemento(fdoc, inst_abert, u"Forra_Meia_Pos", p_dim["mpos"])
+                            _associar_param_elemento(fdoc, inst_abert, u"Afastamento da Folha", ext_d.get("afast_folha"))
+                            _associar_param_elemento(fdoc, inst_abert, u"Espessura do Marco", p_dim["bw"])
+                            _associar_param_elemento(fdoc, inst_abert, u"Bando_Ext_Y", ext_d.get("bando_y_out"))
+                        elif modelo in ("correr_2f", "balcao_correr_2f"):
+                            _associar_param_elemento(fdoc, inst_abert, u"Vao_Largura", fp_w)
+                            _associar_param_elemento(fdoc, inst_abert, u"Transpasse Central", ext_d.get("transpasse"))
+                            _associar_param_elemento(fdoc, inst_abert, u"Largura da Moldura da Folha", ext_d.get("mold_2f"))
+                            _associar_param_elemento(fdoc, inst_abert, u"Largura da Travessa", ext_d.get("trav_grid"))
+                        elif modelo == "balcao_giro_2f":
+                            _associar_param_elemento(fdoc, inst_abert, u"Largura da Moldura da Folha", ext_d.get("mold_2f"))
+                            _associar_param_elemento(fdoc, inst_abert, u"Largura da Travessa", ext_d.get("trav_grid"))
+                        elif modelo in ("camarao_2f", "camarao_4f"):
+                            _associar_param_elemento(fdoc, inst_abert, u"Vao_Largura", fp_w)
+                        fdoc.Regenerate()
+                        _alinhar_instancia_xy(fdoc, v_plan, inst_abert, rp_ab_x, rp_ab_y)
+
+                # Fallback in-place caso o template de Modelo Generico Metrico nao exista no PC
+                if not usou_aninhadas:
+                    for item_g in plano_0.get("guarnicoes_chanfro_45", []):
+                        ex = _criar_extrusao_poligono_xz(fdoc, item_g["pts_xz"], item_g["y0"], item_g["y1"])
+                        modo_g = "corte_alto" if item_g["peca"] == "vert" else "ocultar_planta_alto"
+                        _aplicar_mat_e_subcat(fdoc, ex, p_mat_bat, mat_painel, sub_frame, modo_planta=modo_g)
+                        _associar_visibilidade(fdoc, ex, p_vis_gint if item_g["lado"] == "int" else p_vis_gext)
+                    _desenhar_simbologia_planta_2d(
+                        fdoc, v_plan, plano_0["simbologia_2d"], sub_panel, sub_swing_dashed, p_vis_planta=p_vis_abert
+                    )
+                    furos_lista = plano_0.get("folhas_com_furo") or (
+                        [plano_0["folha_com_furo"]] if plano_0.get("folha_com_furo") is not None else []
+                    )
+                    if furos_lista:
+                        for furo in furos_lista:
+                            ex = _criar_extrusao_xz_com_furo(
+                                fdoc, furo[0], furo[1], furo[4], furo[5], furo[6], furo[7], furo[8], furo[9], furo[2], furo[3]
+                            )
+                            _aplicar_mat_e_subcat(fdoc, ex, p_mat_fol, mat_painel, sub_panel, modo_planta="ocultar_total")
+                    else:
+                        for cx in plano_0["folha"]:
+                            ex = _criar_extrusao_xz(fdoc, *cx[:6])
+                            _aplicar_mat_e_subcat(fdoc, ex, p_mat_fol, mat_painel, sub_panel, modo_planta="ocultar_total")
+                    for cx in plano_0["vidro"]:
+                        ex = _criar_extrusao_xz(fdoc, *cx[:6])
+                        _aplicar_mat_e_subcat(fdoc, ex, p_mat_vid, mat_vidro, sub_glass, modo_planta="ocultar_total")
+                    for m_poly in plano_0.get("molduras_visor", []):
+                        ex_m = _criar_extrusao_poligono_xz(fdoc, m_poly["pts_xz"], m_poly["y0"], m_poly["y1"])
+                        _aplicar_mat_e_subcat(fdoc, ex_m, p_mat_fol, mat_painel, sub_panel, modo_planta="ocultar_total")
+                    exs_f = _construir_pecas_ferragem(fdoc, plano_0.get("ferragem", []), p_mat_fer, mat_cromado)
+                    for ex_f in exs_f:
+                        _associar_visibilidade(fdoc, ex_f, p_vis_fech)
+
+                # Fase D: Configura cotas nominais fechadas, defaults construtivos e seletores em cada FamilyType
+                for info_k in planos_por_tipo:
+                    ft_obj = mapa_tipos.get(info_k["t_nome"])
+                    if ft_obj is not None:
+                        try:
+                            fm.CurrentType = ft_obj
+                        except Exception:
+                            pass
+                    met_k = info_k["plano"]["metricas"]
+
+                    if fp_w is not None:
+                        try:
+                            fm.Set(fp_w, float(met_k["w_livre_ft"] if info_abert["revinculou_w"] else met_k["w_bruto_ft"]))
+                        except Exception:
+                            pass
+                    if fp_h is not None:
+                        try:
+                            fm.Set(fp_h, float(met_k["h_livre_ft"] if info_abert["revinculou_h"] else met_k["h_bruto_ft"]))
+                        except Exception:
+                            pass
+
+                    for fp_def, val_def in p_dim.get("_defaults", []):
+                        try:
+                            fm.Set(fp_def, val_def)
+                        except Exception:
+                            pass
+
+                    for p_m, m_obj in [
+                        (p_mat_bat, mat_painel),
+                        (p_mat_fol, mat_painel),
+                        (p_mat_vid, mat_vidro),
+                        (p_mat_fer, mat_cromado),
+                    ]:
+                        if p_m is not None and m_obj is not None:
+                            try:
+                                fm.Set(p_m, m_obj.Id)
+                            except Exception:
+                                pass
+
+                    for p_b, val_b in [
+                        (p_vis_gext, incluir_g),
+                        (p_vis_gint, incluir_g_int),
+                        (p_vis_fech, True),
+                        (p_vis_abert, True),
+                        (p_vis_proj, True),
+                    ]:
+                        if p_b is not None:
+                            try:
+                                fm.Set(p_b, 1 if val_b else 0)
+                            except Exception:
+                                pass
+
+                    if usou_aninhadas:
+                        for fp_sel, sym_sel in [
+                            (p_tipo_folha, sym_painel),
+                            (p_tipo_fech, sym_fech_padrao),
+                            (p_tipo_gint, sym_guarn),
+                            (p_tipo_gext, sym_guarn),
+                        ]:
+                            if fp_sel is not None and sym_sel is not None:
+                                try:
+                                    fm.Set(fp_sel, sym_sel.Id)
+                                except Exception:
+                                    pass
+
+            else:
+                janelas_flags = []
+                for w_t, h_t in tipos_unicos:
+                    slug = _slug_tipo_esquadria(w_t, h_t)
+                    p_ativo_j = (
+                        _criar_param_booleano(fdoc, u"Ativo_" + slug, "other", valor_padrao=False)
+                        if multi
+                        else None
+                    )
+                    janelas_flags.append((w_t, h_t, _nome_tipo_esquadria(w_t, h_t), p_ativo_j))
+
+                mapa_tipos = _preparar_tipos_familia(fm, nomes_tipos)
+                janelas_info = []
+                for w_t, h_t, t_nome, p_ativo_j in janelas_flags:
+                    ft_obj = mapa_tipos.get(t_nome)
+                    if ft_obj is not None:
+                        try:
+                            fm.CurrentType = ft_obj
+                        except Exception:
+                            pass
+                    _definir_dimensoes_tipo(
+                        fdoc, categoria, w_t, h_t, sill_m=sill_m, w_bruto_ft=w_t * FT, h_bruto_ft=h_t * FT
+                    )
+                    fdoc.Regenerate()
+                    plano_d = _planejar_caixas_janela(
+                        w_t, h_t, sill_m=op["sill_m"], modelo=modelo,
+                        perfil_cm=op["batente_cm"], prof_marco_cm=prof_uso_cm,
+                    )
+                    for cx in plano_d["batente"]:
+                        ex = _criar_extrusao_xz(fdoc, *cx[:6])
+                        _aplicar_mat_e_subcat(fdoc, ex, p_mat_bat, mat_painel, sub_frame, modo_planta="normal")
+                        _associar_visibilidade(fdoc, ex, p_ativo_j)
+                    for cx in plano_d["folha"]:
+                        ex = _criar_extrusao_xz(fdoc, *cx[:6])
+                        _aplicar_mat_e_subcat(fdoc, ex, p_mat_fol, mat_painel, sub_panel, modo_planta="normal")
+                        _associar_visibilidade(fdoc, ex, p_ativo_j)
+                    for cx in plano_d["vidro"]:
+                        ex = _criar_extrusao_xz(fdoc, *cx[:6])
+                        _aplicar_mat_e_subcat(fdoc, ex, p_mat_vid, mat_vidro, sub_glass, modo_planta="normal")
+                        _associar_visibilidade(fdoc, ex, p_ativo_j)
+                    janelas_info.append({"w_t": w_t, "h_t": h_t, "t_nome": t_nome, "p_ativo": p_ativo_j})
+
+                for idx_k, j_k in enumerate(janelas_info):
+                    ft_obj = mapa_tipos.get(j_k["t_nome"])
+                    if ft_obj is not None:
+                        try:
+                            fm.CurrentType = ft_obj
+                        except Exception:
+                            pass
+                    _definir_dimensoes_tipo(
+                        fdoc, categoria, j_k["w_t"], j_k["h_t"], sill_m=sill_m,
+                        w_bruto_ft=j_k["w_t"] * FT, h_bruto_ft=j_k["h_t"] * FT,
+                    )
+                    for p_m, m_obj in [(p_mat_bat, mat_painel), (p_mat_fol, mat_painel), (p_mat_vid, mat_vidro)]:
+                        if p_m is not None and m_obj is not None:
+                            try:
+                                fm.Set(p_m, m_obj.Id)
+                            except Exception:
+                                pass
+                    if multi:
+                        for idx_j, j_j in enumerate(janelas_info):
+                            if j_j["p_ativo"] is not None:
+                                try:
+                                    fm.Set(j_j["p_ativo"], 1 if idx_j == idx_k else 0)
+                                except Exception:
+                                    pass
+
+            # Seleciona tipo padrao ativo antes de salvar
+            for nm_pref in nomes_tipos:
+                if any(k in nm_pref for k in ("80x210", "100x210", "160x210", "150x120")):
+                    ft_pref = mapa_tipos.get(nm_pref)
+                    if ft_pref is not None:
+                        try:
+                            fm.CurrentType = ft_pref
+                        except Exception:
+                            pass
+                    break
+
+            fdoc.Regenerate()
+            t.Commit()
+
+        save_opts = SaveAsOptions()
+        save_opts.OverwriteExistingFile = True
+        fdoc.SaveAs(out_path, save_opts)
+    finally:
+        fdoc.Close(False)
+
+
+def _construir_familia_rfa(
+    app,
+    rft_path,
+    out_path,
+    categoria,
+    modelo,
+    w_t,
+    h_t,
+    op,
+    rft_gen=None,
+):
+    return _construir_familia_rfa_multitipo(
+        app, rft_path, out_path, categoria, modelo, [(w_t, h_t)], op, rft_gen=rft_gen
+    )
+
+
+# ==============================================================================
+# INTERFACE WPF
+# ==============================================================================
+
+XAML_ESQUADRIAS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="AutoBIM - Gerador Paramétrico de Esquadrias"
+        Width="1060" Height="780" MinWidth="920" MinHeight="650"
+        WindowStartupLocation="CenterScreen" Background="#F8FAFC">
+    <Window.Resources>
+        <Style x:Key="SecTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="#64748B"/>
+            <Setter Property="Margin" Value="0,10,0,6"/>
+        </Style>
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="#334155"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="PillBtn" TargetType="Button">
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="Foreground" Value="#334155"/>
+            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="Margin" Value="0,0,6,6"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="14" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="HeaderPill" TargetType="Button">
+            <Setter Property="Background" Value="#1E293B"/>
+            <Setter Property="Foreground" Value="#CBD5E1"/>
+            <Setter Property="BorderBrush" Value="#334155"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="14,6"/>
+            <Setter Property="Margin" Value="6,0,0,0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="15" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="PrimaryCta" TargetType="Button">
+            <Setter Property="Background" Value="#0284C7"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="18,8"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="16" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SecondaryCta" TargetType="Button">
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="Foreground" Value="#0F172A"/>
+            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="14,7"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1" CornerRadius="16" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="LinkBtn" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#0284C7"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="2,1"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Barra Superior AutoBIM -->
+        <Border Grid.Row="0" Background="#0F172A" Padding="18,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="Gerador Paramétrico de Esquadrias" FontSize="17" FontWeight="Bold" Foreground="#F8FAFC"/>
+                    <TextBlock Text="Famílias aninhadas multitipo com parâmetros editáveis, chanfro 45°, máscara 2D e projeção ABNT." FontSize="11.5" Foreground="#94A3B8" Margin="0,2,0,0"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="btn_cat_porta" Content="Portas (10)" Style="{StaticResource HeaderPill}"/>
+                    <Button x:Name="btn_cat_janela" Content="Janelas (4)" Style="{StaticResource HeaderPill}"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Corpo Principal em 2 Colunas -->
+        <Grid Grid.Row="1" Margin="18,12,18,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="16"/>
+                <ColumnDefinition Width="455"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- COLUNA ESQUERDA: Formulario Contextual ou Galeria Visual de Modelos -->
+            <Grid Grid.Column="0">
+
+                <!-- MODO 1: Formulario Principal -->
+                <ScrollViewer x:Name="scr_formulario" VerticalScrollBarVisibility="Auto" Padding="0,0,8,0">
+                    <StackPanel>
+
+                        <!-- Card 1: Modelo, Acabamento e Ferragem -->
+                        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="MODELO E ACABAMENTO" Style="{StaticResource SecTitle}" Margin="0,0,0,8"/>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="108"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Modelo:" Style="{StaticResource FieldLabel}"/>
+                                    <Button x:Name="btn_abrir_galeria" Grid.Column="1" Height="48" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" Cursor="Hand" HorizontalContentAlignment="Stretch" Padding="6,4">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Width="38" Height="38" CornerRadius="5" BorderBrush="#CBD5E1" BorderThickness="1" Background="#F8FAFC" Margin="0,0,10,0">
+                                                <Image x:Name="img_modelo_atual" Stretch="Uniform"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                <TextBlock x:Name="lbl_modelo_atual" Text="Giro - 1 Folha Lisa" FontSize="12.5" FontWeight="SemiBold" Foreground="#0F172A"/>
+                                                <TextBlock x:Name="lbl_modelo_grupo" Text="Portas de Giro · Clique para abrir a galeria visual" FontSize="10.5" Foreground="#64748B"/>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Text="▾" FontSize="14" Foreground="#475569" VerticalAlignment="Center" Margin="6,0,4,0"/>
+                                        </Grid>
+                                    </Button>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="108"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Acabamento:" Style="{StaticResource FieldLabel}"/>
+                                    <StackPanel Grid.Column="1">
+                                        <WrapPanel x:Name="pnl_amostras_acab" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="lbl_acab_atual" Text="AutoBIM - Madeira Nogueira" FontSize="11" Foreground="#475569" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid x:Name="pnl_ferragem">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="108"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Ferragem:" Style="{StaticResource FieldLabel}"/>
+                                    <ComboBox x:Name="cb_macaneta" Grid.Column="1" Height="27" VerticalContentAlignment="Center"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Card 2: Dimensoes do Vao Livre -->
+                        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="DIMENSÕES DO VÃO LIVRE (CM)" Style="{StaticResource SecTitle}" Margin="0,0,0,8"/>
+                                <CheckBox x:Name="ck_cat_padrao" Content="Gerar catálogo padrão (70 / 80 / 90 × 210 cm)" IsChecked="True" Margin="0,0,0,6" FontSize="12"/>
+                                <CheckBox x:Name="ck_custom" Content="Incluir medida personalizada:" Margin="0,0,0,6" FontSize="12"/>
+                                <WrapPanel Margin="20,0,0,2">
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,12,4">
+                                        <TextBlock Text="Largura (cm):" Style="{StaticResource FieldLabel}" Margin="0,0,6,0"/>
+                                        <TextBox x:Name="tb_w" Text="80" Width="62" Height="26" VerticalContentAlignment="Center" Padding="5,0"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,12,4">
+                                        <TextBlock Text="Altura (cm):" Style="{StaticResource FieldLabel}" Margin="0,0,6,0"/>
+                                        <TextBox x:Name="tb_h" Text="210" Width="62" Height="26" VerticalContentAlignment="Center" Padding="5,0"/>
+                                    </StackPanel>
+                                    <StackPanel x:Name="pnl_peitoril" Orientation="Horizontal" Margin="0,0,0,4" Visibility="Collapsed">
+                                        <TextBlock Text="Peitoril (cm):" Style="{StaticResource FieldLabel}" Margin="0,0,6,0"/>
+                                        <TextBox x:Name="tb_sill" Text="110" Width="62" Height="26" VerticalContentAlignment="Center" Padding="5,0"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Card 3: Parametros Construtivos e Saida -->
+                        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,0,0,6">
+                            <StackPanel>
+                                <TextBlock Text="PARÂMETROS CONSTRUTIVOS (CM) E SAÍDA (.RFA)" Style="{StaticResource SecTitle}" Margin="0,0,0,8"/>
+
+                                <Grid Margin="0,0,0,7">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="195"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Folha × Alt. Maçaneta (cm):" Style="{StaticResource FieldLabel}"/>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <TextBox x:Name="tb_folha" Text="3,5" Width="62" Height="26" VerticalContentAlignment="Center" Padding="5,0" Margin="0,0,8,0"/>
+                                        <TextBlock Text="×" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"/>
+                                        <TextBox x:Name="tb_alt_mac" Text="110" Width="62" Height="26" VerticalContentAlignment="Center" Padding="5,0"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,7">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="195"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Marco: Esp. × Larg. Forra (cm):" Style="{StaticResource FieldLabel}"/>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <TextBox x:Name="tb_bw" Text="3,0" Width="62" Height="26" VerticalContentAlignment="Center" Padding="5,0" Margin="0,0,8,0"/>
+                                        <TextBlock Text="×" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"/>
+                                        <TextBox x:Name="tb_bd" Text="15,0" Width="62" Height="26" VerticalContentAlignment="Center" Padding="5,0"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid x:Name="pnl_guarnicao" Margin="0,0,0,7">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="195"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox x:Name="ck_guarnicao" Grid.Column="0" Content="Guarnição (Larg × Esp cm):" IsChecked="True" VerticalAlignment="Center" FontSize="12"/>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <TextBox x:Name="tb_gw" Text="4,0" Width="62" Height="26" VerticalContentAlignment="Center" Padding="5,0" Margin="0,0,8,0"/>
+                                        <TextBlock Text="×" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"/>
+                                        <TextBox x:Name="tb_ge" Text="1,0" Width="62" Height="26" VerticalContentAlignment="Center" Padding="5,0"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid x:Name="pnl_visor" Margin="0,0,0,7" Visibility="Collapsed">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="195"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Visor (Larg × Alt × Peit cm):" Style="{StaticResource FieldLabel}"/>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <TextBox x:Name="tb_vw" Text="45" Width="50" Height="26" VerticalContentAlignment="Center" Padding="5,0" Margin="0,0,6,0"/>
+                                        <TextBlock Text="×" Style="{StaticResource FieldLabel}" Margin="0,0,6,0"/>
+                                        <TextBox x:Name="tb_vh" Text="55" Width="50" Height="26" VerticalContentAlignment="Center" Padding="5,0" Margin="0,0,6,0"/>
+                                        <TextBlock Text="Peit:" Style="{StaticResource FieldLabel}" Margin="0,0,6,0"/>
+                                        <TextBox x:Name="tb_vp" Text="135" Width="50" Height="26" VerticalContentAlignment="Center" Padding="5,0"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid x:Name="pnl_pivotante" Margin="0,0,0,7" Visibility="Collapsed">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="195"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Pivotante (Pivô × Puxador cm):" Style="{StaticResource FieldLabel}"/>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <TextBox x:Name="tb_pivo" Text="15" Width="55" Height="26" VerticalContentAlignment="Center" Padding="5,0" Margin="0,0,8,0"/>
+                                        <TextBlock Text="×" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"/>
+                                        <TextBox x:Name="tb_pux" Text="100" Width="55" Height="26" VerticalContentAlignment="Center" Padding="5,0"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid x:Name="pnl_balcao" Margin="0,0,0,7" Visibility="Collapsed">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="195"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Balcão Grid (Col × Lin × Mold):" Style="{StaticResource FieldLabel}"/>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <TextBox x:Name="tb_grid_h" Text="2" Width="50" Height="26" VerticalContentAlignment="Center" Padding="5,0" Margin="0,0,6,0"/>
+                                        <TextBlock Text="×" Style="{StaticResource FieldLabel}" Margin="0,0,6,0"/>
+                                        <TextBox x:Name="tb_grid_v" Text="5" Width="50" Height="26" VerticalContentAlignment="Center" Padding="5,0" Margin="0,0,6,0"/>
+                                        <TextBlock Text="Mold:" Style="{StaticResource FieldLabel}" Margin="0,0,6,0"/>
+                                        <TextBox x:Name="tb_mold_balc" Text="10" Width="50" Height="26" VerticalContentAlignment="Center" Padding="5,0"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Border Height="1" Background="#E2E8F0" Margin="0,4,0,8"/>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="195"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Pasta para salvar .rfa:" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="tb_dir" Grid.Column="1" Height="26" VerticalContentAlignment="Center" Padding="5,0" Margin="0,0,6,0"/>
+                                    <Button x:Name="btn_dir" Grid.Column="2" Content="Procurar..." Style="{StaticResource SecondaryCta}" Padding="10,4"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- MODO 2: Galeria Visual de Modelos -->
+                <Border x:Name="brd_galeria_modelos" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14" Visibility="Collapsed">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Escolha o modelo de esquadria" FontSize="15" FontWeight="Bold" Foreground="#0F172A" VerticalAlignment="Center"/>
+                            <Button x:Name="btn_fechar_galeria" Grid.Column="1" Content="Fechar" Style="{StaticResource SecondaryCta}" Padding="14,5"/>
+                        </Grid>
+
+                        <Border Grid.Row="1" Background="#F8FAFC" BorderBrush="#0284C7" BorderThickness="1.5" CornerRadius="8" Padding="8,4" Margin="0,0,0,10">
+                            <TextBox x:Name="txt_busca_modelo" BorderThickness="0" Background="Transparent" FontSize="12.5" VerticalContentAlignment="Center" ToolTip="Digite para filtrar os modelos pelo nome"/>
+                        </Border>
+
+                        <WrapPanel x:Name="pnl_filtros_grupo" Grid.Row="2" Margin="0,0,0,8"/>
+
+                        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="pnl_cards_galeria"/>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- COLUNA DIREITA: VAI SER CRIADO + PREVIA AO VIVO (rolavel) -->
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
+                <StackPanel>
+
+                    <!-- Card VAI SER CRIADO -->
+                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="VAI SER CRIADO" FontSize="11" FontWeight="Bold" Foreground="#64748B" Margin="0,0,0,8"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="68"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Família" FontSize="11.5" Foreground="#64748B" Margin="0,0,0,5"/>
+                                <TextBlock x:Name="lbl_resumo_familia" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Text="" FontSize="11.5" FontWeight="SemiBold" Foreground="#0F172A" TextWrapping="Wrap" Margin="0,0,0,5"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Tipos" FontSize="11.5" Foreground="#64748B" Margin="0,0,0,5"/>
+                                <TextBlock x:Name="lbl_resumo_tipos" Grid.Row="1" Grid.Column="1" Text="" FontSize="11.5" Foreground="#1E293B" TextWrapping="Wrap" Margin="0,0,6,5"/>
+                                <Border Grid.Row="1" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Top" Background="#E0F2FE" CornerRadius="10" Padding="8,2">
+                                    <TextBlock x:Name="lbl_badge_tipos" Text="3 tipos" FontSize="10.5" FontWeight="SemiBold" Foreground="#0369A1"/>
+                                </Border>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Estrutura" FontSize="11.5" Foreground="#64748B" Margin="0,0,0,4"/>
+                                <TextBlock x:Name="lbl_resumo_arq" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Text="" FontSize="11" Foreground="#475569" TextWrapping="Wrap" Margin="0,0,0,4"/>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="Pasta" FontSize="11.5" Foreground="#64748B"/>
+                                <TextBlock x:Name="lbl_resumo_pasta" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Text="" FontSize="10.5" Foreground="#64748B" TextTrimming="CharacterEllipsis"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Card PREVIA AO VIVO -->
+                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14,12">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="PRÉVIA AO VIVO" FontSize="11" FontWeight="Bold" Foreground="#64748B" VerticalAlignment="Center"/>
+                                <Button x:Name="btn_reset_3d" Grid.Column="1" Content="Resetar câmera" Style="{StaticResource LinkBtn}" Visibility="Collapsed"/>
+                            </Grid>
+
+                            <WrapPanel Margin="0,0,0,8">
+                                <Button x:Name="btn_prev_elev" Content="Elevação" Style="{StaticResource PillBtn}"/>
+                                <Button x:Name="btn_prev_planta" Content="Planta 2D" Style="{StaticResource PillBtn}"/>
+                                <Button x:Name="btn_prev_3d" Content="3D Interativo" Style="{StaticResource PillBtn}"/>
+                            </WrapPanel>
+
+                            <Border x:Name="brd_previa_host" Height="360" Background="#F1F5F9" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="4" ClipToBounds="True">
+                                <Grid>
+                                    <Image x:Name="img_previa" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <Grid x:Name="pnl_viewport_3d" Visibility="Collapsed" Background="#F8FAFC">
+                                        <Viewport3D x:Name="vp_3d"/>
+                                        <Border Background="#CC0F172A" CornerRadius="6" Padding="8,3" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,6" IsHitTestVisible="False">
+                                            <TextBlock Text="Arraste: orbitar · Scroll: zoom · Botão direito / Shift+arraste: mover" FontSize="10" Foreground="#F8FAFC"/>
+                                        </Border>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <StackPanel x:Name="pnl_abertura_previa" Margin="0,10,0,0">
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Abertura na prévia:" FontSize="11.5" Foreground="#334155"/>
+                                    <TextBlock x:Name="lbl_abertura_val" Grid.Column="1" Text="Fechada (0%)" FontSize="11.5" FontWeight="SemiBold" Foreground="#0284C7"/>
+                                </Grid>
+                                <Slider x:Name="sld_abertura" Minimum="0" Maximum="100" Value="0" TickFrequency="5" IsSnapToTickEnabled="False"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- Barra Inferior de Acoes -->
+        <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="18,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <CheckBox x:Name="ck_inserir" Grid.Column="0" Content="Carregar no Revit e iniciar inserção após gerar" IsChecked="True" VerticalAlignment="Center" FontSize="12"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button x:Name="btn_cancel" Content="Cancelar" Style="{StaticResource SecondaryCta}" Margin="0,0,8,0"/>
+                    <Button x:Name="btn_ok" Content="Gerar Esquadria" Style="{StaticResource PrimaryCta}"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
+"""
+
+
+PORTA_MODELOS = [
+    ("lisa", u"Porta de Giro - Lisa"),
+    ("frisada", u"Porta de Giro - Frisada"),
+    ("visor", u"Porta de Giro - Com Visor"),
+    ("pivotante", u"Porta Pivotante (com Puxador Barra)"),
+    ("correr", u"Porta de Correr - 1 Folha"),
+    ("correr_2f", u"Porta de Correr - 2 Folhas"),
+    ("camarao_2f", u"Porta Camarão - 2 Folhas"),
+    ("camarao_4f", u"Porta Camarão - 4 Folhas"),
+    ("balcao_giro_2f", u"Porta Balcão de Giro - 2 Folhas (com Grid)"),
+    ("balcao_correr_2f", u"Porta Balcão de Correr - 2 Folhas (com Grid)"),
+]
+
+JANELA_MODELOS = [
+    ("correr_2f", u"Janela de Correr 2 Folhas"),
+    ("maxim_ar", u"Janela Maxim-ar"),
+    ("fixa", u"Janela Fixa / Vidro"),
+    ("basculante", u"Janela Basculante"),
+]
+
+
+_BaseWPFWindowEsq = forms.WPFWindow if (forms is not None and hasattr(forms, "WPFWindow")) else object
+
+
+def _bytes_png_para_bitmap_wpf_esq(png_bytes):
+    if BitmapImage is None or MemoryStream is None or Array is None or Byte is None or not png_bytes:
+        return None
+    arr = Array[Byte](bytearray(png_bytes))
+    ms = MemoryStream(arr)
+    bi = BitmapImage()
+    bi.BeginInit()
+    bi.CacheOption = BitmapCacheOption.OnLoad
+    bi.StreamSource = ms
+    bi.EndInit()
+    bi.Freeze()
+    return bi
+
+
+class GeradorEsquadriasWindow(_BaseWPFWindowEsq):
+    def __init__(self, prefs):
+        forms.WPFWindow.__init__(self, XAML_ESQUADRIAS, literal_string=True)
+        self.confirmado = False
+        self.resultado = None
+        self._suspend_events = True
+
+        self._cat_atual = "porta" if int(prefs.get("eg_cat", 0) or 0) == 0 else "janela"
+        mod_pref = unicode(prefs.get("eg_modelo") or u"").strip()
+        chaves_validas = [m[0] for m in (PORTA_MODELOS if self._cat_atual == "porta" else JANELA_MODELOS)]
+        self._modelo_key = mod_pref if mod_pref in chaves_validas else chaves_validas[0]
+        self._acab_idx = max(0, min(len(ACABAMENTOS_COR) - 1, int(prefs.get("eg_acab", 0) or 0)))
+        self._mac_idx_pref = max(0, min(1, int(prefs.get("eg_mac", 0) or 0)))
+        self._modo_previa = "elevacao"  # "elevacao", "planta", "3d"
+        self._grupo_galeria = u"Todos"
+        self._galeria_populada = False
+        self._botoes_acab = []
+        self._vp3d_ctrl = None
+        self._timer_previa = None
+
+        self.tb_dir.Text = unicode(prefs.get("eg_dir") or DEFAULT_OUT_DIR)
+        self.tb_w.Text = _migrar_para_cm_texto(prefs.get("eg_w"), u"80")
+        self.tb_h.Text = _migrar_para_cm_texto(prefs.get("eg_h"), u"210")
+        self.tb_sill.Text = _migrar_para_cm_texto(prefs.get("eg_sill"), u"110")
+        self.tb_folha.Text = unicode(prefs.get("eg_folha", u"3,5"))
+        self.tb_alt_mac.Text = _migrar_para_cm_texto(prefs.get("eg_hmac"), u"110")
+        self.tb_bw.Text = unicode(prefs.get("eg_bw", u"3,0"))
+        self.tb_bd.Text = unicode(prefs.get("eg_bd", u"15,0"))
+        self.ck_guarnicao.IsChecked = bool(prefs.get("eg_guarn", True))
+        self.tb_gw.Text = unicode(prefs.get("eg_gw", u"4,0"))
+        self.tb_ge.Text = unicode(prefs.get("eg_ge", u"1,0"))
+        self.tb_vw.Text = unicode(prefs.get("eg_vw", u"45"))
+        self.tb_vh.Text = unicode(prefs.get("eg_vh", u"55"))
+        self.tb_vp.Text = unicode(prefs.get("eg_vp", u"135"))
+        self.tb_pivo.Text = unicode(prefs.get("eg_pivo", u"15"))
+        self.tb_pux.Text = unicode(prefs.get("eg_pux", u"100"))
+        self.tb_grid_h.Text = unicode(prefs.get("eg_grid_cols", u"2"))
+        self.tb_grid_v.Text = unicode(prefs.get("eg_grid_rows", u"5"))
+        self.tb_mold_balc.Text = unicode(prefs.get("eg_balcao_mold", u"10"))
+
+        self._construir_amostras_acabamento()
+        self._inicializar_viewport_3d()
+        self._inicializar_timer_previa()
+        self._conectar_eventos()
+
+        self._suspend_events = False
+        self._atualizar_estados_campos()
+        self._atualizar_cabecalho_modelo()
+        self._atualizar_estilos_pilulas()
+        self._atualizar_resumo_e_previa()
+
+    def _inicializar_viewport_3d(self):
+        try:
+            from Snippets._viewport3d_wpf import ControladorViewport3D
+            self._vp3d_ctrl = ControladorViewport3D(self.vp_3d, host_element=self.pnl_viewport_3d)
+        except Exception:
+            self._vp3d_ctrl = None
+
+    def _inicializar_timer_previa(self):
+        if DispatcherTimer is None or TimeSpan is None:
+            return
+        try:
+            self._timer_previa = DispatcherTimer()
+            self._timer_previa.Interval = TimeSpan.FromMilliseconds(120)
+            self._timer_previa.Tick += self._on_timer_previa_tick
+        except Exception:
+            self._timer_previa = None
+
+    def _on_timer_previa_tick(self, s, e):
+        if self._timer_previa is not None:
+            self._timer_previa.Stop()
+        self._atualizar_resumo_e_previa()
+
+    def _agendar_previa(self):
+        if self._suspend_events:
+            return
+        if self._timer_previa is not None:
+            self._timer_previa.Stop()
+            self._timer_previa.Start()
+        else:
+            self._atualizar_resumo_e_previa()
+
+    def _conectar_eventos(self):
+        self.btn_cat_porta.Click += lambda s, e: self._selecionar_categoria("porta")
+        self.btn_cat_janela.Click += lambda s, e: self._selecionar_categoria("janela")
+        self.btn_abrir_galeria.Click += self._on_abrir_galeria
+        self.btn_fechar_galeria.Click += self._on_fechar_galeria
+        self.txt_busca_modelo.TextChanged += self._on_busca_modelo_changed
+
+        self.btn_prev_elev.Click += lambda s, e: self._definir_modo_previa("elevacao")
+        self.btn_prev_planta.Click += lambda s, e: self._definir_modo_previa("planta")
+        self.btn_prev_3d.Click += lambda s, e: self._definir_modo_previa("3d")
+        self.btn_reset_3d.Click += self._on_reset_3d
+
+        self.sld_abertura.ValueChanged += self._on_abertura_changed
+        self.cb_macaneta.SelectionChanged += self._on_controle_previa_changed
+        self.ck_cat_padrao.Checked += self._on_controle_previa_changed
+        self.ck_cat_padrao.Unchecked += self._on_controle_previa_changed
+        self.ck_custom.Checked += self._on_controle_previa_changed
+        self.ck_custom.Unchecked += self._on_controle_previa_changed
+        self.ck_guarnicao.Checked += self._on_controle_previa_changed
+        self.ck_guarnicao.Unchecked += self._on_controle_previa_changed
+
+        for tb in (
+            self.tb_w, self.tb_h, self.tb_sill, self.tb_folha, self.tb_alt_mac,
+            self.tb_bw, self.tb_bd, self.tb_gw, self.tb_ge,
+            self.tb_vw, self.tb_vh, self.tb_vp, self.tb_pivo, self.tb_pux,
+            self.tb_grid_h, self.tb_grid_v, self.tb_mold_balc, self.tb_dir,
+        ):
+            tb.TextChanged += self._on_texto_changed
+
+        self.btn_dir.Click += self._on_dir
+        self.btn_cancel.Click += self._on_cancel
+        self.btn_ok.Click += self._on_ok
+
+    def _construir_amostras_acabamento(self):
+        if WpfButton is None or WpfBorder is None or SolidColorBrush is None:
+            return
+        self.pnl_amostras_acab.Children.Clear()
+        self._botoes_acab = []
+        for idx, (_, lbl, rgb) in enumerate(ACABAMENTOS_COR):
+            btn = WpfButton()
+            btn.Width = 30
+            btn.Height = 30
+            btn.Margin = WpfThickness(0, 0, 8, 2)
+            btn.Padding = WpfThickness(0)
+            btn.Cursor = WpfCursors.Hand
+            btn.ToolTip = lbl
+            btn.Background = SolidColorBrush(WpfColor.FromRgb(Byte(rgb[0]), Byte(rgb[1]), Byte(rgb[2])))
+            btn.BorderThickness = WpfThickness(2)
+            btn.Tag = idx
+            btn.Click += self._on_clique_acabamento
+            self.pnl_amostras_acab.Children.Add(btn)
+            self._botoes_acab.append(btn)
+        self._atualizar_destaque_acabamentos()
+
+    def _atualizar_destaque_acabamentos(self):
+        if SolidColorBrush is None or WpfColor is None:
+            return
+        for idx, btn in enumerate(self._botoes_acab):
+            if idx == self._acab_idx:
+                btn.BorderBrush = SolidColorBrush(WpfColor.FromRgb(Byte(2), Byte(132), Byte(199)))
+                btn.BorderThickness = WpfThickness(3)
+            else:
+                btn.BorderBrush = SolidColorBrush(WpfColor.FromRgb(Byte(203), Byte(213), Byte(225)))
+                btn.BorderThickness = WpfThickness(1.5)
+        self.lbl_acab_atual.Text = ACABAMENTOS_COR[self._acab_idx][1]
+
+    def _on_clique_acabamento(self, sender, e):
+        try:
+            self._acab_idx = int(sender.Tag)
+        except Exception:
+            return
+        self._atualizar_destaque_acabamentos()
+        self._atualizar_cabecalho_modelo()
+        self._atualizar_resumo_e_previa()
+
+    def _selecionar_categoria(self, cat):
+        if cat == self._cat_atual:
+            return
+        self._cat_atual = cat
+        chaves = [m[0] for m in (PORTA_MODELOS if cat == "porta" else JANELA_MODELOS)]
+        if self._modelo_key not in chaves:
+            self._modelo_key = chaves[0]
+        self._atualizar_estados_campos()
+        self._atualizar_cabecalho_modelo()
+        self._atualizar_estilos_pilulas()
+        self._atualizar_resumo_e_previa()
+        if self.brd_galeria_modelos.Visibility == WpfVisibility.Visible:
+            self._popular_galeria_modelos()
+
+    def _selecionar_modelo(self, cat, modelo_key):
+        self._cat_atual = cat
+        self._modelo_key = modelo_key
+        self.brd_galeria_modelos.Visibility = WpfVisibility.Collapsed
+        self.scr_formulario.Visibility = WpfVisibility.Visible
+        self._atualizar_estados_campos()
+        self._atualizar_cabecalho_modelo()
+        self._atualizar_estilos_pilulas()
+        self._atualizar_resumo_e_previa()
+
+    def _modelo_atual(self):
+        return self._modelo_key
+
+    def _lista_ferragens_modelo(self, mod):
+        if mod == "pivotante":
+            return PUXADOR_TIPOS
+        if mod in ("correr", "correr_2f", "balcao_correr_2f", "camarao_2f", "camarao_4f"):
+            return CONCHA_TIPOS
+        return FECHADURA_TIPOS
+
+    def _popular_ferragens(self, mod):
+        idx_ant = self.cb_macaneta.SelectedIndex
+        if idx_ant >= 0:
+            self._mac_idx_pref = idx_ant
+        self._suspend_events = True
+        try:
+            self.cb_macaneta.Items.Clear()
+            lista_f = self._lista_ferragens_modelo(mod)
+            for _, lbl_f in lista_f:
+                self.cb_macaneta.Items.Add(lbl_f)
+            self.cb_macaneta.SelectedIndex = max(0, min(len(lista_f) - 1, self._mac_idx_pref))
+        finally:
+            self._suspend_events = False
+
+    def _atualizar_estados_campos(self):
+        eh_porta = (self._cat_atual == "porta")
+        mod = self._modelo_atual()
+        if WpfVisibility is not None:
+            vis_p = WpfVisibility.Visible if eh_porta else WpfVisibility.Collapsed
+            vis_j = WpfVisibility.Visible if not eh_porta else WpfVisibility.Collapsed
+            self.pnl_ferragem.Visibility = vis_p
+            self.pnl_guarnicao.Visibility = vis_p
+            self.pnl_peitoril.Visibility = vis_j
+            self.pnl_visor.Visibility = WpfVisibility.Visible if (eh_porta and mod == "visor") else WpfVisibility.Collapsed
+            self.pnl_pivotante.Visibility = WpfVisibility.Visible if (eh_porta and mod == "pivotante") else WpfVisibility.Collapsed
+            self.pnl_balcao.Visibility = WpfVisibility.Visible if (eh_porta and mod in ("balcao_giro_2f", "balcao_correr_2f")) else WpfVisibility.Collapsed
+            self.pnl_abertura_previa.Visibility = WpfVisibility.Collapsed if (not eh_porta and mod == "fixa") else WpfVisibility.Visible
+
+        self.tb_alt_mac.IsEnabled = eh_porta
+        if eh_porta:
+            self._popular_ferragens(mod)
+            if mod == "pivotante":
+                self.ck_cat_padrao.Content = u"Gerar catálogo padrão (80 / 90 / 100 / 120 × 210 cm)"
+            elif mod in ("correr_2f", "balcao_giro_2f", "balcao_correr_2f"):
+                self.ck_cat_padrao.Content = u"Gerar catálogo padrão (140 / 160 / 200 × 210 cm)"
+            elif mod == "camarao_4f":
+                self.ck_cat_padrao.Content = u"Gerar catálogo padrão (140 / 160 / 180 × 210 cm)"
+            else:
+                self.ck_cat_padrao.Content = u"Gerar catálogo padrão (70 / 80 / 90 × 210 cm)"
+        else:
+            self.ck_cat_padrao.Content = u"Gerar catálogo padrão (120 / 150 / 200 × 120 cm)"
+
+    def _atualizar_cabecalho_modelo(self):
+        from Snippets import _esquadrias_preview as _prev
+        cor_rgb = ACABAMENTOS_COR[self._acab_idx][2]
+        titulo = self._modelo_key
+        grupo = u"Esquadrias"
+        for cat_i, key_i, tit_i, _, grp_i in _prev.CATALOGO_ESQUADRIAS_GALERIA:
+            if cat_i == self._cat_atual and key_i == self._modelo_key:
+                titulo = tit_i
+                grupo = grp_i
+                break
+        self.lbl_modelo_atual.Text = titulo
+        self.lbl_modelo_grupo.Text = u"{} · Clique para escolher na galeria visual".format(grupo)
+        try:
+            png = _prev.gerar_miniatura_modelo_png(self._cat_atual, self._modelo_key, cor_rgb=cor_rgb, tamanho_px=64)
+            bmp = _bytes_png_para_bitmap_wpf_esq(png)
+            if bmp is not None:
+                self.img_modelo_atual.Source = bmp
+        except Exception:
+            pass
+
+    def _aplicar_estilo_pilula(self, btn, ativo, eh_header=False):
+        if btn is None or WpfColor is None or SolidColorBrush is None:
+            return
+        if ativo:
+            btn.Background = SolidColorBrush(WpfColor.FromRgb(Byte(2), Byte(132), Byte(199)))
+            btn.Foreground = SolidColorBrush(WpfColor.FromRgb(Byte(255), Byte(255), Byte(255)))
+            btn.BorderBrush = SolidColorBrush(WpfColor.FromRgb(Byte(2), Byte(132), Byte(199)))
+        elif eh_header:
+            btn.Background = SolidColorBrush(WpfColor.FromRgb(Byte(30), Byte(41), Byte(59)))
+            btn.Foreground = SolidColorBrush(WpfColor.FromRgb(Byte(203), Byte(213), Byte(225)))
+            btn.BorderBrush = SolidColorBrush(WpfColor.FromRgb(Byte(51), Byte(65), Byte(85)))
+        else:
+            btn.Background = SolidColorBrush(WpfColor.FromRgb(Byte(255), Byte(255), Byte(255)))
+            btn.Foreground = SolidColorBrush(WpfColor.FromRgb(Byte(51), Byte(65), Byte(85)))
+            btn.BorderBrush = SolidColorBrush(WpfColor.FromRgb(Byte(203), Byte(213), Byte(225)))
+
+    def _atualizar_estilos_pilulas(self):
+        self._aplicar_estilo_pilula(self.btn_cat_porta, self._cat_atual == "porta", eh_header=True)
+        self._aplicar_estilo_pilula(self.btn_cat_janela, self._cat_atual == "janela", eh_header=True)
+        self._aplicar_estilo_pilula(self.btn_prev_elev, self._modo_previa == "elevacao")
+        self._aplicar_estilo_pilula(self.btn_prev_planta, self._modo_previa == "planta")
+        self._aplicar_estilo_pilula(self.btn_prev_3d, self._modo_previa == "3d")
+
+        if WpfVisibility is not None:
+            eh_3d = (self._modo_previa == "3d")
+            self.img_previa.Visibility = WpfVisibility.Collapsed if eh_3d else WpfVisibility.Visible
+            self.pnl_viewport_3d.Visibility = WpfVisibility.Visible if eh_3d else WpfVisibility.Collapsed
+            self.btn_reset_3d.Visibility = WpfVisibility.Visible if eh_3d else WpfVisibility.Collapsed
+
+    def _definir_modo_previa(self, modo):
+        self._modo_previa = modo
+        self._atualizar_estilos_pilulas()
+        self._atualizar_resumo_e_previa()
+
+    def _on_reset_3d(self, s, e):
+        if self._vp3d_ctrl is not None:
+            self._vp3d_ctrl.resetar_camera()
+
+    def _on_abrir_galeria(self, s, e):
+        self._popular_galeria_modelos()
+        self.scr_formulario.Visibility = WpfVisibility.Collapsed
+        self.brd_galeria_modelos.Visibility = WpfVisibility.Visible
+
+    def _on_fechar_galeria(self, s, e):
+        self.brd_galeria_modelos.Visibility = WpfVisibility.Collapsed
+        self.scr_formulario.Visibility = WpfVisibility.Visible
+
+    def _on_busca_modelo_changed(self, s, e):
+        self._popular_galeria_modelos()
+
+    def _popular_galeria_modelos(self):
+        if WpfButton is None or WpfStackPanel is None or WpfTextBlock is None or WpfWrapPanel is None:
+            return
+        from Snippets import _esquadrias_preview as _prev
+
+        grupos = [u"Todos", u"Portas de Giro", u"Porta Pivotante", u"Portas de Correr", u"Portas Camarão", u"Portas Balcão", u"Janelas"]
+        self.pnl_filtros_grupo.Children.Clear()
+        for grp in grupos:
+            b = WpfButton()
+            b.Content = grp
+            b.Margin = WpfThickness(0, 0, 6, 6)
+            b.Padding = WpfThickness(10, 4, 10, 4)
+            b.FontSize = 11
+            b.Cursor = WpfCursors.Hand
+            b.Tag = grp
+            self._aplicar_estilo_pilula(b, grp == self._grupo_galeria)
+            b.Click += self._on_filtro_grupo_click
+            self.pnl_filtros_grupo.Children.Add(b)
+
+        termo = _sem_acentos_lower(unicode(self.txt_busca_modelo.Text or u"").strip())
+        cor_rgb = ACABAMENTOS_COR[self._acab_idx][2]
+        self.pnl_cards_galeria.Children.Clear()
+
+        por_grupo = {}
+        ordem_grupos = []
+        for cat_i, key_i, tit_i, sub_i, grp_i in _prev.CATALOGO_ESQUADRIAS_GALERIA:
+            if self._grupo_galeria != u"Todos" and grp_i != self._grupo_galeria:
+                continue
+            alvo_busca = _sem_acentos_lower(u"{} {} {}".format(tit_i, sub_i, grp_i))
+            if termo and termo not in alvo_busca:
+                continue
+            if grp_i not in por_grupo:
+                por_grupo[grp_i] = []
+                ordem_grupos.append(grp_i)
+            por_grupo[grp_i].append((cat_i, key_i, tit_i, sub_i))
+
+        for grp_nome in ordem_grupos:
+            hdr = WpfTextBlock()
+            hdr.Text = grp_nome.upper()
+            hdr.FontSize = 11
+            hdr.FontWeight = WpfFontWeights.Bold
+            hdr.Foreground = SolidColorBrush(WpfColor.FromRgb(Byte(100), Byte(116), Byte(139)))
+            hdr.Margin = WpfThickness(0, 6, 0, 6)
+            self.pnl_cards_galeria.Children.Add(hdr)
+
+            wrap = WpfWrapPanel()
+            for cat_i, key_i, tit_i, sub_i in por_grupo[grp_nome]:
+                ativo = (cat_i == self._cat_atual and key_i == self._modelo_key)
+                btn = WpfButton()
+                btn.Width = 172
+                btn.Margin = WpfThickness(0, 0, 8, 8)
+                btn.Padding = WpfThickness(8)
+                btn.Cursor = WpfCursors.Hand
+                btn.HorizontalContentAlignment = WpfHAlign.Stretch
+                btn.Tag = (cat_i, key_i)
+                if ativo:
+                    btn.Background = SolidColorBrush(WpfColor.FromRgb(Byte(240), Byte(249), Byte(255)))
+                    btn.BorderBrush = SolidColorBrush(WpfColor.FromRgb(Byte(2), Byte(132), Byte(199)))
+                    btn.BorderThickness = WpfThickness(2)
+                else:
+                    btn.Background = SolidColorBrush(WpfColor.FromRgb(Byte(255), Byte(255), Byte(255)))
+                    btn.BorderBrush = SolidColorBrush(WpfColor.FromRgb(Byte(226), Byte(232), Byte(240)))
+                    btn.BorderThickness = WpfThickness(1)
+
+                sp = WpfStackPanel()
+                brd_img = WpfBorder()
+                brd_img.Height = 76
+                brd_img.CornerRadius = WpfCornerRadius(6)
+                brd_img.Background = SolidColorBrush(WpfColor.FromRgb(Byte(248), Byte(250), Byte(252)))
+                brd_img.Margin = WpfThickness(0, 0, 0, 6)
+                img = WpfImage()
+                img.Stretch = WpfStretch.Uniform
+                try:
+                    png = _prev.gerar_miniatura_modelo_png(cat_i, key_i, cor_rgb=cor_rgb, tamanho_px=72)
+                    bmp = _bytes_png_para_bitmap_wpf_esq(png)
+                    if bmp is not None:
+                        img.Source = bmp
+                except Exception:
+                    pass
+                brd_img.Child = img
+                sp.Children.Add(brd_img)
+
+                t1 = WpfTextBlock()
+                t1.Text = tit_i
+                t1.FontSize = 12
+                t1.FontWeight = WpfFontWeights.SemiBold
+                t1.Foreground = SolidColorBrush(WpfColor.FromRgb(Byte(15), Byte(23), Byte(42)))
+                t1.TextWrapping = WpfTextWrap.Wrap
+                sp.Children.Add(t1)
+
+                t2 = WpfTextBlock()
+                t2.Text = sub_i
+                t2.FontSize = 10
+                t2.Foreground = SolidColorBrush(WpfColor.FromRgb(Byte(100), Byte(116), Byte(139)))
+                t2.TextWrapping = WpfTextWrap.Wrap
+                t2.Margin = WpfThickness(0, 2, 0, 0)
+                sp.Children.Add(t2)
+
+                btn.Content = sp
+                btn.Click += self._on_card_modelo_click
+                wrap.Children.Add(btn)
+            self.pnl_cards_galeria.Children.Add(wrap)
+
+    def _on_filtro_grupo_click(self, sender, e):
+        try:
+            self._grupo_galeria = unicode(sender.Tag)
+            self._popular_galeria_modelos()
+        except Exception:
+            pass
+
+    def _on_card_modelo_click(self, sender, e):
+        try:
+            cat_i, key_i = sender.Tag
+            self._selecionar_modelo(cat_i, key_i)
+        except Exception:
+            pass
+
+    def _on_abertura_changed(self, s, e):
+        if self._suspend_events:
+            return
+        self._atualizar_resumo_e_previa()
+
+    def _on_controle_previa_changed(self, s, e):
+        if self._suspend_events:
+            return
+        self._atualizar_resumo_e_previa()
+
+    def _on_texto_changed(self, s, e):
+        self._agendar_previa()
+
+    def _coletar_opcoes_ui(self, exigir_tipos=False):
+        cat = self._cat_atual
+        modelo = self._modelo_atual()
+        idx_ac = self._acab_idx
+        _, nome_mat, cor_rgb = ACABAMENTOS_COR[idx_ac]
+        lista_ferr = self._lista_ferragens_modelo(modelo) if cat == "porta" else FECHADURA_TIPOS
+        idx_mac = max(0, min(len(lista_ferr) - 1, int(self.cb_macaneta.SelectedIndex)))
+        fmt_mac = lista_ferr[idx_mac][0]
+
+        tipos = []
+        if bool(self.ck_cat_padrao.IsChecked):
+            if cat == "porta":
+                if modelo == "pivotante":
+                    tipos.extend([(0.80, 2.10), (0.90, 2.10), (1.00, 2.10), (1.20, 2.10)])
+                elif modelo in ("correr_2f", "balcao_giro_2f", "balcao_correr_2f"):
+                    tipos.extend([(1.40, 2.10), (1.60, 2.10), (2.00, 2.10)])
+                elif modelo == "camarao_4f":
+                    tipos.extend([(1.40, 2.10), (1.60, 2.10), (1.80, 2.10)])
+                else:
+                    tipos.extend([(0.70, 2.10), (0.80, 2.10), (0.90, 2.10)])
+            else:
+                tipos.extend([(1.20, 1.20), (1.50, 1.20), (2.00, 1.20)])
+
+        w_cm = _parse_float_br(self.tb_w.Text, 80.0)
+        h_cm = _parse_float_br(self.tb_h.Text, 210.0)
+        usar_custom = bool(self.ck_custom.IsChecked)
+        if usar_custom:
+            if w_cm <= 20.0 or h_cm <= 20.0:
+                if exigir_tipos:
+                    forms.alert(u"Informe largura e altura personalizadas válidas (> 20 cm).", title=u"Aviso")
+                    return None
+            else:
+                w_c = w_cm / 100.0
+                h_c = h_cm / 100.0
+                if (w_c, h_c) not in tipos:
+                    tipos.append((w_c, h_c))
+
+        if exigir_tipos and not tipos:
+            forms.alert(u"Marque o catálogo padrão ou a medida personalizada.", title=u"Aviso")
+            return None
+
+        out_dir = unicode(self.tb_dir.Text or u"").strip() or DEFAULT_OUT_DIR
+        sill_cm = max(0.0, _parse_float_br(self.tb_sill.Text, 110.0))
+        alt_mac_cm = max(75.0, _parse_float_br(self.tb_alt_mac.Text, 110.0))
+        return {
+            "cat": cat,
+            "modelo": modelo,
+            "acab_idx": idx_ac,
+            "mac_idx": idx_mac,
+            "formato_macaneta": fmt_mac,
+            "nome_mat": nome_mat,
+            "cor_rgb": cor_rgb,
+            "tipos": tipos,
+            "usar_custom": usar_custom,
+            "w_cm": w_cm,
+            "h_cm": h_cm,
+            "sill_cm": sill_cm,
+            "w_custom_cm": w_cm,
+            "h_custom_cm": h_cm,
+            "sill_m": sill_cm / 100.0,
+            "folha_cm": max(2.5, _parse_float_br(self.tb_folha.Text, 3.5)),
+            "alt_mac_cm": alt_mac_cm,
+            "alt_macaneta_m": alt_mac_cm / 100.0,
+            "batente_cm": max(2.0, _parse_float_br(self.tb_bw.Text, 3.0)),
+            "prof_batente_cm": max(6.0, _parse_float_br(self.tb_bd.Text, 15.0)),
+            "guarnicao": bool(self.ck_guarnicao.IsChecked),
+            "guarn_larg_cm": max(2.0, _parse_float_br(self.tb_gw.Text, 4.0)),
+            "guarn_esp_cm": max(0.5, _parse_float_br(self.tb_ge.Text, 1.0)),
+            "visor_larg_cm": max(18.0, _parse_float_br(self.tb_vw.Text, 45.0)),
+            "visor_alt_cm": max(20.0, _parse_float_br(self.tb_vh.Text, 55.0)),
+            "visor_peit_cm": max(30.0, _parse_float_br(self.tb_vp.Text, 135.0)),
+            "visor_mold_cm": 2.0,
+            "frisos_qtd": 5,
+            "friso_larg_cm": 1.0,
+            "recuo_pivo_cm": max(6.0, _parse_float_br(self.tb_pivo.Text, 15.0)),
+            "puxador_comp_cm": max(40.0, _parse_float_br(self.tb_pux.Text, 100.0)),
+            "grid_cols": max(1, int(round(_parse_float_br(self.tb_grid_h.Text, 2.0)))),
+            "grid_rows": max(1, int(round(_parse_float_br(self.tb_grid_v.Text, 5.0)))),
+            "balcao_mold_cm": max(4.0, _parse_float_br(self.tb_mold_balc.Text, 10.0)),
+            "balcao_trav_cm": 4.0,
+            "out_dir": out_dir,
+            "inserir": bool(self.ck_inserir.IsChecked),
+        }
+
+    def _atualizar_resumo_e_previa(self):
+        try:
+            from Snippets import _esquadrias_preview as _prev
+            op = self._coletar_opcoes_ui(exigir_tipos=False)
+            res = _prev.montar_resumo_criacao(op["cat"], op["modelo"], op["tipos"], op)
+            self.lbl_resumo_familia.Text = res["nome_familia"]
+            self.lbl_resumo_tipos.Text = res["tipos_texto"]
+            self.lbl_badge_tipos.Text = u"{} tipo{}".format(res["qtd_tipos"], u"s" if res["qtd_tipos"] != 1 else u"")
+            self.lbl_resumo_arq.Text = res["arquitetura"]
+            self.lbl_resumo_pasta.Text = res["pasta"]
+
+            ab_frac = max(0.0, min(1.0, float(self.sld_abertura.Value) / 100.0))
+            cena = _prev.coletar_cena_esquadria(op["cat"], op["modelo"], op, abertura_frac=ab_frac)
+            self.lbl_abertura_val.Text = cena["rotulo_abertura"]
+
+            if self._modo_previa == "3d":
+                if self._vp3d_ctrl is not None:
+                    self._vp3d_ctrl.definir_cena(
+                        cena["solidos_3d"],
+                        centro_alvo=cena["centro_3d"],
+                        distancia_padrao=cena["dist_3d"],
+                    )
+            elif self._modo_previa == "planta":
+                png = _prev.renderizar_planta_2d_png(cena, largura_px=420, altura_px=350)
+                bmp = _bytes_png_para_bitmap_wpf_esq(png)
+                if bmp is not None:
+                    self.img_previa.Source = bmp
+            else:
+                png = _prev.renderizar_elevacao_png(cena, largura_px=420, altura_px=350)
+                bmp = _bytes_png_para_bitmap_wpf_esq(png)
+                if bmp is not None:
+                    self.img_previa.Source = bmp
+        except Exception:
+            pass
+
+    def _on_dir(self, s, e):
+        dlg = FolderBrowserDialog()
+        if os.path.isdir(unicode(self.tb_dir.Text or u"")):
+            dlg.SelectedPath = unicode(self.tb_dir.Text)
+        if dlg.ShowDialog() == WinFormsDialogResult.OK:
+            self.tb_dir.Text = unicode(dlg.SelectedPath)
+
+    def _on_cancel(self, s, e):
+        self.Close()
+
+    def _on_ok(self, s, e):
+        op = self._coletar_opcoes_ui(exigir_tipos=True)
+        if op is None:
+            return
+        self.resultado = op
+        self.confirmado = True
+        self.Close()
+
+
+class _FamLoadOpts(IFamilyLoadOptions):
+    def OnFamilyFound(self, familyInUse, overwriteParameterValues):
+        overwriteParameterValues.Value = True
+        return True
+
+    def OnSharedFamilyFound(self, sharedFamily, familyInUse, source, overwriteParameterValues):
+        overwriteParameterValues.Value = True
+        return True
+
+
+def run_gerador_esquadrias(prefs_override=None):
+    _init_ctx()
+    prefs = _carregar_prefs()
+    if isinstance(prefs_override, dict):
+        prefs.update(prefs_override)
+    win = GeradorEsquadriasWindow(prefs)
+    win.ShowDialog()
+    if not win.confirmado:
+        return
+
+    op = win.resultado
+    receita_esq = {
+        "eg_cat": 0 if op["cat"] == "porta" else 1,
+        "eg_modelo": op["modelo"],
+        "eg_acab": op["acab_idx"],
+        "eg_mac": op["mac_idx"],
+        "eg_dir": op["out_dir"],
+        "eg_w": unicode(int(round(op.get("w_custom_cm", 80.0)))),
+        "eg_h": unicode(int(round(op.get("h_custom_cm", 210.0)))),
+        "eg_sill": unicode(int(round(op.get("sill_m", 1.10) * 100.0))),
+        "eg_folha": u"{:.1f}".format(op["folha_cm"]).replace(u".", u","),
+        "eg_hmac": unicode(int(round(op["alt_macaneta_m"] * 100.0))),
+        "eg_bw": u"{:.1f}".format(op["batente_cm"]).replace(u".", u","),
+        "eg_bd": u"{:.1f}".format(op["prof_batente_cm"]).replace(u".", u","),
+        "eg_guarn": op["guarnicao"],
+        "eg_gw": u"{:.1f}".format(op["guarn_larg_cm"]).replace(u".", u","),
+        "eg_ge": u"{:.1f}".format(op["guarn_esp_cm"]).replace(u".", u","),
+        "eg_vw": unicode(int(round(op["visor_larg_cm"]))),
+        "eg_vh": unicode(int(round(op["visor_alt_cm"]))),
+        "eg_vp": unicode(int(round(op["visor_peit_cm"]))),
+        "eg_pivo": unicode(int(round(op["recuo_pivo_cm"]))),
+        "eg_pux": unicode(int(round(op["puxador_comp_cm"]))),
+        "eg_grid_cols": unicode(int(op.get("grid_cols", 2))),
+        "eg_grid_rows": unicode(int(op.get("grid_rows", 5))),
+        "eg_balcao_mold": unicode(int(round(op.get("balcao_mold_cm", 10.0)))),
+    }
+    _salvar_prefs(receita_esq)
+
+    app = doc.Application
+    rft_path = _encontrar_rft(op["cat"], app=app)
+    if not rft_path or not os.path.exists(rft_path):
+        forms.alert(
+            u"Template de família (.rft) não encontrado para '{}'. Verifique a pasta configurada em Opções do Revit (FamilyTemplatePath) ou em <Disco>:\\ProgramData\\Autodesk\\RVT <versão>\\Family Templates.".format(op["cat"]),
+            title=u"Gerador de Esquadrias",
+        )
+        return
+
+    rft_gen = _encontrar_rft("generico", app=app) if op["cat"] == "porta" else None
+
+    if not os.path.isdir(op["out_dir"]):
+        os.makedirs(op["out_dir"])
+
+    modelo = op["modelo"]
+    nome_fam = _nome_familia_esquadria(op["cat"], modelo)
+    out_rfa = os.path.join(op["out_dir"], nome_fam + u".rfa")
+    _construir_familia_rfa_multitipo(
+        app, rft_path, out_rfa, op["cat"], modelo, op["tipos"], op, rft_gen=rft_gen
+    )
+
+    try:
+        from Snippets._biblioteca_autobim import registrar_familia_catalogo, salvar_thumb_png
+        from Snippets._esquadrias_preview import coletar_cena_esquadria, renderizar_elevacao_png
+        cena_p = coletar_cena_esquadria(op["cat"], modelo, op=op, abertura_frac=0.0)
+        png_e = renderizar_elevacao_png(cena_p, largura_px=240, altura_px=180)
+        thumb_p = salvar_thumb_png(out_rfa, png_e)
+        nomes_tipos = [unicode(t.get("nome") or u"") for t in (op.get("tipos") or []) if t.get("nome")]
+        dims_str = u", ".join(nomes_tipos[:2])
+        if len(nomes_tipos) > 2:
+            dims_str += u" (+{})".format(len(nomes_tipos) - 2)
+        registrar_familia_catalogo(
+            out_rfa,
+            origem="esquadrias",
+            categoria=u"Portas" if op["cat"] == "porta" else u"Janelas",
+            tipo_produto=u"PORTA" if op["cat"] == "porta" else u"JANELA",
+            fabricante=u"AutoBIM",
+            modelo=modelo,
+            dimensoes=dims_str,
+            receita=receita_esq,
+            thumb_path=thumb_p,
+            titulo=nome_fam.replace(u"AutoBIM_", u"").replace(u"_", u" "),
+        )
+    except Exception:
+        pass
+
+    loaded_sym = None
+    pref_sym = None
+    with Transaction(doc, u"AutoBIM - Carregar Esquadrias") as t:
+        _configurar_silenciador_avisos(t)
+        t.Start()
+        fam_ref = clr.Reference[Family]()
+        if doc.LoadFamily(out_rfa, _FamLoadOpts(), fam_ref):
+            fam = fam_ref.Value
+            for sid in fam.GetFamilySymbolIds():
+                sym = doc.GetElement(sid)
+                if sym is not None:
+                    try:
+                        if not sym.IsActive:
+                            sym.Activate()
+                    except Exception:
+                        pass
+                    if loaded_sym is None:
+                        loaded_sym = sym
+                    nm_sym = _nome_elemento(sym)
+                    if any(k in nm_sym for k in ("80x210", "100x210", "160x210", "150x120")):
+                        pref_sym = sym
+        if op["cat"] == "porta":
+            _garantir_subcategoria_giro_tracejada(doc)
+            _garantir_subcategoria_proj_abertura_tracejada(doc)
+            try:
+                cat_gm_doc = doc.Settings.Categories.get_Item(BuiltInCategory.OST_GenericModel)
+                if cat_gm_doc is not None:
+                    _garantir_subcategoria_giro_tracejada(doc, cat_pai=cat_gm_doc)
+            except Exception:
+                pass
+        t.Commit()
+
+    alvo_sym = pref_sym if pref_sym is not None else loaded_sym
+    if op["inserir"] and alvo_sym is not None:
+        try:
+            uidoc.PromptForFamilyInstancePlacement(alvo_sym)
+        except Exception:
+            pass
