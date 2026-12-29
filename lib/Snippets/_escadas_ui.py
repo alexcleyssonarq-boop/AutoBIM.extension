@@ -5,6 +5,7 @@ from Snippets import _escadas_api as api
 from Snippets import _escadas_preview as preview
 from Snippets import _escadas_modelar as modelar
 from Snippets import _escadas_presets as presets
+from Snippets import _escadas_selecao as selecao_guarda
 from Snippets import _ui_search as uis
 from Snippets import _ui_theme as tema
 
@@ -77,7 +78,13 @@ def janela(modo):
         mat_corpo = _campo("mat_barra", u"Topo, corrimãos e travessas", margem=u"0,0,0,2")
         legenda = (u"Cotas em cm. NBR 9050:2020. Verifique continuidade, "
                    u"retornos, ancoragem e proteção contra quedas no projeto.")
-    conteudo = (_card(u"TIPO DO PROJETO", geral) +
+    selecao_xaml = u"" if esc else (
+        u'<StackPanel x:Name="ab_alvos" Visibility="Collapsed">' +
+        _card(u"GUARDA-CORPOS AFETADOS",
+              u'<TextBlock x:Name="ab_contagem" Style="{StaticResource HintLabel}" TextWrapping="Wrap"/>'
+              u'<ListBox x:Name="ab_lista_alvos" MaxHeight="106" Margin="0,4,0,0"'
+              u' AutomationProperties.Name="Guarda-corpos e tipos atuais"/>') + u'</StackPanel>')
+    conteudo = (_card(u"TIPO DO PROJETO", geral) + selecao_xaml +
                 _card(u"DIMENSIONAMENTO  ·  cm", medidas) +
                 _card(u"PERFIS  ·  cm", opcoes) +
                 _card(u"MATERIAIS", mat_corpo, ultimo=True))
@@ -89,6 +96,7 @@ def janela(modo):
 
 def executar(modo):
     from pyrevit import DB, forms, revit
+    from System.Windows import Visibility
     from Autodesk.Revit.DB.Architecture import StairsType, RailingType
     doc = revit.doc
     if doc is None or doc.IsFamilyDocument:
@@ -105,6 +113,8 @@ def executar(modo):
     materiais = sorted(DB.FilteredElementCollector(doc).OfClass(DB.Material), key=nome)
     niveis = sorted(DB.FilteredElementCollector(doc).OfClass(DB.Level),
                     key=lambda nivel: nivel.ProjectElevation) if esc else []
+    alvos, ignorados = ([], 0) if esc else selecao_guarda.inspecionar(
+        DB, doc, revit.uidoc.Selection.GetElementIds())
     campos = ESCADA if esc else GUARDA
     win = forms.WPFWindow(janela(modo), literal_string=True)
 
@@ -120,7 +130,7 @@ def executar(modo):
 
     preencher("base", [nome(b) for b in bases])
     preencher("acao", [u"Duplicar tipo", u"Editar selecionado"] +
-              ([u"Modelar entre níveis"] if esc else []))
+              ([u"Modelar entre níveis"] if esc else [u"Aplicar à seleção"]))
     itens_mat = [u"Manter material da base"] + [nome(m) for m in materiais]
     buscas_mat = {}
     for k, _ in MATERIAIS[modo]:
@@ -139,6 +149,14 @@ def executar(modo):
     else:
         preencher("preset", [u"Base e travessas horizontais", u"Montantes metálicos", u"Vidro modular"])
         preencher("secao", [u"Circular", u"Retangular"])
+        for ident, atual in alvos:
+            ctrl("lista_alvos").Items.Add(u"ID {}  ·  {}".format(ident, atual))
+        if alvos:
+            ctrl("contagem").Text = u"{} guarda-corpo(s) receberão o novo tipo.".format(len(alvos))
+            if ignorados:
+                ctrl("contagem").Text += u" {} outro(s) elemento(s) fora da operação.".format(ignorados)
+        else:
+            ctrl("contagem").Text = u"Feche a janela e selecione guarda-corpos no projeto para usar esta operação."
     ok = win.FindName("btn_ok")
 
     def base():
@@ -179,9 +197,12 @@ def executar(modo):
         for chave, _ in MATERIAIS[modo]:
             buscas_mat[chave].set_index(0)
 
+    def aplicar_selecao():
+        return not esc and ctrl("acao").SelectedIndex == 2
+
     def habilitar(sender=None, evento=None):
         editar = ctrl("acao").SelectedIndex == 1
-        inserir = ctrl("acao").SelectedIndex == 2
+        inserir = esc and ctrl("acao").SelectedIndex == 2
         ctrl("nome").IsEnabled = not (editar or inserir)
         ok.Content = u"Aplicar edição" if editar else u"Criar tipo"
         if esc:
@@ -204,6 +225,10 @@ def executar(modo):
                 ctrl(k).IsEnabled = not inserir
             ctrl("patamar").IsEnabled = ctrl("mat_patamar").IsEnabled = mono and not inserir
         else:
+            aplicando = aplicar_selecao()
+            ctrl("alvos").Visibility = Visibility.Visible if aplicando else Visibility.Collapsed
+            if aplicando:
+                ok.Content = u"Aplicar à seleção"
             if editar:
                 ctrl("preset").SelectedIndex = 0
             ctrl("preset").IsEnabled = not editar
@@ -253,7 +278,7 @@ def executar(modo):
             win.FindName("img_previa").Source = None
             win.FindName("vp_3d").Opacity = 0
             return None, unicode(erro)
-        ok.IsEnabled = True
+        ok.IsEnabled = not aplicar_selecao() or bool(alvos)
         win.FindName("vp_3d").Opacity = 1
         return resultado
 
@@ -282,7 +307,16 @@ def executar(modo):
                     aviso += u"\nOs perfis e limites serão substituídos pelos valores da prévia."
                 else:
                     aviso += u"\nA seção, os dois corrimãos e a distribuição das travessas serão substituídos."
-            if aviso and not forms.alert(aviso.strip() + u"\n\nContinuar?", yes=True, no=True, ok=False):
+            aplicando = aplicar_selecao()
+            if aplicando:
+                if not alvos:
+                    raise ValueError(u"Selecione guarda-corpos no projeto.")
+                aviso = u"Criar “{}” e aplicar aos {} guarda-corpo(s) da prévia?".format(destino, len(alvos))
+                if plano["avisos"]:
+                    aviso += u"\n\n" + u"\n".join(plano["avisos"])
+                if not forms.alert(aviso, title=u"Aplicar à seleção", yes=True, no=True, ok=False):
+                    return
+            elif aviso and not forms.alert(aviso.strip() + u"\n\nContinuar?", yes=True, no=True, ok=False):
                 return
             ids = {}
             for chave, _ in MATERIAIS[modo]:
@@ -290,7 +324,10 @@ def executar(modo):
                 idx = buscas_mat[chave].selected_index()
                 if campo.IsEnabled and idx > 0:
                     ids[chave] = materiais[idx - 1].Id
-            if "preset" in plano:
+            if aplicando:
+                quantidade = selecao_guarda.aplicar(DB, doc, base(), destino, plano, ids,
+                                                   [ident for ident, _ in alvos])
+            elif "preset" in plano:
                 presets.aplicar_preset(DB, doc, destino, plano, ids, api.aplicar)
             else:
                 api.aplicar(DB, doc, base(), destino, plano, ids, editar)
@@ -298,7 +335,9 @@ def executar(modo):
             forms.alert(unicode(erro), title=u"Confira os dados do tipo")
             return
         win.Close()
-        forms.alert(u"Tipo disponível no projeto: " + destino, title=u"AutoBIM")
+        mensagem = (u"Tipo “{}” aplicado a {} guarda-corpo(s).".format(destino, quantidade)
+                    if aplicando else u"Tipo disponível no projeto: " + destino)
+        forms.alert(mensagem, title=u"AutoBIM")
 
     combos = [ctrl(k) for k in (("acao", "base", "fonte", "de", "ate", "layout", "giro") if esc
                                 else ("acao", "base", "secao", "preset"))]
