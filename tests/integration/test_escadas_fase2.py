@@ -42,9 +42,9 @@ class Escadas(unittest.TestCase):
     def test_dimensoes_totais_em_planta(self):
         dados = motor.escada(desnivel=289, n=17, piso=30, largura=120)
         for forma, total, patamar, vao in (
-                ("Reta", "480 × 120", None, None),
-                ("L", "360 × 330", "120 × 120", None),
-                ("U", "360 × 250", "120 × 250", "10")):
+                ("Reta", u"480 × 120", None, None),
+                ("L", u"360 × 330", u"120 × 120", None),
+                ("U", u"360 × 250", u"120 × 250", "10")):
             for giro in (-1, 1):
                 with self.subTest(forma=forma, giro=giro):
                     plano = modelo.planejar(dados, forma, giro)

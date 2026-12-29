@@ -139,6 +139,36 @@ def resumo(p, limites_planta=None):
         u"\n".join(p["avisos"]) or u"Dentro das faixas dimensionais verificadas.")
 
 
+def _cotas_planta_sd(g, esquerda, topo, largura, altura, dx, dy):
+    sd = tema.SD
+    direita, baixo = esquerda + largura, topo + altura
+    eixo_x, eixo_y = 77., 258.
+    pen = sd.Pen(tema._sd_cor(AZUL), 1.1)
+    brush = sd.SolidBrush(tema._sd_cor(AZUL))
+    font = tema.criar_fonte_sd(10.0)
+    try:
+        for x in (esquerda, direita):
+            g.DrawLine(sd.Pens.LightSlateGray, float(x), float(baixo + 4), float(x), eixo_y + 4)
+            g.DrawLine(pen, float(x - 3), eixo_y + 3, float(x + 3), eixo_y - 3)
+        for y in (topo, baixo):
+            g.DrawLine(sd.Pens.LightSlateGray, eixo_x - 4, float(y), float(esquerda - 4), float(y))
+            g.DrawLine(pen, eixo_x - 3, float(y + 3), eixo_x + 3, float(y - 3))
+        g.DrawLine(pen, float(esquerda), eixo_y, float(direita), eixo_y)
+        g.DrawLine(pen, eixo_x, float(topo), eixo_x, float(baixo))
+
+        horizontal = _medida_cm(dx) + u" cm"
+        vertical = _medida_cm(dy) + u" cm"
+        tamanho_x = g.MeasureString(horizontal, font)
+        tamanho_y = g.MeasureString(vertical, font)
+        g.DrawString(horizontal, font, brush, float(esquerda + (largura - tamanho_x.Width) / 2.), eixo_y + 5)
+        g.DrawString(vertical, font, brush, float(eixo_x - tamanho_y.Width - 5),
+                     float(topo + (altura - tamanho_y.Height) / 2.))
+    finally:
+        font.Dispose()
+        brush.Dispose()
+        pen.Dispose()
+
+
 def imagem(p):
     w, h = 400, 298
     if "lances" in p:
@@ -161,7 +191,6 @@ def imagem(p):
         g = sd.Graphics.FromImage(bmp)
         pen_borda = sd.Pen(tema._sd_cor((51, 65, 85)), 0.8)
         pen_eixo = sd.Pen(tema._sd_cor((15, 23, 42)), 1.6)
-        font = tema.criar_fonte_sd(10.0)
         try:
             g.Clear(tema._sd_cor((248, 250, 252)))
             g.SmoothingMode = tema.SD2D.SmoothingMode.AntiAlias
@@ -191,17 +220,9 @@ def imagem(p):
                     p_dir = (px1 - ux * tam + uy * tam * 0.55, py1 - uy * tam - ux * tam * 0.55)
                     g.DrawLine(pen_eixo, px1, py1, float(p_esq[0]), float(p_esq[1]))
                     g.DrawLine(pen_eixo, px1, py1, float(p_dir[0]), float(p_dir[1]))
-            direita = ox + dx * escala
-            baixo = oy + dy * escala
-            for x in (ox, direita):
-                g.DrawLine(sd.Pens.LightSlateGray, float(x), float(baixo + 4), float(x), 268.)
-            for y in (oy, baixo):
-                g.DrawLine(sd.Pens.LightSlateGray, 39., float(y), float(ox - 4), float(y))
-            tema._desenhar_cota_sd(g, font, ox, 263., direita, 263., _medida_cm(dx) + u" cm")
-            tema._desenhar_cota_sd(g, font, 44., oy, 44., baixo, _medida_cm(dy) + u" cm")
+            _cotas_planta_sd(g, ox, oy, dx * escala, dy * escala, dx, dy)
             return tema._sd_bitmap_para_png_bytes(bmp), legenda
         finally:
-            font.Dispose()
             pen_eixo.Dispose()
             pen_borda.Dispose()
             g.Dispose()
