@@ -10,7 +10,7 @@ RESUMO ATUAL:
     ao vivo em WPF (_ui_theme.py / _viewport3d_wpf.py).
   - Suporte local a ruff, pyrevit-stubs-26, RevitLookup, langextract-bim
     e servidor MCP autobim-revit via pyRevit Routes.
-  - 167 testes automatizados de integracao aprovados.
+  - 174 de 174 testes automatizados de integracao aprovados.
 
 
 FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (62 ferramentas / 6 paineis):
@@ -77,12 +77,17 @@ FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (62 ferramentas / 6 paineis):
         do tipo, perfis .rfa de piso/nariz/espelho, modelagem direta
         entre niveis (Reta, L e U com giro esquerda/direita), pesquisa
         individual por material e previa 2D (corte/planta) + 3D ao vivo
+      - Cotas totais em planta, em cm, para escadas retas, em L e em U.
+        O resumo detalha o patamar em L e U e o vao livre entre lances em U.
   17. Guarda-Corpos e Corrimaos (_escadas*.py — Fases 1 e 2)
       - Criacao/edicao de TopRailType, HandRailType e travessas
         horizontais (NBR 9050:2020), perfis circulares/retangulares .rfa,
         presets importados de GuardaCorpos2021.rvt (AutoBIM_Vertical_01
         27,5 cm e AutoBIM_Vidro_01 80 cm) com validacao de duplicados e
         TransactionGroup, pesquisa de material e previa 2D/3D ao vivo
+      - "Aplicar à seleção" mostra os IDs e tipos atuais dos guarda-corpos
+        pre-selecionados, pede confirmacao e cria e aplica o novo tipo.
+        Se alguma troca falhar, reverte todo o lote, incluindo o novo tipo.
 
 [Painel: Cotas Automaticas]
   18. Cotar por Ambiente
@@ -134,6 +139,8 @@ FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (62 ferramentas / 6 paineis):
 [x] Conversor de Blocos 3D e Furar Bancada (Fases 1 e 2)
 [x] Biblioteca AutoBIM unificada
 [x] Gerador de Escadas e Guarda-Corpos / Corrimaos (Fases 1 e 2)
+[x] Cotas totais em planta para escadas retas, em L e em U
+[x] "Aplicar à seleção" em Guarda-Corpos e Corrimaos
 [x] Overhaul visual completo (_ui_theme.py) + fonte Geist embutida
 [x] Pesquisa individual de materiais (SearchableCombo) em Soleiras e
     Escadas/Guarda-Corpos
