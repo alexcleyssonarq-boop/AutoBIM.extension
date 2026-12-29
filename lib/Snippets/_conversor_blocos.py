@@ -1696,7 +1696,11 @@ def renderizar_silhueta_2d_png(
         p_arc_p.DashStyle = SD2D.DashStyle.Dash
         p_cota = SD.Pen(SD.Color.FromArgb(2, 132, 199), 1.1)
         b_cota = SD.SolidBrush(SD.Color.FromArgb(2, 132, 199))
-        fnt = SD.Font("Segoe UI", 8.5, SD.FontStyle.Bold)
+        try:
+            from Snippets._ui_theme import criar_fonte_sd
+            fnt = criar_fonte_sd(8.5, SD.FontStyle.Bold)
+        except Exception:
+            fnt = SD.Font("Segoe UI", 8.5, SD.FontStyle.Bold)
 
         try:
             # Eixos de referencia suaves na origem (0, 0)
@@ -3893,6 +3897,11 @@ _BaseWPFWindowBlocos = forms.WPFWindow if (forms is not None and hasattr(forms, 
 class ConversorBlocosWindow(_BaseWPFWindowBlocos):
     def __init__(self, app, prefs, arquivo_inicial=None):
         forms.WPFWindow.__init__(self, XAML_CONVERSOR_BLOCOS, literal_string=True)
+        try:
+            from Snippets._ui_theme import aplicar_fonte_janela
+            aplicar_fonte_janela(self)
+        except Exception:
+            pass
         self.app = app
         self.confirmado = False
         self.resultado = None

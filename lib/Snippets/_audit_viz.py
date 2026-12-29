@@ -790,6 +790,11 @@ XAML_SECTION_BOX = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xam
 class SectionBox3DWindow(forms.WPFWindow):
     def __init__(self, rooms, levels, has_pre_sel, prefs):
         forms.WPFWindow.__init__(self, XAML_SECTION_BOX, literal_string=True)
+        try:
+            from Snippets._ui_theme import aplicar_fonte_janela
+            aplicar_fonte_janela(self)
+        except Exception:
+            pass
         self._rooms = rooms
         self._levels = levels
         self.acao = None
@@ -986,6 +991,11 @@ XAML_FANTASMA = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/p
 class ModoFantasmaWindow(forms.WPFWindow):
     def __init__(self, documento, vista, pre_ids):
         forms.WPFWindow.__init__(self, XAML_FANTASMA, literal_string=True)
+        try:
+            from Snippets._ui_theme import aplicar_fonte_janela
+            aplicar_fonte_janela(self)
+        except Exception:
+            pass
         self._doc = documento
         self._todos = _elementos_modelo_na_vista(documento, vista)
         self.acao = None
@@ -1239,6 +1249,11 @@ def _checar_pares_conflito(grupo_a, grupo_b, tol_ft, mesmo_grupo=False, limite=1
 class DetectorConflitosWindow(forms.WPFWindow):
     def __init__(self, documento, ui_doc, vista):
         forms.WPFWindow.__init__(self, XAML_CONFLITOS, literal_string=True)
+        try:
+            from Snippets._ui_theme import aplicar_fonte_janela
+            aplicar_fonte_janela(self)
+        except Exception:
+            pass
         self._doc = documento
         self._uidoc = ui_doc
         self._view = vista

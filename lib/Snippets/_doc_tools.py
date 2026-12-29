@@ -176,6 +176,11 @@ XAML_QUADRO = u"""
 class QuadroAcabamentosWindow(forms.WPFWindow):
     def __init__(self, prefs):
         forms.WPFWindow.__init__(self, XAML_QUADRO, literal_string=True)
+        try:
+            from Snippets._ui_theme import aplicar_fonte_janela
+            aplicar_fonte_janela(self)
+        except Exception:
+            pass
         self.confirmado = False
         self.resultado  = {}
 
@@ -1161,6 +1166,11 @@ _RENUM_ALVOS = [
 class RenumerarCliqueWindow(forms.WPFWindow):
     def __init__(self, prefs):
         forms.WPFWindow.__init__(self, XAML_RENUM, literal_string=True)
+        try:
+            from Snippets._ui_theme import aplicar_fonte_janela
+            aplicar_fonte_janela(self)
+        except Exception:
+            pass
         self.confirmado = False
         self.resultado  = {}
 
@@ -1514,6 +1524,11 @@ def _listar_tipos_tag(tag_bic):
 class TagAutomaticaWindow(forms.WPFWindow):
     def __init__(self, prefs):
         forms.WPFWindow.__init__(self, XAML_TAG_AUTO, literal_string=True)
+        try:
+            from Snippets._ui_theme import aplicar_fonte_janela
+            aplicar_fonte_janela(self)
+        except Exception:
+            pass
         self.confirmado = False
         self.resultado  = {}
         self._tipos_atuais = []
@@ -2476,6 +2491,11 @@ def _montar_itens_lote(elems, bic, bip, alvo_modo, crits_spec, custom_pids):
 class RenumerarLoteWindow(forms.WPFWindow):
     def __init__(self, prefs):
         forms.WPFWindow.__init__(self, XAML_RENUM_LOTE, literal_string=True)
+        try:
+            from Snippets._ui_theme import aplicar_fonte_janela
+            aplicar_fonte_janela(self)
+        except Exception:
+            pass
         self.confirmado = False
         self.resultado  = {}
         self.itens_ordenados = []

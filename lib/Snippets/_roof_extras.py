@@ -892,6 +892,11 @@ if HAS_REVIT:
     class CalhasRufosWindow(object):
         def __init__(self, prefs):
             self.window = XamlReader.Parse(XAML_CALHAS)
+            try:
+                from Snippets._ui_theme import aplicar_fonte_janela
+                aplicar_fonte_janela(self.window)
+            except Exception:
+                pass
             self.confirmado = False
             self.resultado = None
             w = self.window
@@ -1836,6 +1841,11 @@ if HAS_REVIT:
     class QuantitativoCoberturaWindow(object):
         def __init__(self, prefs):
             self.window = XamlReader.Parse(XAML_QUANTITATIVO)
+            try:
+                from Snippets._ui_theme import aplicar_fonte_janela
+                aplicar_fonte_janela(self.window)
+            except Exception:
+                pass
             self.confirmado = False
             self.resultado = None
             w = self.window

@@ -532,6 +532,11 @@ XAML_UPDATER = u"""
 
 def _abrir_janela_updater(info_inicial=None, modo_aviso_novo=False):
     win = XamlReader.Parse(XAML_UPDATER)
+    try:
+        from Snippets._ui_theme import aplicar_fonte_janela
+        aplicar_fonte_janela(win)
+    except Exception:
+        pass
     prefs = carregar_prefs_updater()
     loc = ler_version_local()
 

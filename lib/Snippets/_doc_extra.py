@@ -766,6 +766,11 @@ XAML_CENT_TAGS = u"""
 class CentralizarTagsWindow(forms.WPFWindow):
     def __init__(self, prefs):
         forms.WPFWindow.__init__(self, XAML_CENT_TAGS, literal_string=True)
+        try:
+            from Snippets._ui_theme import aplicar_fonte_janela
+            aplicar_fonte_janela(self)
+        except Exception:
+            pass
         self.confirmado = False
         self.resultado  = {}
 
@@ -1065,6 +1070,11 @@ def _listar_tipos_spot_elevation():
 class CotasNivelPlantaWindow(forms.WPFWindow):
     def __init__(self, prefs, tipos):
         forms.WPFWindow.__init__(self, XAML_COTAS_NIVEL_PLANTA, literal_string=True)
+        try:
+            from Snippets._ui_theme import aplicar_fonte_janela
+            aplicar_fonte_janela(self)
+        except Exception:
+            pass
         self.confirmado = False
         self.resultado  = {}
         self._tipos     = tipos
@@ -1143,6 +1153,11 @@ class CotasNivelPlantaWindow(forms.WPFWindow):
 class CotasNivelCorteWindow(forms.WPFWindow):
     def __init__(self, prefs, tipos):
         forms.WPFWindow.__init__(self, XAML_COTAS_NIVEL_CORTE, literal_string=True)
+        try:
+            from Snippets._ui_theme import aplicar_fonte_janela
+            aplicar_fonte_janela(self)
+        except Exception:
+            pass
         self.confirmado = False
         self.resultado  = {}
         self._tipos     = tipos

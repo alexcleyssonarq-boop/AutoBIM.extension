@@ -1045,7 +1045,11 @@ def renderizar_elevacao_png(cena, largura_px=420, altura_px=400):
                 pen_seta.Dispose()
 
             # Cotas externas (Largura, Altura e Peitoril)
-            fnt = SD.Font("Segoe UI", 8.0, SD.FontStyle.Bold)
+            try:
+                from Snippets._ui_theme import criar_fonte_sd
+                fnt = criar_fonte_sd(8.0, SD.FontStyle.Bold)
+            except Exception:
+                fnt = SD.Font("Segoe UI", 8.0, SD.FontStyle.Bold)
             cor_cota = SD.Color.FromArgb(2, 132, 199)
             try:
                 w_lbl = u"{:.0f} cm".format(cotas["w_livre_cm"])
@@ -1450,7 +1454,11 @@ def renderizar_planta_2d_png(cena, largura_px=420, altura_px=400):
                             g.DrawRectangle(p_arc, float(pp0[0]), float(pp0[1]), max(2.0, float(pp1[0] - pp0[0])), max(2.0, float(pp1[1] - pp0[1])))
 
             # Cotas em planta
-            fnt = SD.Font("Segoe UI", 8.0, SD.FontStyle.Bold)
+            try:
+                from Snippets._ui_theme import criar_fonte_sd
+                fnt = criar_fonte_sd(8.0, SD.FontStyle.Bold)
+            except Exception:
+                fnt = SD.Font("Segoe UI", 8.0, SD.FontStyle.Bold)
             cor_cota = SD.Color.FromArgb(2, 132, 199)
             try:
                 c_wl = to_px(-cotas["w_livre_cm"] * 0.5 * CM, by0 - 0.38)

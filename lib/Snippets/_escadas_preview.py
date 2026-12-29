@@ -183,7 +183,7 @@ def imagem(p):
     sd = tema.SD
     bmp = sd.Bitmap(w, h)
     g = sd.Graphics.FromImage(bmp)
-    font = sd.Font("Segoe UI", 9.0)
+    font = tema.criar_fonte_sd(9.0)
     try:
         g.Clear(tema._sd_cor((248, 250, 252)))
         g.SmoothingMode = tema.SD2D.SmoothingMode.AntiAlias

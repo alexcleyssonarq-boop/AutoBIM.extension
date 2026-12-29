@@ -811,6 +811,11 @@ XAML_CARIMBO_REV = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xam
 class CarimboRevisoesWindow(forms.WPFWindow):
     def __init__(self, documento, sheets, revisoes, params_sheet, params_tb, prefs):
         forms.WPFWindow.__init__(self, XAML_CARIMBO_REV, literal_string=True)
+        try:
+            from Snippets._ui_theme import aplicar_fonte_janela
+            aplicar_fonte_janela(self)
+        except Exception:
+            pass
         self._sheets = sheets
         self._revisoes = revisoes
         self._sheet_items = []
@@ -1157,6 +1162,11 @@ XAML_EXPORTAR = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/p
 class ExportarPranchasWindow(forms.WPFWindow):
     def __init__(self, sheets, dwg_setups, accore_path, prefs):
         forms.WPFWindow.__init__(self, XAML_EXPORTAR, literal_string=True)
+        try:
+            from Snippets._ui_theme import aplicar_fonte_janela
+            aplicar_fonte_janela(self)
+        except Exception:
+            pass
         self._sheets = sheets
         self._dwg_setups = dwg_setups
         self._accore = accore_path

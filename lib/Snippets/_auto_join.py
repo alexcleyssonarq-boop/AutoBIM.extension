@@ -108,6 +108,11 @@ XAML = u"""
 class AutoJoinWindow(forms.WPFWindow):
     def __init__(self, modo, prefs):
         forms.WPFWindow.__init__(self, XAML, literal_string=True)
+        try:
+            from Snippets._ui_theme import aplicar_fonte_janela
+            aplicar_fonte_janela(self)
+        except Exception:
+            pass
         self.confirmado = False
         self.resultado = {}
 

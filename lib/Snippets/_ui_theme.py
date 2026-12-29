@@ -5,6 +5,7 @@ Compativel com IronPython 2.7 (Revit 2021-2027) e CPython 3 (testes sem Revit).
 """
 
 import math
+import os
 import struct
 import zlib
 
@@ -66,6 +67,78 @@ COR_BORDA_CTRL = u"#CBD5E1"
 COR_TEXTO = u"#0F172A"
 COR_TEXTO_SEC = u"#334155"
 COR_TEXTO_MUTED = u"#64748B"
+
+FONTS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "assets", "fonts", "geist"))
+FONT_FAMILY_NAME = u"Geist"
+_SD_FONT_COLLECTION = None
+_SD_FONT_FAMILY = None
+
+
+def obter_font_family_xaml():
+    """Retorna URI file:/// para a fonte embutida com fallback para Segoe UI."""
+    reg = os.path.join(FONTS_DIR, "Geist-Regular.ttf")
+    if not os.path.isfile(reg):
+        return u"Segoe UI"
+    pasta = FONTS_DIR.rstrip("\\/") + os.sep
+    try:
+        from System import Uri
+        base_uri = unicode(Uri(pasta).AbsoluteUri)
+    except Exception:
+        base_uri = u"file:///" + FONTS_DIR.replace("\\", "/").rstrip("/") + u"/"
+    if not base_uri.endswith(u"/"):
+        base_uri = base_uri + u"/"
+    return base_uri + u"#" + FONT_FAMILY_NAME + u", Segoe UI"
+
+
+def _obter_sd_font_family():
+    global _SD_FONT_COLLECTION, _SD_FONT_FAMILY
+    if _SD_FONT_FAMILY is not None:
+        return _SD_FONT_FAMILY
+    if not HAS_SYSTEM_DRAWING:
+        return None
+    try:
+        import System.Drawing.Text as SDT
+        arquivos = [
+            os.path.join(FONTS_DIR, "Geist-Regular.ttf"),
+            os.path.join(FONTS_DIR, "Geist-Bold.ttf"),
+        ]
+        existentes = [p for p in arquivos if os.path.isfile(p)]
+        if not existentes:
+            return None
+        col = SDT.PrivateFontCollection()
+        for p in existentes:
+            col.AddFontFile(p)
+        if col.Families and col.Families.Length > 0:
+            _SD_FONT_COLLECTION = col
+            _SD_FONT_FAMILY = col.Families[0]
+            return _SD_FONT_FAMILY
+    except Exception:
+        pass
+    return None
+
+
+def criar_fonte_sd(tamanho, estilo=None):
+    """Cria SD.Font com a fonte embutida do AutoBIM (fallback para Segoe UI)."""
+    fam = _obter_sd_font_family()
+    tam = float(tamanho)
+    if fam is not None:
+        if estilo is not None:
+            return SD.Font(fam, tam, estilo)
+        return SD.Font(fam, tam)
+    if estilo is not None:
+        return SD.Font("Segoe UI", tam, estilo)
+    return SD.Font("Segoe UI", tam)
+
+
+def aplicar_fonte_janela(win):
+    """Aplica a FontFamily embutida do AutoBIM em qualquer Window WPF."""
+    if win is None or not HAS_WPF:
+        return
+    try:
+        from System.Windows.Media import FontFamily as WpfFontFamily
+        win.FontFamily = WpfFontFamily(obter_font_family_xaml())
+    except Exception:
+        pass
 
 
 # ==============================================================================
@@ -220,7 +293,7 @@ def montar_janela_duas_colunas_xaml(
         Title="{titulo_janela}"
         Width="{largura}" SizeToContent="Height" MinWidth="780" MinHeight="480"
         WindowStartupLocation="CenterScreen" Background="#F8FAFC"
-        FontFamily="Segoe UI" FontSize="12">
+        FontFamily="{font_family}" FontSize="12">
     <Window.Resources>{resources}
     </Window.Resources>
     <Grid>
@@ -297,6 +370,7 @@ def montar_janela_duas_colunas_xaml(
         legenda_preview=_esc_xml(legenda_preview),
         nome_btn_cancel=_esc_xml(nome_btn_cancel),
         texto_ok=_esc_xml(texto_ok),
+        font_family=_esc_xml(obter_font_family_xaml()),
     )
 
 
@@ -753,8 +827,8 @@ def renderizar_corte_tabica_png(params, largura_px=320, altura_px=290):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt = SD.Font("Segoe UI", 8.0, SD.FontStyle.Bold)
-    fnt_sm = SD.Font("Segoe UI", 7.2)
+    fnt = criar_fonte_sd(8.0, SD.FontStyle.Bold)
+    fnt_sm = criar_fonte_sd(7.2)
     try:
         # Parede e laje
         _desenhar_parede_hachurada_sd(g, 20, 26, 62, h_px - 48)
@@ -845,8 +919,8 @@ def renderizar_corte_cortineiro_png(params, largura_px=320, altura_px=290):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt = SD.Font("Segoe UI", 8.0, SD.FontStyle.Bold)
-    fnt_sm = SD.Font("Segoe UI", 7.0)
+    fnt = criar_fonte_sd(8.0, SD.FontStyle.Bold)
+    fnt_sm = criar_fonte_sd(7.0)
     try:
         _desenhar_parede_hachurada_sd(g, 20, 24, 52, h_px - 44)
         _desenhar_parede_hachurada_sd(g, 20, 24, w_px - 40, 28, (203, 213, 225))
@@ -960,8 +1034,8 @@ def renderizar_corte_sanca_png(params, largura_px=320, altura_px=290):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt = SD.Font("Segoe UI", 8.0, SD.FontStyle.Bold)
-    fnt_sm = SD.Font("Segoe UI", 6.8)
+    fnt = criar_fonte_sd(8.0, SD.FontStyle.Bold)
+    fnt_sm = criar_fonte_sd(6.8)
     try:
         wx = 68.0
         _desenhar_parede_hachurada_sd(g, 20, 24, wx - 20, h_px - 44)
@@ -1169,7 +1243,7 @@ def renderizar_corte_rodameio_png(params, largura_px=320, altura_px=290):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt = SD.Font("Segoe UI", 8.0, SD.FontStyle.Bold)
+    fnt = criar_fonte_sd(8.0, SD.FontStyle.Bold)
     try:
         y_piso = h_px - 42.0
         _desenhar_parede_hachurada_sd(g, 32, 24, 62, y_piso - 24)
@@ -1230,7 +1304,7 @@ def renderizar_corte_rodape_png(params, largura_px=320, altura_px=290):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt = SD.Font("Segoe UI", 8.0, SD.FontStyle.Bold)
+    fnt = criar_fonte_sd(8.0, SD.FontStyle.Bold)
     try:
         y_piso = h_px - 44.0
         wx = 104.0
@@ -1312,8 +1386,8 @@ def renderizar_corte_revestimento_png(params, largura_px=320, altura_px=290):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt = SD.Font("Segoe UI", 8.0, SD.FontStyle.Bold)
-    fnt_sm = SD.Font("Segoe UI", 7.2)
+    fnt = criar_fonte_sd(8.0, SD.FontStyle.Bold)
+    fnt_sm = criar_fonte_sd(7.2)
     try:
         y_piso = h_px - 42.0
         y_topo_par = 26.0
@@ -1388,8 +1462,8 @@ def renderizar_corte_soleira_peitoril_png(params, largura_px=320, altura_px=290)
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt = SD.Font("Segoe UI", 8.0, SD.FontStyle.Bold)
-    fnt_sm = SD.Font("Segoe UI", 7.2)
+    fnt = criar_fonte_sd(8.0, SD.FontStyle.Bold)
+    fnt_sm = criar_fonte_sd(7.2)
     try:
         px0, pw = 115.0, 90.0
         px1 = px0 + pw
@@ -1468,8 +1542,8 @@ def renderizar_planta_piso_png(modo, params, largura_px=320, altura_px=290):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt = SD.Font("Segoe UI", 8.0, SD.FontStyle.Bold)
-    fnt_sm = SD.Font("Segoe UI", 7.2)
+    fnt = criar_fonte_sd(8.0, SD.FontStyle.Bold)
+    fnt_sm = criar_fonte_sd(7.2)
     try:
         # 2 ambientes separados por parede central — espessura uniforme em todas as paredes
         esp_par = 16.0
@@ -1657,8 +1731,8 @@ def renderizar_corte_trama_png(params, largura_px=320, altura_px=290):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt = SD.Font("Segoe UI", 8.0, SD.FontStyle.Bold)
-    fnt_sm = SD.Font("Segoe UI", 7.0)
+    fnt = criar_fonte_sd(8.0, SD.FontStyle.Bold)
+    fnt_sm = criar_fonte_sd(7.0)
     try:
         x0, y0 = 28.0, 195.0
         x1, y1 = float(w_px - 28), 72.0
@@ -1822,7 +1896,7 @@ def renderizar_tesoura_png(params, largura_px=320, altura_px=290):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt = SD.Font("Segoe UI", 8.0, SD.FontStyle.Bold)
+    fnt = criar_fonte_sd(8.0, SD.FontStyle.Bold)
     try:
         cx = w_px * 0.5
         yb = 198.0
@@ -1889,7 +1963,7 @@ def renderizar_pontaletes_png(params, largura_px=320, altura_px=290):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt = SD.Font("Segoe UI", 8.0, SD.FontStyle.Bold)
+    fnt = criar_fonte_sd(8.0, SD.FontStyle.Bold)
     try:
         y_laje = 212.0
         _desenhar_parede_hachurada_sd(g, 22, y_laje, w_px - 44, 22, (203, 213, 225))
@@ -1965,7 +2039,7 @@ def renderizar_estrutura_metalica_png(params, largura_px=320, altura_px=290):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt = SD.Font("Segoe UI", 8.0, SD.FontStyle.Bold)
+    fnt = criar_fonte_sd(8.0, SD.FontStyle.Bold)
     try:
         x0, y0, x1, y1 = 26.0, 198.0, float(w_px - 26), 76.0
         dx, dy = x1 - x0, y1 - y0
@@ -2111,7 +2185,7 @@ def renderizar_trelica_metalica_png(params, largura_px=320, altura_px=290):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt = SD.Font("Segoe UI", 8.0, SD.FontStyle.Bold)
+    fnt = criar_fonte_sd(8.0, SD.FontStyle.Bold)
     try:
         cx, yb, sc = w_px * 0.5, 196.0, (w_px - 56.0) / 5.2
         p_bar = SD.Pen(SD.Color.FromArgb(51, 65, 85), 2.4)
@@ -2172,8 +2246,8 @@ def renderizar_miniatura_prancha_png(params, largura_px=320, altura_px=290):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt = SD.Font("Segoe UI", 8.0, SD.FontStyle.Bold)
-    fnt_sm = SD.Font("Segoe UI", 7.0)
+    fnt = criar_fonte_sd(8.0, SD.FontStyle.Bold)
+    fnt_sm = criar_fonte_sd(7.0)
     try:
         b_fl = SD.SolidBrush(SD.Color.FromArgb(255, 255, 255))
         b_car = SD.SolidBrush(SD.Color.FromArgb(226, 232, 240))
@@ -2268,8 +2342,8 @@ def renderizar_miniatura_alinhar_vp_png(params, largura_px=320, altura_px=290):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt = SD.Font("Segoe UI", 8.0, SD.FontStyle.Bold)
-    fnt_sm = SD.Font("Segoe UI", 7.0)
+    fnt = criar_fonte_sd(8.0, SD.FontStyle.Bold)
+    fnt_sm = criar_fonte_sd(7.0)
     try:
         fx, fy, fw, fh = 22.0, 46.0, float(w_px - 44), 182.0
         b_fl = SD.SolidBrush(SD.Color.FromArgb(255, 255, 255))
@@ -2352,8 +2426,8 @@ def renderizar_miniatura_vistas_amb_png(params, largura_px=320, altura_px=290):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt = SD.Font("Segoe UI", 8.0, SD.FontStyle.Bold)
-    fnt_sm = SD.Font("Segoe UI", 7.0)
+    fnt = criar_fonte_sd(8.0, SD.FontStyle.Bold)
+    fnt_sm = criar_fonte_sd(7.0)
     try:
         cx, cy = w_px * 0.5, 140.0
         rw, rh = 112.0, 82.0
@@ -2450,8 +2524,8 @@ def renderizar_colorir_elementos_png(params, w_px=330, h_px=280):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt = SD.Font("Segoe UI", 8.0, SD.FontStyle.Bold)
-    fnt_sm = SD.Font("Segoe UI", 7.0)
+    fnt = criar_fonte_sd(8.0, SD.FontStyle.Bold)
+    fnt_sm = criar_fonte_sd(7.0)
     p_out = SD.Pen(SD.Color.FromArgb(15, 23, 42), 1.4)
     p_grid = SD.Pen(SD.Color.FromArgb(203, 213, 225), 1.0)
     b_txt = SD.SolidBrush(SD.Color.FromArgb(15, 23, 42))
@@ -2550,8 +2624,8 @@ def renderizar_corte_pe_direito_png(params, w_px=330, h_px=280):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt = SD.Font("Segoe UI", 8.0, SD.FontStyle.Bold)
-    fnt_sm = SD.Font("Segoe UI", 7.0)
+    fnt = criar_fonte_sd(8.0, SD.FontStyle.Bold)
+    fnt_sm = criar_fonte_sd(7.0)
     b_laje = SD.SolidBrush(SD.Color.FromArgb(148, 163, 184))
     b_par = SD.SolidBrush(SD.Color.FromArgb(203, 213, 225))
     b_forro = SD.SolidBrush(SD.Color.FromArgb(226, 232, 240))
@@ -2680,8 +2754,8 @@ def renderizar_corte_esquadrias_png(params, w_px=330, h_px=280):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt = SD.Font("Segoe UI", 7.5, SD.FontStyle.Bold)
-    fnt_sm = SD.Font("Segoe UI", 7.0)
+    fnt = criar_fonte_sd(7.5, SD.FontStyle.Bold)
+    fnt_sm = criar_fonte_sd(7.0)
     b_laje = SD.SolidBrush(SD.Color.FromArgb(148, 163, 184))
     b_par = SD.SolidBrush(SD.Color.FromArgb(241, 245, 249))
     b_por = SD.SolidBrush(SD.Color.FromArgb(254, 243, 199) if eq_por else SD.Color.FromArgb(226, 232, 240))
@@ -2796,8 +2870,8 @@ def renderizar_inclinacao_telhado_png(params, w_px=330, h_px=280):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt = SD.Font("Segoe UI", 8.0, SD.FontStyle.Bold)
-    fnt_sm = SD.Font("Segoe UI", 7.0)
+    fnt = criar_fonte_sd(8.0, SD.FontStyle.Bold)
+    fnt_sm = criar_fonte_sd(7.0)
     b_telha = SD.SolidBrush(SD.Color.FromArgb(203, 213, 225))
     b_laje = SD.SolidBrush(SD.Color.FromArgb(148, 163, 184))
     b_par = SD.SolidBrush(SD.Color.FromArgb(241, 245, 249))
@@ -2908,8 +2982,8 @@ def renderizar_corte_auto_png(params, w_px=330, h_px=280):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt = SD.Font("Segoe UI", 7.5, SD.FontStyle.Bold)
-    fnt_sm = SD.Font("Segoe UI", 6.8)
+    fnt = criar_fonte_sd(7.5, SD.FontStyle.Bold)
+    fnt_sm = criar_fonte_sd(6.8)
     b_laje = SD.SolidBrush(SD.Color.FromArgb(148, 163, 184))
     b_telha = SD.SolidBrush(SD.Color.FromArgb(203, 213, 225))
     b_par = SD.SolidBrush(SD.Color.FromArgb(226, 232, 240))
@@ -3040,8 +3114,8 @@ def renderizar_forro_ambiente_png(params, w_px=330, h_px=280):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt = SD.Font("Segoe UI", 7.8, SD.FontStyle.Bold)
-    fnt_sm = SD.Font("Segoe UI", 6.9)
+    fnt = criar_fonte_sd(7.8, SD.FontStyle.Bold)
+    fnt_sm = criar_fonte_sd(6.9)
     b_laje = SD.SolidBrush(SD.Color.FromArgb(148, 163, 184))
     b_par = SD.SolidBrush(SD.Color.FromArgb(203, 213, 225))
     b_forro = SD.SolidBrush(SD.Color.FromArgb(226, 232, 240))
@@ -3156,8 +3230,8 @@ def renderizar_luminarias_ambiente_png(params, w_px=330, h_px=280):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt_sm = SD.Font("Segoe UI", 6.8, SD.FontStyle.Bold)
-    fnt_xs = SD.Font("Segoe UI", 6.5)
+    fnt_sm = criar_fonte_sd(6.8, SD.FontStyle.Bold)
+    fnt_xs = criar_fonte_sd(6.5)
     b_bg = SD.SolidBrush(SD.Color.FromArgb(248, 250, 252))
     b_halo = SD.SolidBrush(SD.Color.FromArgb(186, 230, 253))
     b_lum = SD.SolidBrush(SD.Color.FromArgb(2, 132, 199))
@@ -3266,8 +3340,8 @@ def renderizar_cotar_luminarias_png(params, w_px=330, h_px=280):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt_sm = SD.Font("Segoe UI", 7.0, SD.FontStyle.Bold)
-    fnt_xs = SD.Font("Segoe UI", 6.5)
+    fnt_sm = criar_fonte_sd(7.0, SD.FontStyle.Bold)
+    fnt_xs = criar_fonte_sd(6.5)
     b_bg = SD.SolidBrush(SD.Color.FromArgb(248, 250, 252))
     b_halo = SD.SolidBrush(SD.Color.FromArgb(186, 230, 253))
     b_lum = SD.SolidBrush(SD.Color.FromArgb(2, 132, 199))
@@ -3361,7 +3435,7 @@ def renderizar_afastador_bolhas_png(params, w_px=330, h_px=280):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt_sm = SD.Font("Segoe UI", 6.8, SD.FontStyle.Bold)
+    fnt_sm = criar_fonte_sd(6.8, SD.FontStyle.Bold)
     b_ed = SD.SolidBrush(SD.Color.FromArgb(241, 245, 249))
     b_bub = SD.SolidBrush(SD.Color.FromArgb(255, 255, 255))
     b_txt = SD.SolidBrush(SD.Color.FromArgb(15, 23, 42))
@@ -3468,8 +3542,8 @@ def renderizar_corte_pronto_png(params, w_px=330, h_px=280):
         return (_codificar_png_rgb(w_px, h_px, buf), resumo)
 
     bmp, g = _iniciar_canvas_sd(w_px, h_px)
-    fnt_sm = SD.Font("Segoe UI", 6.8, SD.FontStyle.Bold)
-    fnt_xs = SD.Font("Segoe UI", 6.3)
+    fnt_sm = criar_fonte_sd(6.8, SD.FontStyle.Bold)
+    fnt_xs = criar_fonte_sd(6.3)
     b_laje = SD.SolidBrush(SD.Color.FromArgb(148, 163, 184))
     b_telha = SD.SolidBrush(SD.Color.FromArgb(203, 213, 225))
     b_par = SD.SolidBrush(SD.Color.FromArgb(241, 245, 249))

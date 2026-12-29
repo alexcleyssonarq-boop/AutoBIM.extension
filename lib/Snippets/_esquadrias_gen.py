@@ -12855,6 +12855,11 @@ def _bytes_png_para_bitmap_wpf_esq(png_bytes):
 class GeradorEsquadriasWindow(_BaseWPFWindowEsq):
     def __init__(self, prefs):
         forms.WPFWindow.__init__(self, XAML_ESQUADRIAS, literal_string=True)
+        try:
+            from Snippets._ui_theme import aplicar_fonte_janela
+            aplicar_fonte_janela(self)
+        except Exception:
+            pass
         self.confirmado = False
         self.resultado = None
         self._suspend_events = True

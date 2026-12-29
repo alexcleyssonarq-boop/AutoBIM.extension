@@ -6249,6 +6249,11 @@ def _cor_hex_para_brush_wpf(cor_hex, fallback=(200, 196, 188)):
 class CriadorMateriaisWindow(_BaseWPFWindow):
     def __init__(self, doc_alvo, uidoc_alvo, prefs):
         forms.WPFWindow.__init__(self, XAML_CRIADOR_MATERIAIS, literal_string=True)
+        try:
+            from Snippets._ui_theme import aplicar_fonte_janela
+            aplicar_fonte_janela(self)
+        except Exception:
+            pass
         self.doc_alvo = doc_alvo
         self.uidoc_alvo = uidoc_alvo
         self.prefs = prefs or {}

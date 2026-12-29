@@ -801,6 +801,11 @@ _BaseWPFWindowBib = forms.WPFWindow if (forms is not None and hasattr(forms, "WP
 class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
     def __init__(self):
         forms.WPFWindow.__init__(self, XAML_BIBLIOTECA_AUTOBIM, literal_string=True)
+        try:
+            from Snippets._ui_theme import aplicar_fonte_janela
+            aplicar_fonte_janela(self)
+        except Exception:
+            pass
         self.acao = None
         self.item_alvo = None
         self._todos_itens = []
