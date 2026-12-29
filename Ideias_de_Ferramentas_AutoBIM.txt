@@ -104,8 +104,9 @@ FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (62 ferramentas / 6 paineis):
   29. Centralizar Room Tags
   30. Menu "Cotas de Nivel" (Pulldown com 2 modos: Planta e Corte)
   31. Afastador de Bolhas de Nivel (elbow automatico em Cortes/Elevacoes)
-  32. Modo "Corte Pronto" (corte integrado com View Template, cotas,
-      niveis, tags e bolhas)
+  32. Modo "Corte Pronto" (atua no corte ou na elevacao ativa.
+      Conforme as opcoes selecionadas, aplica template de vista, insere
+      cotas, indicacoes de nivel e tags e ajusta as bolhas de nivel)
   33. Pranchas Auto (Duplicar Completa + Auto-Montagem)
   34. Alinhar Vistas e Titulos nas Pranchas (Viewports)
   35. Carimbo e Revisoes em Lote
