@@ -2,6 +2,8 @@ title: "Criação e Biblioteca"
 layout:
   - BibliotecaAutoBIM
   - GeradorEsquadrias
+  - GeradorEscadas
+  - GeradorGuardaCorpos
   - CriadorMateriais
   - ConversorBlocos
   - FurarComBloco
