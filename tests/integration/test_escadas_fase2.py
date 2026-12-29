@@ -1,0 +1,78 @@
+# -*- coding: utf-8 -*-
+import os
+import sys
+import unittest
+from unittest.mock import Mock
+from types import SimpleNamespace as Obj
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../lib")))
+from Snippets import _escadas as motor, _escadas_preview as preview
+from Snippets import _escadas_modelar as modelo, _escadas_presets as presets
+
+
+class Escadas(unittest.TestCase):
+    def test_lances(self):
+        for forma in ("Reta", "L", "U"):
+            p = modelo.planejar(motor.escada(desnivel=289, n=17, piso=30), forma, 1)
+            self.assertEqual(sum(x[2] for x in p["lances"]), 17)
+            self.assertEqual(len(p["lances"]), 1 if forma == "Reta" else 2)
+            self.assertEqual(p["lances"][0][1], (480 if forma == "Reta" else 240, 0))
+            self.assertTrue(preview.imagem(p)[0])
+            self.assertGreater(len(preview.cena(p)["solidos_3d"]), 5)
+
+    def test_giro(self):
+        for sinal in (1, -1):
+            p = motor.escada(desnivel=300, n=18, piso=30)
+            self.assertEqual(modelo.planejar(p, "L", sinal)["lances"][1][:2],
+                             ((300, 60 * sinal), (300, 300 * sinal)))
+            self.assertEqual(modelo.planejar(p, "U", sinal)["lances"][1][:2],
+                             ((240, 130 * sinal), (0, 130 * sinal)))
+
+    def test_invalido(self):
+        with self.assertRaises(ValueError):
+            modelo.planejar(motor.escada(n=3, desnivel=51), "L", 1)
+        with self.assertRaises(ValueError):
+            modelo.eixo((2, 1), (2, 1))
+
+    def test_rollback(self):
+        db, doc = Mock(), Mock()
+        db.Transaction.return_value.Start.return_value = db.TransactionStatus.Started
+        db.Transaction.return_value.GetStatus.return_value = db.TransactionStatus.Started
+        doc.GetElement.side_effect = RuntimeError("falha")
+        with self.assertRaises(RuntimeError):
+            modelo.criar(db, doc, Mock(), Obj(Id=1), Obj(Id=2),
+                         modelo.planejar(motor.escada(), "L", 1), (0, 0), (1, 0))
+        db.Transaction.return_value.RollBack.assert_called_once()
+        db.StairsEditScope.return_value.Cancel.assert_called_once()
+
+
+class Presets(unittest.TestCase):
+    def test_catalogo(self):
+        for chave in ("metal", "vidro"):
+            p = presets.configurar(motor.guarda(), chave)
+            self.assertGreater(len(preview.cena(p)["solidos_3d"]), 5)
+            self.assertNotEqual(preview.imagem(p)[0], preview.imagem(motor.guarda())[0])
+        with self.assertRaises(ValueError):
+            presets.configurar(motor.guarda(), "inexistente")
+
+    def test_conflitos(self):
+        db = Mock()
+        self.assertEqual(presets.duplicados(db, ["base"]), db.DuplicateTypeAction.UseDestinationTypes)
+        self.assertEqual(presets.duplicados(db, []), db.DuplicateTypeAction.UseDestinationTypes)
+
+    def test_selecao(self):
+        nome = presets.CATALOGO["metal"]
+        origem = Obj(Name=nome)
+        self.assertIs(presets.selecionar([origem], "metal", lambda t: t.Name), origem)
+        for itens in ([], [origem, origem]):
+            with self.assertRaises(ValueError):
+                presets.selecionar(itens, "metal", lambda t: t.Name)
+
+    def test_copia(self):
+        db, origem, destino = Mock(), Mock(), Mock()
+        db.IDuplicateTypeNamesHandler = object
+        db.ElementTransformUtils.CopyElements.return_value = [4, 5]
+        self.assertEqual(presets.copiar(db, origem, destino, [1]), [4, 5])
+        db.CopyPasteOptions.return_value.SetDuplicateTypeNamesHandler.assert_called_once()
+        db.ElementTransformUtils.CopyElements.assert_called_once_with(
+            origem, [1], destino, db.Transform.Identity, db.CopyPasteOptions.return_value)

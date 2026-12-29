@@ -21,6 +21,8 @@ def _pecas(p):
         yield [(x, z), (x, z - p["espelho"]), (x + p["esp_espelho"], z - p["espelho"]),
                (x + p["esp_espelho"], z)], CINZA, 0, 0
     else:
+        for x0, x1, z0, z1, cor in _preenchimento(p):
+            yield [(x0, z0), (x1, z0), (x1, z1), (x0, z1)], cor, 0, None
         barras = [(z, False) for z in [p["topo"]] + p["alturas"]]
         for z, apoio in barras + [(p["alto"], True), (p["baixo"], True)]:
             x0, x1 = (-p["inicio"], 180 + p["fim"]) if apoio else (0, 180)
@@ -29,9 +31,48 @@ def _pecas(p):
                 p["folga"] + p["diametro"] if apoio else 0), z
 
 
+def _preenchimento(p):
+    h = p["topo"] - p["altura_secao"]
+    if p.get("preset") == "metal":
+        for x in range(0, 181, 12):
+            yield x - 1.25, x + 1.25, 0, h, CINZA
+    elif p.get("preset") == "vidro":
+        for x in (0, 90):
+            yield x + 1, x + 89, 4, h, (132, 199, 223)
+
+
+def _volumes(p):
+    z = 0.
+    meio = p["largura"] / 2.
+    for indice, (inicio, fim, n) in enumerate(p["lances"]):
+        x, y = inicio
+        dx = (fim[0] - x) / (n - 1)
+        dy = (fim[1] - y) / (n - 1)
+        for i in range(n - 1):
+            z += p["espelho"]
+            a, b = (0, meio) if dx else (meio, 0)
+            yield (min(x, x + dx) - a, max(x, x + dx) + a,
+                   min(y, y + dy) - b, max(y, y + dy) + b, z - p["espelho"], z, CINZA if i % 2 else CLARO)
+            x, y = x + dx, y + dy
+        z += p["espelho"]
+        if not indice and p["plataforma"]:
+            x0, x1, y0, y1 = p["plataforma"]
+            yield x0, x1, min(y0, y1), max(y0, y1), z - p["patamar"], z, AZUL
+
+
 def cena(p):
     solidos = []
-    for pts, cor, offset, z in _pecas(p):
+    if "lances" in p:
+        for x0, x1, y0, y1, z0, z1, cor in _volumes(p):
+            tema._add_caixa_3d(solidos, x0 / 100., x1 / 100., y0 / 100., y1 / 100., z0 / 100., z1 / 100., cor)
+    for pts, cor, offset, z in (() if "lances" in p else _pecas(p)):
+        if z is None:
+            t = 0.006 if p["preset"] == "vidro" else 0.0125
+            tema._add_caixa_3d(solidos, pts[0][0] / 100., pts[1][0] / 100., -t, t,
+                               pts[0][1] / 100., pts[2][1] / 100., cor)
+            if p["preset"] == "vidro":
+                solidos[-1]["alpha"] = 115
+            continue
         if p["modo"] == "escada":
             pos, idx = vp.malha_poligono_xz_3d(pts, 0, p["largura"])
         else:
@@ -60,6 +101,16 @@ def resumo(p):
 
 def imagem(p):
     w, h = 400, 298
+    if "lances" in p:
+        volumes = list(_volumes(p))
+        xmin, xmax = min(v[0] for v in volumes), max(v[1] for v in volumes)
+        ymin, ymax = min(v[2] for v in volumes), max(v[3] for v in volumes)
+        escala = min(360. / (xmax - xmin), 258. / (ymax - ymin))
+        buf = tema._fallback_buf(w, h)
+        for x0, x1, y0, y1, _, _, cor in volumes:
+            tema._px_rect(buf, w, h, 20 + (x0 - xmin) * escala, 20 + (ymax - y1) * escala,
+                          20 + (x1 - xmin) * escala, 20 + (ymax - y0) * escala, cor)
+        return tema._codificar_png_rgb(w, h, buf), p["layout"] + u"  ·  " + resumo(p)
     formas = list(_pecas(p))
     xmin = min(x for pts, _, _, _ in formas for x, z in pts)
     xmax = max(x for pts, _, _, _ in formas for x, z in pts)

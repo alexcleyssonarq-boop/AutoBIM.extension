@@ -24,7 +24,7 @@ python -m py_compile "G:\Downloads\AutoBIM.extension\lib\Snippets\_materiais_gen
 python -m unittest discover -s "G:\Downloads\AutoBIM.extension\tests\integration" -p "test_*.py" -v
 ```
 
-Estado da última execução (**v1.1.0**): **132 testes, OK** (com validação ao vivo no Revit 2026.5 de `Maxim-ar`, `Basculante`, `Giro 2F` e `Correr 2F`).
+Estado da última execução (**v1.1.0 + Fases 1 e 2 Escadas/Guarda-Corpos**): **161 testes, OK** (com validação ao vivo no Revit 2026.5 de `Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`, tipos de escada/guarda-corpo, modelagem `Reta`/`L`/`U` e importação de presets de `GuardaCorpos2021.rvt`).
 
 Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `pyrevit-stubs-26`, `langextract` (`scripts/langextract_bim.py`, skill `langextract-bim`), servidor MCP `autobim-revit` via pyRevit Routes (`lib/Snippets/_routes_api.py`, `scripts/autobim_mcp_server.py`, `docs/routes-mcp.md`) e bridge MCP `codex` (`scripts/codex_mcp_server.py`).
 
@@ -65,13 +65,13 @@ Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `p
 - **Novas automações (`_produtividade_v110.py`)**: **Luminárias por Ambiente** (grade uniforme com prévia 2D usando famílias do projeto), **Cotar Luminárias** (eixos X/Y referenciados às paredes), **Planta de Forro Automática** (em `ForrosPorAmbiente`, ajustando `View Range` pela altura do forro), **Afastador de Bolhas de Nível** (ajuste automático de *elbow* em Cortes e Elevações) e **Modo "Corte Pronto"** (corte integrado com *View Template*, cotas, níveis, tags e bolhas).
 
 ### Outros
-Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), auditoria/visualização (colorir, conflitos, modo fantasma, section box 3D), paredes, pisos por ambiente, forros e telhados. Painéis e pulldowns padronizados sem `&` (usando `e`). Total: **60 ferramentas** em 6 painéis.
+Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), auditoria/visualização (colorir, conflitos, modo fantasma, section box 3D), paredes, pisos por ambiente, forros e telhados. Painéis e pulldowns padronizados sem `&` (usando `e`). Total: **62 ferramentas** em 6 painéis.
 
 ## Roadmap acordado (v1.2.0 / futuro)
 
 1. **Gerador de Escadas e Guarda-Corpos / Corrimões (v1.2.0, painel *Criação e Biblioteca*)**:
-   - **Fase 1 (100% API + `.rfa`)**: criador de tipos de escada (`StairsType` / `StairsRunType` / `StairsLandingType`, calculadora de Blondel / NBR 9077, perfis `.rfa` de degrau/nariz/espelho, materiais) e criador de corrimãos/guarda-corpos horizontais e padrão NBR 9050 (`TopRailType`, `HandRailType`, `NonContinuousRailStructure`, perfis `.rfa`, extensões e prévia 2D/3D em `_viewport3d_wpf.py`).
-   - **Fase 2**: presets de guarda-corpos com montantes verticais e vidro modular via `.rvt` auxiliar embutido (`ElementTransformUtils.CopyElements` + parametrização de altura/perfis/materiais) e modelagem direta de escadas entre níveis (`StairsEditScope`).
+   - **Fase 1 (concluída — commit `fe359fc`, 100% API + `.rfa`)**: `lib/Snippets/_escadas*.py` com `GeradorEscadas` e `GeradorGuardaCorpos` (`StairsType` / `StairsRunType` / `StairsLandingType`, calculadora de Blondel / NBR 9077:2025, `TopRailType`, `HandRailType`, `NonContinuousRailStructure`, NBR 9050:2020, perfis `.rfa` e prévia 2D/3D em `_viewport3d_wpf.py`).
+   - **Fase 2 (concluída)**: presets de guarda-corpos com montantes verticais (`AutoBIM_Vertical_01`) e vidro modular (`AutoBIM_Vidro_01`) via `lib/Snippets/GuardaCorpos2021.rvt` (`_escadas_presets.py`, `ElementTransformUtils.CopyElements` com `UseDestinationTypes` + parametrização em `_escadas_ui.py` com `TransactionGroup`) e modelagem direta de escadas entre níveis (`_escadas_modelar.py`, `StairsEditScope`, `Reta`/`L`/`U` com `fonte` travada em *Entre níveis*).
 2. **Futuro (pós-v1.1.0)**: expor motores do AutoBIM (esquadrias, materiais, cotas, auditoria) como ações/skills MCP para automação assistida por IA.
 
 ## Agent skills
