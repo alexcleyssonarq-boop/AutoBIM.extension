@@ -36,6 +36,8 @@ A sugestão de Blondel considera o piso mínimo e o espelho máximo do tipo e ev
 
 Em **Guarda-Corpos e Corrimãos**, as prévias 2D e 3D seguem o arquivo auxiliar incluído na extensão. A amostra metálica representa 165 cm, com montantes a cada 27,5 cm. A de vidro representa 160 cm, com dois módulos de 80 cm e seus montantes.
 
+Para evitar conflitos com nomes comuns em templates de projeto, o arquivo auxiliar `GuardaCorpos2021.rvt` usa o prefixo `AutoBIM_` nos subtipos e nas famílias dos dois presets, além dos materiais de vidro e aço inox polido. O arquivo mantém o formato Revit 2021.
+
 A importação verifica o nome do tipo auxiliar e o nome escolhido para o novo tipo. Se houver definições incompatíveis, o comando cancela a cópia e preserva os tipos existentes. Se uma etapa falhar, o comando reverte a operação. A mensagem de sucesso só aparece após a confirmação do Revit.
 
 ### Aplicar à seleção
@@ -49,7 +51,9 @@ A importação verifica o nome do tipo auxiliar e o nome escolhido para o novo t
 
 **174 de 174 testes automatizados aprovados** na suíte de integração com CPython e simulações da API do Revit. A janela com as cotas em planta foi validada no **Revit 2026** em escadas retas, em L e em U, com ambos os giros para L e U. O projeto temporário foi fechado sem salvar e o modelo ativo foi preservado.
 
-Em projetos temporários no **Revit 2026.5**, também foram verificados os traçados e giros, as prévias, as importações repetidas, os conflitos de tipos e a reversão após falha. A validação cobriu o cancelamento na confirmação e a troca de tipo apenas nos guarda-corpos listados. A validação prática da Fase 2 nas demais versões ainda está pendente.
+No **Revit 2021 e 2026**, importamos duas vezes os presets de montantes metálicos e vidro modular em projetos temporários que já continham tipos com os nomes originais e dimensões diferentes. O comando preservou as dimensões existentes e bloqueou a cópia quando encontrou um tipo prefixado com `AutoBIM_` e definição incompatível.
+
+Em projetos temporários no **Revit 2026.5**, também foram verificados os traçados e giros, as prévias, as importações repetidas, os conflitos de tipos e a reversão após falha. A validação cobriu o cancelamento na confirmação e a troca de tipo apenas nos guarda-corpos listados. A validação completa da Fase 2 nas demais versões segue pendente.
 
 ## Requisitos
 
