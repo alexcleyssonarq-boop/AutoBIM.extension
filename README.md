@@ -1,10 +1,12 @@
 # AutoBIM — Extensão pyRevit para Autodesk Revit
 
-Conjunto com **60 ferramentas automatizadas** divididas em 6 painéis no Revit (**2021 a 2027**), com tema visual unificado **AutoBIM** e prévias ao vivo nas janelas:
+Conjunto com **62 ferramentas automatizadas** divididas em 6 painéis no Revit (**2021 a 2027**), com tema visual unificado **AutoBIM** e prévias ao vivo nas janelas:
 
 - **AutoBIM (1)**: Sobre e Atualizações (visual renovado, verificação automática no GitHub e atualização em 1 clique).
 - **Modelagem (24)**: Piso por Ambiente (Sem Tratamento / Soleira / Contínuo, prévia atualizada), Forros por Ambiente (+ **Planta de Forro Automática** com `View Range` pela altura do forro), **Luminárias por Ambiente** (grade uniforme com prévia 2D usando famílias do projeto), Soleiras e Peitoris, Paginação de Piso, Altura de Paredes em Lote, Revestimento e Rodapés (perfis paramétricos AutoBIM e famílias lineares do projeto com corte por vazio e corte esquemático ao vivo), Gesso e Molduras (**Tabicas (Pé Solto)**, Cortineiros, Sancas e Rodameios com prévia em corte ao vivo), Estrutura de Cobertura (Trama, Vidraça Inclinada, Tesouras, Pontaletes, Estrutura Metálica 3D/Vidraça, Treliças e Lista de Corte/Quantitativo com diagrama + prévia 3D e Tabela Revit/CSV) e Unir Geometria.
-- **Criação e Biblioteca (5)**:
+- **Criação e Biblioteca (7)**:
+  - **Tipos de Escada** cria e edita tipos e modela escadas retas, em L ou em U entre níveis.
+  - **Guarda-Corpos e Corrimãos** configura perfis, materiais e alturas, com travessas horizontais, montantes metálicos ou vidro modular.
   - **Gerador de Esquadrias**: **10 portas e 21 janelas** paramétricas com subfamílias 3D compartilhadas (`Correr`, `Maxim-ar`, `Giro`, `Fixa`, `Guilhotina`, `Pivotante`, `Oscilobatente` e `Basculante`), molduras monolíticas sem emendas, `Recuo Interno`, pingadeira externa, guarnição sobreposta, aberturas de instância (`Ângulo de Abertura 2D/3D` com arco tracejado e `Porcentagem de Abertura`), projeção em corte/elevação/planta ABNT e prévia ao vivo em Elevação, Planta 2D e 3D interativo;
   - **Criador de Materiais**: 34 paginações geométricas, hachura `.pat` exata (motor Bezout), texturas PBR *seamless* (Cor, Relevo e Normal), 4 bordas de peça, 10 texturas procedurais monolíticas, 20 tons de microcimento e modo **Pintar à mão** (supercélula 1×1 a 6×6);
   - **Conversor de Blocos**: leitura de `.SKP`, `.OBJ`, `.STL`, `.3DM` e `.GLB` com prévia 3D/Planta/Frente, edição de partes e cores PBR (50–240), rotação nos 3 eixos, hospedagem livre/tampo/parede/forro/face, simplificação de malha, conversão em lote e geração de `.rfa` suave (`DirectShape`) com planta 2D limpa, arcos de porta e conectores hidráulicos;
@@ -23,6 +25,20 @@ Conjunto com **60 ferramentas automatizadas** divididas em 6 painéis no Revit (
 > Todas as janelas de seleção de famílias, tipos de piso/forro/parede, materiais, modelos de vista, carimbos, pranchas, tags, tabelas e estilos de cota/texto contam com **barra de pesquisa em tempo real** (tolerante a acentos e com múltiplos termos).
 
 ---
+
+## Escadas e guarda-corpos — Fase 2
+
+Em **Criação e Biblioteca → Tipos de Escada**, escolha **Modelar entre níveis**, selecione os níveis e o tipo de escada e defina o traçado. Para L e U, escolha o lado do giro. Em planta, clique na origem e depois na direção de subida. O comando cria o patamar entre os dois lances.
+
+A sugestão de Blondel considera o piso mínimo e o espelho máximo do tipo e evita erros de arredondamento entre níveis. A prévia distingue os limites do tipo das medidas calculadas. Com desnível de 288 cm, espelho máximo de 18 cm e piso mínimo de 32 cm, a sugestão é de **18 espelhos de 16 cm e piso de 32 cm**.
+
+Em **Guarda-Corpos e Corrimãos**, as prévias 2D e 3D seguem o arquivo auxiliar incluído na extensão. A amostra metálica representa 165 cm, com montantes a cada 27,5 cm. A de vidro representa 160 cm, com dois módulos de 80 cm e seus montantes.
+
+A importação verifica o nome do tipo auxiliar e o nome escolhido para o novo tipo. Se houver definições incompatíveis, o comando cancela a cópia e preserva os tipos existentes. Se uma etapa falhar, o comando reverte a operação. A mensagem de sucesso só aparece após a confirmação do Revit.
+
+### Validação
+
+**167 de 167 testes automatizados aprovados** na suíte de integração com CPython e simulações da API do Revit. Em projetos temporários no **Revit 2026.5**, foram verificados os traçados e giros, as prévias, as importações repetidas, os conflitos de tipos e a reversão após falha. A validação prática da Fase 2 nas demais versões ainda está pendente.
 
 ## Requisitos
 

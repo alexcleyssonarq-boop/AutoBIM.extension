@@ -24,7 +24,7 @@ python -m py_compile "G:\Downloads\AutoBIM.extension\lib\Snippets\_materiais_gen
 python -m unittest discover -s "G:\Downloads\AutoBIM.extension\tests\integration" -p "test_*.py" -v
 ```
 
-Estado da última execução (**v1.1.0 + Fases 1 e 2 Escadas/Guarda-Corpos**): **161 testes, OK** (com validação ao vivo no Revit 2026.5 de `Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`, tipos de escada/guarda-corpo, modelagem `Reta`/`L`/`U` e importação de presets de `GuardaCorpos2021.rvt`).
+Estado da última execução (**v1.1.0 + Fases 1 e 2 Escadas/Guarda-Corpos**): **167 de 167 testes aprovados** (com validação ao vivo no Revit 2026.5 de `Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`, tipos de escada/guarda-corpo, modelagem `Reta`/`L`/`U` e importação de presets de `GuardaCorpos2021.rvt`).
 
 Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `pyrevit-stubs-26`, `langextract` (`scripts/langextract_bim.py`, skill `langextract-bim`), servidor MCP `autobim-revit` via pyRevit Routes (`lib/Snippets/_routes_api.py`, `scripts/autobim_mcp_server.py`, `docs/routes-mcp.md`) e bridge MCP `codex` (`scripts/codex_mcp_server.py`).
 
@@ -71,7 +71,11 @@ Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), audit
 
 1. **Gerador de Escadas e Guarda-Corpos / Corrimões (v1.2.0, painel *Criação e Biblioteca*)**:
    - **Fase 1 (concluída — commit `fe359fc`, 100% API + `.rfa`)**: `lib/Snippets/_escadas*.py` com `GeradorEscadas` e `GeradorGuardaCorpos` (`StairsType` / `StairsRunType` / `StairsLandingType`, calculadora de Blondel / NBR 9077:2025, `TopRailType`, `HandRailType`, `NonContinuousRailStructure`, NBR 9050:2020, perfis `.rfa` e prévia 2D/3D em `_viewport3d_wpf.py`).
-   - **Fase 2 (concluída)**: presets de guarda-corpos com montantes verticais (`AutoBIM_Vertical_01`) e vidro modular (`AutoBIM_Vidro_01`) via `lib/Snippets/GuardaCorpos2021.rvt` (`_escadas_presets.py`, `ElementTransformUtils.CopyElements` com `UseDestinationTypes` + parametrização em `_escadas_ui.py` com `TransactionGroup`) e modelagem direta de escadas entre níveis (`_escadas_modelar.py`, `StairsEditScope`, `Reta`/`L`/`U` com `fonte` travada em *Entre níveis*).
+   - **Fase 2 concluída e revisada** nos commits `cbcf896` e `620462e`. Ao alterar esses fluxos, mantenha a cobertura de `tests/integration/test_escadas_fase2.py` e execute a suíte completa antes da validação no Revit.
+     - **Escadas** — `_escadas_modelar.py` usa `StairsEditScope` entre níveis para reta, L e U. Normalize a conversão de pés para cm antes de calcular Blondel. Considere o espelho máximo e o piso mínimo do tipo ao sugerir a quantidade de espelhos. Mostre esses limites separadamente das dimensões calculadas. Para 288 cm de desnível e limites de 18/32 cm, espere 18 espelhos de 16 cm e piso de 32 cm.
+     - **Importação** — `_escadas_presets.py` copia `AutoBIM_Vertical_01` ou `AutoBIM_Vidro_01` de `lib/Snippets/GuardaCorpos2021.rvt` via `ElementTransformUtils.CopyElements`. Verifique os nomes auxiliar e final antes da cópia. Aborte conflitos de definição e preserve os tipos existentes. Confira os retornos de `Start`, `Commit` e `Assimilate`, reverta o grupo ativo em caso de falha e feche o auxiliar sem salvar.
+     - **Prévias** — ao mudar o RVT, confira os passos em `_escadas_presets.py`, a geometria 2D/3D em `_escadas_preview.py` e a legenda em `_escadas_ui.py`. A amostra metálica tem 6 módulos de 27,5 cm. A de vidro tem 2 módulos de 80 cm com montantes, painéis de 5 mm e afastamentos inferior e superior de 10 cm.
+     - **Validação prática** — projetos temporários no Revit 2026.5 cobriram os cinco traçados (reta, L e U com ambos os giros), prévias, importações repetidas, conflitos e reversão após a cópia. As demais versões ainda precisam de validação prática da Fase 2.
 2. **Futuro (pós-v1.1.0)**: expor motores do AutoBIM (esquadrias, materiais, cotas, auditoria) como ações/skills MCP para automação assistida por IA.
 
 ## Agent skills
