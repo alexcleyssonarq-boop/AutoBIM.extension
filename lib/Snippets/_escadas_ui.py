@@ -214,8 +214,7 @@ def executar(modo):
                 if len(niveis) > 1:
                     ctrl("fonte").SelectedIndex = 1
             win.FindName("lbl_previa_legenda").Text = (
-                u"Planta esquemática. Clique no início do eixo e depois na direção de subida. "
-                u"Em U, o vão entre lances é de 10 cm." if inserir else legenda_inicial)
+                u"Cotas do traçado em cm. Ao modelar, clique no início do eixo e depois na direção de subida." if inserir else legenda_inicial)
             por_nivel = inserir or ctrl("fonte").SelectedIndex == 1
             ctrl("de").IsEnabled = ctrl("ate").IsEnabled = por_nivel and len(niveis) > 1
             ctrl("desnivel").IsEnabled = not por_nivel

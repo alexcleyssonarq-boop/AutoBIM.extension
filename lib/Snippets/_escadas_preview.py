@@ -99,7 +99,29 @@ def cena(p):
                 dist_3d=2.1 * max(b - a, d - c, f - e))
 
 
-def resumo(p):
+def _limites_planta(volumes):
+    return (min(v[0] for v in volumes), max(v[1] for v in volumes),
+            min(v[2] for v in volumes), max(v[3] for v in volumes))
+
+
+def _medida_cm(valor):
+    return u"{:.2f}".format(valor).rstrip("0").rstrip(".").replace(".", ",")
+
+
+def _resumo_planta(p, limites):
+    xmin, xmax, ymin, ymax = limites
+    linhas = [u"Total em planta  {} × {} cm".format(_medida_cm(xmax - xmin), _medida_cm(ymax - ymin))]
+    if p["plataforma"]:
+        x0, x1, y0, y1 = p["plataforma"]
+        linhas.append(u"Patamar  {} × {} cm".format(_medida_cm(x1 - x0), _medida_cm(abs(y1 - y0))))
+    if p["layout"] == "U":
+        eixos = [inicio[1] for inicio, _, _ in p["lances"]]
+        vao = abs(eixos[1] - eixos[0]) - p["largura"]
+        linhas.append(u"Vão entre lances  {} cm".format(_medida_cm(vao)))
+    return u"\n".join(linhas)
+
+
+def resumo(p, limites_planta=None):
     if p["modo"] == "escada":
         limites = dict(p, limite_espelho=p.get("limite_espelho", p["espelho"]),
                        minimo_piso=p.get("minimo_piso", p["piso"]))
@@ -109,7 +131,11 @@ def resumo(p):
     else:
         texto = (u"Topo {topo:g} cm  ·  {travessas} travessas\n"
                  u"Corrimãos {alto:g} e {baixo:g} cm\nExtensões {inicio:g} / {fim:g} cm").format(**p)
-    return texto.replace(".", ",") + u"\n" + (
+    texto = texto.replace(".", ",")
+    if "lances" in p:
+        limites_planta = limites_planta or _limites_planta(_volumes(p))
+        texto = _resumo_planta(p, limites_planta) + u"\n" + texto
+    return texto + u"\n" + (
         u"\n".join(p["avisos"]) or u"Dentro das faixas dimensionais verificadas.")
 
 
@@ -117,14 +143,13 @@ def imagem(p):
     w, h = 400, 298
     if "lances" in p:
         volumes = list(_volumes(p))
-        xmin, xmax = min(v[0] for v in volumes), max(v[1] for v in volumes)
-        ymin, ymax = min(v[2] for v in volumes), max(v[3] for v in volumes)
-        dx = max(xmax - xmin, 1.e-6)
-        dy = max(ymax - ymin, 1.e-6)
-        escala = min(340. / dx, 238. / dy)
-        ox = (w - dx * escala) / 2.
-        oy = (h - dy * escala) / 2.
-        legenda = p["layout"] + u"  ·  " + resumo(p)
+        limites = _limites_planta(volumes)
+        xmin, xmax, ymin, ymax = limites
+        dx, dy = xmax - xmin, ymax - ymin
+        escala = min(282. / dx, 205. / dy)
+        ox = 90. + (282. - dx * escala) / 2.
+        oy = 24. + (205. - dy * escala) / 2.
+        legenda = p["layout"] + u"  ·  " + resumo(p, limites)
         if not tema.HAS_SYSTEM_DRAWING:
             buf = tema._fallback_buf(w, h)
             for x0, x1, y0, y1, _, _, cor in volumes:
@@ -136,6 +161,7 @@ def imagem(p):
         g = sd.Graphics.FromImage(bmp)
         pen_borda = sd.Pen(tema._sd_cor((51, 65, 85)), 0.8)
         pen_eixo = sd.Pen(tema._sd_cor((15, 23, 42)), 1.6)
+        font = tema.criar_fonte_sd(10.0)
         try:
             g.Clear(tema._sd_cor((248, 250, 252)))
             g.SmoothingMode = tema.SD2D.SmoothingMode.AntiAlias
@@ -165,8 +191,17 @@ def imagem(p):
                     p_dir = (px1 - ux * tam + uy * tam * 0.55, py1 - uy * tam - ux * tam * 0.55)
                     g.DrawLine(pen_eixo, px1, py1, float(p_esq[0]), float(p_esq[1]))
                     g.DrawLine(pen_eixo, px1, py1, float(p_dir[0]), float(p_dir[1]))
+            direita = ox + dx * escala
+            baixo = oy + dy * escala
+            for x in (ox, direita):
+                g.DrawLine(sd.Pens.LightSlateGray, float(x), float(baixo + 4), float(x), 268.)
+            for y in (oy, baixo):
+                g.DrawLine(sd.Pens.LightSlateGray, 39., float(y), float(ox - 4), float(y))
+            tema._desenhar_cota_sd(g, font, ox, 263., direita, 263., _medida_cm(dx) + u" cm")
+            tema._desenhar_cota_sd(g, font, 44., oy, 44., baixo, _medida_cm(dy) + u" cm")
             return tema._sd_bitmap_para_png_bytes(bmp), legenda
         finally:
+            font.Dispose()
             pen_eixo.Dispose()
             pen_borda.Dispose()
             g.Dispose()

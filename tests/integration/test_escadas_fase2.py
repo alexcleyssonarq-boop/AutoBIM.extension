@@ -39,6 +39,32 @@ class Escadas(unittest.TestCase):
             self.assertTrue(preview.imagem(p)[0])
             self.assertGreater(len(preview.cena(p)["solidos_3d"]), 5)
 
+    def test_dimensoes_totais_em_planta(self):
+        dados = motor.escada(desnivel=289, n=17, piso=30, largura=120)
+        for forma, total, patamar, vao in (
+                ("Reta", "480 × 120", None, None),
+                ("L", "360 × 330", "120 × 120", None),
+                ("U", "360 × 250", "120 × 250", "10")):
+            for giro in (-1, 1):
+                with self.subTest(forma=forma, giro=giro):
+                    plano = modelo.planejar(dados, forma, giro)
+                    _, legenda = preview.imagem(plano)
+                    self.assertIn(u"Total em planta  {} cm".format(total), legenda)
+                    if patamar:
+                        self.assertIn(u"Patamar  {} cm".format(patamar), legenda)
+                    else:
+                        self.assertNotIn(u"Patamar", legenda)
+                    if vao:
+                        self.assertIn(u"Vão entre lances  {} cm".format(vao), legenda)
+                    else:
+                        self.assertNotIn(u"Vão entre lances", legenda)
+
+    def test_dimensoes_refletem_piso_e_largura_editados(self):
+        plano = modelo.planejar(motor.escada(desnivel=306, n=18, piso=29.25, largura=131.5), "U", -1)
+        self.assertIn(u"Total em planta  365,5 × 273 cm", preview.resumo(plano))
+        self.assertIn(u"Patamar  131,5 × 273 cm", preview.resumo(plano))
+        self.assertNotIn(u"Total em planta", preview.resumo(motor.escada()))
+
     def test_giro(self):
         for sinal in (1, -1):
             p = motor.escada(desnivel=300, n=18, piso=30)
