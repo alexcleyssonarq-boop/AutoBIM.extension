@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Prévia e aplicação de um novo tipo às instâncias selecionadas."""
+u"""Prévia e aplicação de um novo tipo às instâncias selecionadas."""
 from Snippets import _escadas_api as api
 from Snippets import _escadas_presets as presets
 from Snippets._escadas_perfis import transacao

@@ -266,6 +266,8 @@ def executar(modo):
             return presets.configurar(motor.guarda(**dados), ("metal", "vidro")[ctrl("preset").SelectedIndex - 1])
         return motor.guarda(**dados)
 
+    estado_previa = {"plano": None}
+
     def atualizar():
         try:
             plano = ler()
@@ -274,13 +276,19 @@ def executar(modo):
                 win.FindName("lbl_previa_legenda").Text = (
                     u"Trecho de {:g} cm • ".format(plano.get("comprimento", 180)) + legenda_inicial)
         except ValueError as erro:
+            estado_previa["plano"] = None
             ok.IsEnabled = False
             win.FindName("img_previa").Source = None
             win.FindName("vp_3d").Opacity = 0
             return None, unicode(erro)
+        estado_previa["plano"] = plano
         ok.IsEnabled = not aplicar_selecao() or bool(alvos)
         win.FindName("vp_3d").Opacity = 1
         return resultado
+
+    def cena_previa():
+        plano = estado_previa["plano"]
+        return preview.cena(plano) if plano is not None else None
 
     implantar = []
 
@@ -346,7 +354,7 @@ def executar(modo):
     for combo in combos:
         combo.SelectionChanged += habilitar
     habilitar()
-    tema.conectar_preview_2d_3d_ao_vivo(win, atualizar, lambda: preview.cena(ler()) if ok.IsEnabled else None,
+    tema.conectar_preview_2d_3d_ao_vivo(win, atualizar, cena_previa,
                                        controles_texto=[ctrl(k) for k, _, _ in campos], controles_combo=combos)
     ok.Click += confirmar
     win.FindName("btn_cancelar").Click += lambda s, e: win.Close()
