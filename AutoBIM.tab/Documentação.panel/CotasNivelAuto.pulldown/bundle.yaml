@@ -3,3 +3,4 @@ tooltip: "Aplica Cotas de Nível (Spot Elevation) automaticamente em Plantas (ab
 layout:
   - CotasNivelPlanta
   - CotasNivelCorte
+  - AfastadorBolhasNivel

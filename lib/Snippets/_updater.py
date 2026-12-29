@@ -32,6 +32,16 @@ except Exception:
     HAS_UI = False
 
 
+try:
+    import Snippets._ui_theme as uit
+    try:
+        reload(uit)
+    except Exception:
+        pass
+    _XAML_RES_UPD = uit.XAML_RESOURCES_AUTOBIM
+except Exception:
+    _XAML_RES_UPD = u""
+
 EXT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 VERSION_JSON_PATH = os.path.join(EXT_ROOT, "version.json")
 PREFS_PATH = os.path.join(os.path.dirname(__file__), "_updater_settings.json")
@@ -443,48 +453,79 @@ XAML_UPDATER = u"""
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="AutoBIM - Sobre e Atualizações"
-        Width="535" SizeToContent="Height"
+        Width="600" SizeToContent="Height"
         WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
-        Background="#F3F3F3" FontFamily="Segoe UI" FontSize="12">
-    <StackPanel Margin="16">
-        <Border Background="#E3EEF9" BorderBrush="#0078D4" BorderThickness="0,0,0,2"
-                Padding="12,10" Margin="0,0,0,10">
-            <StackPanel>
-                <TextBlock Text="AutoBIM — Produtividade para Revit (pyRevit)" FontWeight="Bold" FontSize="14" Foreground="#1F3A57"/>
-                <TextBlock x:Name="lbl_ver_local" Margin="0,3,0,0" Foreground="#1F3A57" Text="Versão instalada: v1.0.0"/>
-            </StackPanel>
-        </Border>
+        Background="#F8FAFC" FontFamily="Segoe UI" FontSize="12">
+    <Window.Resources>""" + _XAML_RES_UPD + u"""
+    </Window.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
 
-        <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="12" Margin="0,0,0,10">
-            <StackPanel>
-                <TextBlock x:Name="lbl_status" FontWeight="SemiBold" TextWrapping="Wrap" Text="Verificando atualizações..."/>
-                <TextBlock x:Name="lbl_repo_aviso" Visibility="Collapsed" Margin="0,6,0,0" Foreground="#9A6700" TextWrapping="Wrap"
-                           Text="Nota: Esta pasta é um repositório Git local (.git detectado). Você pode atualizar via 'git pull' ou clicando em Atualizar."/>
-                <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="3" Padding="8" Margin="0,8,0,0">
-                    <ScrollViewer MaxHeight="135" VerticalScrollBarVisibility="Auto">
-                        <TextBlock x:Name="tb_notas" TextWrapping="Wrap" FontSize="11" Foreground="#334155" Text="-"/>
-                    </ScrollViewer>
+        <Border Grid.Row="0" Background="#0F172A" Padding="18,14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="AutoBIM" FontWeight="Bold" FontSize="18" Foreground="#F8FAFC"/>
+                    <TextBlock Text="Produtividade para Revit (pyRevit · Revit 2021–2027)" FontSize="11.5" Foreground="#94A3B8" Margin="0,2,0,0"/>
+                </StackPanel>
+                <Border Grid.Column="1" Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="13" Padding="12,5" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <TextBlock x:Name="lbl_ver_local" Text="Versão instalada: v1.0.0" FontSize="11" FontWeight="SemiBold" Foreground="#E2E8F0"/>
                 </Border>
-            </StackPanel>
+            </Grid>
         </Border>
 
-        <CheckBox x:Name="ck_auto_check" Content="Verificar atualizações automaticamente ao abrir o Revit" IsChecked="True" Margin="0,0,0,10"/>
+        <StackPanel Grid.Row="1" Margin="16,12,16,8">
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="STATUS E ATUALIZAÇÕES" Style="{StaticResource SecTitle}"/>
+                    <TextBlock x:Name="lbl_status" FontWeight="SemiBold" FontSize="12.5" Foreground="#0F172A" TextWrapping="Wrap" Text="Verificando atualizações..."/>
+                    <Border x:Name="pnl_repo_aviso_wrap" Background="#FFFBEB" BorderBrush="#FDE68A" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,8,0,0" Visibility="Collapsed">
+                        <TextBlock x:Name="lbl_repo_aviso" Visibility="Visible" Foreground="#92400E" FontSize="11" TextWrapping="Wrap"
+                                   Text="Nota: Esta pasta é um repositório Git local (.git detectado). Você pode atualizar via 'git pull' ou clicando em Atualizar."/>
+                    </Border>
+                    <TextBlock Text="NOTAS DA VERSÃO" Style="{StaticResource SecTitle}" Margin="0,12,0,5"/>
+                    <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="9">
+                        <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto">
+                            <TextBlock x:Name="tb_notas" TextWrapping="Wrap" FontSize="11" Foreground="#334155" Text="-"/>
+                        </ScrollViewer>
+                    </Border>
+                </StackPanel>
+            </Border>
 
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <Button x:Name="btn_verificar" Grid.Column="0" Content="Verificar GitHub Agora" Width="150" Height="30"/>
-            <Button x:Name="btn_ignorar" Grid.Column="2" Content="Ignorar Versão" Width="105" Height="30" Margin="0,0,8,0" Visibility="Collapsed"/>
-            <Button x:Name="btn_atualizar" Grid.Column="3" Content="Atualizar Agora" Width="120" Height="30"
-                    Background="#0078D4" Foreground="White" FontWeight="SemiBold" Margin="0,0,8,0" Visibility="Collapsed"/>
-            <Button x:Name="btn_fechar" Grid.Column="4" Content="Fechar" Width="80" Height="30"/>
-        </Grid>
-    </StackPanel>
+            <Border Style="{StaticResource Card}" Margin="0">
+                <StackPanel>
+                    <TextBlock Text="SOBRE A EXTENSÃO" Style="{StaticResource SecTitle}"/>
+                    <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="#334155"
+                               Text="Suíte com 6 painéis: AutoBIM, Modelagem, Criação e Biblioteca, Cotas Automáticas, Documentação e Auditoria e Visualização."/>
+                    <TextBlock Text="Repositório: github.com/alexcleyssonarq-boop/AutoBIM.extension" FontSize="11" Foreground="#0284C7" Margin="0,4,0,8"/>
+                    <CheckBox x:Name="ck_auto_check" Content="Verificar atualizações automaticamente ao abrir o Revit" IsChecked="True"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="18,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Button x:Name="btn_verificar" Grid.Column="0" Content="Verificar GitHub Agora" Style="{StaticResource SecondaryCta}" MinWidth="156"/>
+                <Button x:Name="btn_ignorar" Grid.Column="2" Content="Ignorar Versão" Style="{StaticResource SecondaryCta}" MinWidth="106" Margin="0,0,8,0" Visibility="Collapsed"/>
+                <Button x:Name="btn_atualizar" Grid.Column="3" Content="Atualizar Agora" Style="{StaticResource PrimaryCta}" MinWidth="126" Margin="0,0,8,0" Visibility="Collapsed"/>
+                <Button x:Name="btn_fechar" Grid.Column="4" Content="Fechar" Style="{StaticResource SecondaryCta}" MinWidth="82"/>
+            </Grid>
+        </Border>
+    </Grid>
 </Window>
 """
 
@@ -508,6 +549,9 @@ def _abrir_janela_updater(info_inicial=None, modo_aviso_novo=False):
     ck_auto.IsChecked = bool(prefs.get("auto_check", True))
     if os.path.isdir(os.path.join(EXT_ROOT, ".git")):
         lbl_aviso_git.Visibility = WpfVisibility.Visible
+        pnl_aviso_wrap = win.FindName("pnl_repo_aviso_wrap")
+        if pnl_aviso_wrap is not None:
+            pnl_aviso_wrap.Visibility = WpfVisibility.Visible
 
     estado = {"info": info_inicial}
 

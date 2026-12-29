@@ -165,6 +165,79 @@ def malha_caixa_3d(x0, x1, y0, y1, z0, z1):
     return (posicoes, indices)
 
 
+def malha_caixa_com_furo_xz_3d(x0, x1, y0, y1, z0, z1, fx0, fx1, fz0, fz1):
+    """Retorna (posicoes, indices) de uma placa em XZ com furo retangular interno sem linhas de emenda.
+
+    As faces frontal (normal -Y) e traseira (normal +Y) sao formadas por 8 triangulos coplanares
+    cada uma, garantindo que arestas internas tenham dot(n0, n1) == 1.0 e nao gerem vincos.
+    """
+    xa, xb = (float(x0), float(x1)) if x0 <= x1 else (float(x1), float(x0))
+    ya, yb = (float(y0), float(y1)) if y0 <= y1 else (float(y1), float(y0))
+    za, zb = (float(z0), float(z1)) if z0 <= z1 else (float(z1), float(z0))
+    fxa, fxb = (float(fx0), float(fx1)) if fx0 <= fx1 else (float(fx1), float(fx0))
+    fza, fzb = (float(fz0), float(fz1)) if fz0 <= fz1 else (float(fz1), float(fz0))
+
+    if not (fxa > xa + 1e-4 and fxb < xb - 1e-4 and fza > za + 1e-4 and fzb < zb - 1e-4):
+        return malha_caixa_3d(xa, xb, ya, yb, za, zb)
+
+    posicoes = []
+    indices = []
+
+    # Face frontal (Y = ya, normal -Y): 0..3 externos CCW em XZ, 4..7 internos do furo
+    base_f = len(posicoes)
+    posicoes.extend([
+        (xa, ya, za), (xb, ya, za), (xb, ya, zb), (xa, ya, zb),
+        (fxa, ya, fza), (fxb, ya, fza), (fxb, ya, fzb), (fxa, ya, fzb),
+    ])
+    for a, b, c in (
+        (0, 1, 5), (0, 5, 4),
+        (1, 2, 6), (1, 6, 5),
+        (2, 3, 7), (2, 7, 6),
+        (3, 0, 4), (3, 4, 7),
+    ):
+        indices.extend([base_f + a, base_f + b, base_f + c])
+
+    # Face traseira (Y = yb, normal +Y): mesma topologia com orientacao invertida
+    base_t = len(posicoes)
+    posicoes.extend([
+        (xa, yb, za), (xb, yb, za), (xb, yb, zb), (xa, yb, zb),
+        (fxa, yb, fza), (fxb, yb, fza), (fxb, yb, fzb), (fxa, yb, fzb),
+    ])
+    for a, b, c in (
+        (0, 5, 1), (0, 4, 5),
+        (1, 6, 2), (1, 5, 6),
+        (2, 7, 3), (2, 6, 7),
+        (3, 4, 0), (3, 7, 4),
+    ):
+        indices.extend([base_t + a, base_t + b, base_t + c])
+
+    # 4 faces laterais externas + 4 faces internas do tunel do furo
+    quads = (
+        # Inferior externa (normal -Z)
+        [(xa, ya, za), (xa, yb, za), (xb, yb, za), (xb, ya, za)],
+        # Superior externa (normal +Z)
+        [(xa, ya, zb), (xb, ya, zb), (xb, yb, zb), (xa, yb, zb)],
+        # Esquerda externa (normal -X)
+        [(xa, yb, za), (xa, ya, za), (xa, ya, zb), (xa, yb, zb)],
+        # Direita externa (normal +X)
+        [(xb, ya, za), (xb, yb, za), (xb, yb, zb), (xb, ya, zb)],
+        # Tunel esquerda (X = fxa, normal +X)
+        [(fxa, ya, fza), (fxa, yb, fza), (fxa, yb, fzb), (fxa, ya, fzb)],
+        # Tunel direita (X = fxb, normal -X)
+        [(fxb, yb, fza), (fxb, ya, fza), (fxb, ya, fzb), (fxb, yb, fzb)],
+        # Tunel inferior (Z = fza, normal +Z)
+        [(fxa, ya, fza), (fxb, ya, fza), (fxb, yb, fza), (fxa, yb, fza)],
+        # Tunel superior (Z = fzb, normal -Z)
+        [(fxa, ya, fzb), (fxa, yb, fzb), (fxb, yb, fzb), (fxb, ya, fzb)],
+    )
+    for q in quads:
+        bq = len(posicoes)
+        posicoes.extend(q)
+        indices.extend([bq, bq + 1, bq + 2, bq, bq + 2, bq + 3])
+
+    return (posicoes, indices)
+
+
 def _area_assinada_2d(pts):
     s = 0.0
     n = len(pts)

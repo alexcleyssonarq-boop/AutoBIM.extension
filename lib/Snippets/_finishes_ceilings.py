@@ -72,8 +72,10 @@ from Autodesk.Revit.DB.Structure import StructuralType
 from Autodesk.Revit.UI.Selection import ISelectionFilter, ObjectType
 from pyrevit import forms
 import Snippets._ui_search as uis
+import Snippets._ui_theme as uit
 try:
     reload(uis)
+    reload(uit)
 except Exception:
     pass
 
@@ -2555,101 +2557,103 @@ def _obter_ou_criar_familia_autobim(doc, fam_name, perfil_kind, params_dict):
 # Engine: Ferramenta 1 - TABICAS (Forro Solto)
 # ---------------------------------------------------------------------------
 
-XAML_TABICAS = u"""
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Tabicas para Forro Solto (AutoBIM)" Width="470" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
-        Background="#F4F5F7" FontFamily="Segoe UI" FontSize="12">
-    <StackPanel Margin="18">
-        <TextBlock Text="Modo de seleção dos forros" FontWeight="SemiBold"/>
-        <ComboBox x:Name="cb_escopo" Margin="0,4,0,10" Height="27"/>
+XAML_TABICAS = uit.montar_janela_duas_colunas_xaml(
+    titulo_janela=u"Tabicas (Pé Solto) — AutoBIM",
+    titulo_header=u"Tabicas (Pé Solto)",
+    subtitulo_header=u"Perfil Z com encaixe no forro, recuo automático junto à parede e corte com vazio.",
+    conteudo_esq_xaml=u"""        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,9" Margin="0,0,0,8">
+            <StackPanel>
+                <TextBlock Text="SELEÇÃO E SISTEMA" Style="{StaticResource SecTitle}"/>
+                <TextBlock Text="Modo de seleção dos forros" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_escopo" Margin="0,0,0,6" Height="26"/>
+                <TextBlock Text="Sistema / Família de Tabica" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_modo" Margin="0,0,0,6" Height="26"/>
+                <TextBlock Text="Família carregada (quando usar família do projeto)" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_familia" Margin="0,0,0,6" Height="26"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Material:" VerticalAlignment="Center" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox x:Name="cb_material" Grid.Column="2" Height="26"/>
+                </Grid>
+            </StackPanel>
+        </Border>
 
-        <TextBlock Text="Sistema / Família de Tabica" FontWeight="SemiBold"/>
-        <ComboBox x:Name="cb_modo" Margin="0,4,0,10" Height="27"/>
-
-        <TextBlock Text="Família carregada (quando usar família do projeto)" FontWeight="SemiBold"/>
-        <ComboBox x:Name="cb_familia" Margin="0,4,0,10" Height="27"/>
-
-        <Grid Margin="0,0,0,10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="Material (AutoBIM / sem material):" VerticalAlignment="Center" FontWeight="SemiBold"/>
-            <ComboBox x:Name="cb_material" Grid.Column="2" Height="26"/>
-        </Grid>
-
-        <Grid Margin="0,0,0,10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="12"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0">
-                <TextBlock Text="Vão mínimo/máximo parede (cm)" FontWeight="SemiBold"/>
-                <Grid Margin="0,4,0,0">
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,9" Margin="0,0,0,8">
+            <StackPanel>
+                <TextBlock Text="DIMENSÕES DO PERFIL E VÃO (CM)" Style="{StaticResource SecTitle}"/>
+                <Grid Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Vão mínimo / máximo parede (cm)" Style="{StaticResource FieldLabel}"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="tb_gap_min" Grid.Column="0" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="0,0"/>
+                            <TextBox x:Name="tb_gap_max" Grid.Column="2" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="15,0"/>
+                        </Grid>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Recuo padrão / encostado (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_gap_padrao" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="2,1"/>
+                    </StackPanel>
+                </Grid>
+                <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="8"/>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="8"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="8"/>
+                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <TextBox x:Name="tb_gap_min" Grid.Column="0" Height="26" VerticalContentAlignment="Center" Text="0,0"/>
-                    <TextBox x:Name="tb_gap_max" Grid.Column="2" Height="26" VerticalContentAlignment="Center" Text="15,0"/>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Encaixe (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_encaixe_mm" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="1,4"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Rebaixo (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_altura" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="1,4"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="Chapa (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_esp_mm" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="0,1"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="6">
+                        <TextBlock Text="Desl. Z (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_desloc_z" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="0,0"/>
+                    </StackPanel>
                 </Grid>
             </StackPanel>
-            <StackPanel Grid.Column="2">
-                <TextBlock Text="Recuo padrão / encostado (cm)" FontWeight="SemiBold"/>
-                <TextBox x:Name="tb_gap_padrao" Margin="0,4,0,0" Height="26" VerticalContentAlignment="Center" Text="2,1"/>
-            </StackPanel>
-        </Grid>
+        </Border>
 
-        <Grid Margin="0,0,0,10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0">
-                <TextBlock Text="Encaixe forro (mm)" FontWeight="SemiBold"/>
-                <TextBox x:Name="tb_encaixe_mm" Margin="0,4,0,0" Height="26" VerticalContentAlignment="Center" Text="14,0"/>
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,9">
+            <StackPanel>
+                <TextBlock Text="COMPORTAMENTO" Style="{StaticResource SecTitle}"/>
+                <CheckBox x:Name="chk_recuar_encostado" IsChecked="True" Margin="0,0,0,4" Content="Recuar automaticamente a borda do forro quando estiver encostado na parede"/>
+                <CheckBox x:Name="chk_apenas_com_parede" IsChecked="True" Margin="0,0,0,4" Content="Aplicar apenas em bordas próximas a paredes (ignorar vãos livres/sancas)"/>
+                <CheckBox x:Name="chk_void_cut" IsChecked="True" Margin="0,0,0,4" Content="Executar corte com vazio (AddInstanceVoidCut) se família possuir vazio"/>
+                <CheckBox x:Name="chk_inverter" IsChecked="False" Content="Inverter lado da tabica (dentro / fora)"/>
             </StackPanel>
-            <StackPanel Grid.Column="2">
-                <TextBlock Text="Rebaixo vert. (mm)" FontWeight="SemiBold"/>
-                <TextBox x:Name="tb_altura" Margin="0,4,0,0" Height="26" VerticalContentAlignment="Center" Text="14,0"/>
-            </StackPanel>
-            <StackPanel Grid.Column="4">
-                <TextBlock Text="Chapa (mm)" FontWeight="SemiBold"/>
-                <TextBox x:Name="tb_esp_mm" Margin="0,4,0,0" Height="26" VerticalContentAlignment="Center" Text="1,0"/>
-            </StackPanel>
-            <StackPanel Grid.Column="6">
-                <TextBlock Text="Desloc. Z (cm)" FontWeight="SemiBold"/>
-                <TextBox x:Name="tb_desloc_z" Margin="0,4,0,0" Height="26" VerticalContentAlignment="Center" Text="0,0"/>
-            </StackPanel>
-        </Grid>
-
-        <CheckBox x:Name="chk_recuar_encostado" IsChecked="True" Margin="0,2,0,4"
-                  Content="Recuar automaticamente a borda do forro quando estiver encostado na parede"/>
-        <CheckBox x:Name="chk_apenas_com_parede" IsChecked="True" Margin="0,0,0,4"
-                  Content="Aplicar apenas em bordas próximas a paredes (ignorar vãos livres/sancas)"/>
-        <CheckBox x:Name="chk_void_cut" IsChecked="True" Margin="0,0,0,4"
-                  Content="Executar corte com vazio (AddInstanceVoidCut) se família possuir vazio"/>
-        <CheckBox x:Name="chk_inverter" IsChecked="False" Margin="0,0,0,14"
-                  Content="Inverter lado da tabica (dentro / fora)"/>
-
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button x:Name="btn_cancelar" Content="Cancelar" Width="95" Height="30" Margin="0,0,10,0"/>
-            <Button x:Name="btn_ok" Content="Criar Tabicas" Width="150" Height="30"
-                    Background="#0078D4" Foreground="White" FontWeight="SemiBold"/>
-        </StackPanel>
-    </StackPanel>
-</Window>
-"""
+        </Border>""",
+    texto_ok=u"Criar Tabicas",
+    nome_btn_cancel=u"btn_cancelar",
+    badge_header=u"Gesso e Molduras",
+    largura=890,
+    altura=600,
+    titulo_preview=u"CORTE ESQUEMÁTICO DA TABICA",
+)
 
 
 def _recuar_arestas_forro_encostadas(doc, ceil, walls_data, recuo_ft, max_search_ft):
@@ -2807,9 +2811,18 @@ def run_tabicas(doc, uidoc, view):
     tb_gap_min.Text = prefs.get("gap_min_v2", "0,0")
     tb_gap_max.Text = prefs.get("gap_max", "15,0")
     tb_gap_padrao.Text = prefs.get("gap_padrao_v3", "2,1")
-    tb_encaixe.Text = prefs.get("encaixe_mm", "14,0")
-    tb_altura.Text = prefs.get("altura_mm_v3", "14,0")
-    tb_esp_mm.Text = prefs.get("esp_mm_v3", "1,0")
+    if "encaixe_cm_v4" in prefs:
+        tb_encaixe.Text = prefs.get("encaixe_cm_v4", "1,4")
+    else:
+        tb_encaixe.Text = u"{:.1f}".format(parse_float(prefs.get("encaixe_mm", "14,0"), 14.0) / 10.0).replace(u".", u",")
+    if "altura_cm_v4" in prefs:
+        tb_altura.Text = prefs.get("altura_cm_v4", "1,4")
+    else:
+        tb_altura.Text = u"{:.1f}".format(parse_float(prefs.get("altura_mm_v3", "14,0"), 14.0) / 10.0).replace(u".", u",")
+    if "esp_cm_v4" in prefs:
+        tb_esp_mm.Text = prefs.get("esp_cm_v4", "0,1")
+    else:
+        tb_esp_mm.Text = u"{:.2f}".format(parse_float(prefs.get("esp_mm_v3", "1,0"), 1.0) / 10.0).replace(u".", u",")
     tb_desloc_z.Text = prefs.get("desloc_z", "0,0")
     chk_recuar.IsChecked = bool(prefs.get("recuar_encostado", True))
     chk_apenas.IsChecked = bool(prefs.get("apenas_parede", True))
@@ -2822,6 +2835,24 @@ def run_tabicas(doc, uidoc, view):
 
     cb_modo.SelectionChanged += _toggle_combos
     _toggle_combos()
+
+    def _render_previa_tabica():
+        return uit.renderizar_corte_tabica_png({
+            "gap_cm": uit.parse_float_br(tb_gap_padrao.Text, 2.1),
+            "encaixe_cm": uit.parse_float_br(tb_encaixe.Text, 1.4),
+            "altura_cm": uit.parse_float_br(tb_altura.Text, 1.4),
+            "esp_cm": uit.parse_float_br(tb_esp_mm.Text, 0.1),
+            "desloc_z_cm": uit.parse_float_br(tb_desloc_z.Text, 0.0),
+            "inverter": bool(chk_inv.IsChecked),
+        })
+
+    uit.conectar_preview_ao_vivo(
+        win,
+        _render_previa_tabica,
+        controles_texto=(tb_gap_padrao, tb_encaixe, tb_altura, tb_esp_mm, tb_desloc_z),
+        controles_combo=(cb_modo,),
+        controles_check=(chk_inv,),
+    )
 
     estado = {"ok": False}
 
@@ -2851,9 +2882,9 @@ def run_tabicas(doc, uidoc, view):
         "gap_min_v2": tb_gap_min.Text,
         "gap_max": tb_gap_max.Text,
         "gap_padrao_v3": tb_gap_padrao.Text,
-        "encaixe_mm": tb_encaixe.Text,
-        "altura_mm_v3": tb_altura.Text,
-        "esp_mm_v3": tb_esp_mm.Text,
+        "encaixe_cm_v4": tb_encaixe.Text,
+        "altura_cm_v4": tb_altura.Text,
+        "esp_cm_v4": tb_esp_mm.Text,
         "desloc_z": tb_desloc_z.Text,
         "recuar_encostado": bool(chk_recuar.IsChecked),
         "apenas_parede": bool(chk_apenas.IsChecked),
@@ -2872,12 +2903,14 @@ def run_tabicas(doc, uidoc, view):
     gap_min_ft = max(0.0, parse_float(tb_gap_min.Text, 0.0) * CM_TO_FT)
     gap_max_ft = max(gap_min_ft + 0.01, parse_float(tb_gap_max.Text, 15.0) * CM_TO_FT)
     gap_def_cm = max(0.5, parse_float(tb_gap_padrao.Text, 2.1))
-    encaixe_mm = max(2.0, parse_float(tb_encaixe.Text, 14.0))
-    rebaixo_mm = max(2.0, parse_float(tb_altura.Text, 14.0))
-    esp_mm = max(0.5, parse_float(tb_esp_mm.Text, 1.0))
-    encaixe_ft = encaixe_mm * 0.001 * FT
-    h_ft = rebaixo_mm * 0.001 * FT
-    esp_ft = esp_mm * 0.001 * FT
+    encaixe_cm = max(0.2, parse_float(tb_encaixe.Text, 1.4))
+    rebaixo_cm = max(0.2, parse_float(tb_altura.Text, 1.4))
+    esp_cm = max(0.05, parse_float(tb_esp_mm.Text, 0.1))
+    encaixe_mm = encaixe_cm * 10.0
+    rebaixo_mm = rebaixo_cm * 10.0
+    encaixe_ft = encaixe_cm * CM_TO_FT
+    h_ft = rebaixo_cm * CM_TO_FT
+    esp_ft = esp_cm * CM_TO_FT
     desloc_z_ft = parse_float(tb_desloc_z.Text, 0.0) * CM_TO_FT
     auto_recuar = bool(chk_recuar.IsChecked)
     apenas_parede = bool(chk_apenas.IsChecked)
@@ -3053,85 +3086,85 @@ def run_tabicas(doc, uidoc, view):
 # Engine: Ferramenta 2 - CORTINEIROS
 # ---------------------------------------------------------------------------
 
-XAML_CORTINEIROS = u"""
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Cortineiros Automáticos (AutoBIM)" Width="480" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
-        Background="#F4F5F7" FontFamily="Segoe UI" FontSize="12">
-    <StackPanel Margin="18">
-        <TextBlock Text="Modo de seleção das esquadrias" FontWeight="SemiBold"/>
-        <ComboBox x:Name="cb_escopo" Margin="0,4,0,10" Height="27"/>
-
-        <TextBlock Text="Sistema Construtivo do Cortineiro" FontWeight="SemiBold"/>
-        <ComboBox x:Name="cb_sistema" Margin="0,4,0,10" Height="27"/>
-
-        <TextBlock Text="Tipo de Parede da Testeira (quando Parede Fina Suspensa)" FontWeight="SemiBold"/>
-        <ComboBox x:Name="cb_wall_type" Margin="0,4,0,10" Height="27"/>
-
-        <TextBlock Text="Família CurveBased (quando usar família do projeto)" FontWeight="SemiBold"/>
-        <ComboBox x:Name="cb_familia" Margin="0,4,0,10" Height="27"/>
-
-        <Grid Margin="0,0,0,10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="Material (AutoBIM / sem material):" VerticalAlignment="Center" FontWeight="SemiBold"/>
-            <ComboBox x:Name="cb_material" Grid.Column="2" Height="26"/>
-        </Grid>
-
-        <Grid Margin="0,0,0,10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0">
-                <TextBlock Text="Sobra lateral (cm)" FontWeight="SemiBold"/>
-                <TextBox x:Name="tb_sobra" Margin="0,4,0,0" Height="26" VerticalContentAlignment="Center" Text="20"/>
+XAML_CORTINEIROS = uit.montar_janela_duas_colunas_xaml(
+    titulo_janela=u"Cortineiros Automáticos (AutoBIM)",
+    titulo_header=u"Cortineiros Automáticos",
+    subtitulo_header=u"Bolsa de cortina com testeira suspensa, perfis paramétricos L/U e recuo no forro.",
+    conteudo_esq_xaml=u"""        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,9" Margin="0,0,0,8">
+            <StackPanel>
+                <TextBlock Text="SELEÇÃO E SISTEMA" Style="{StaticResource SecTitle}"/>
+                <TextBlock Text="Modo de seleção das esquadrias" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_escopo" Margin="0,0,0,6" Height="26"/>
+                <TextBlock Text="Sistema Construtivo do Cortineiro" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_sistema" Margin="0,0,0,6" Height="26"/>
+                <TextBlock Text="Tipo de Parede da Testeira (quando Parede Fina Suspensa)" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_wall_type" Margin="0,0,0,6" Height="26"/>
+                <TextBlock Text="Família CurveBased (quando usar família do projeto)" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_familia" Margin="0,0,0,6" Height="26"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Material:" VerticalAlignment="Center" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox x:Name="cb_material" Grid.Column="2" Height="26"/>
+                </Grid>
             </StackPanel>
-            <StackPanel Grid.Column="2">
-                <TextBlock Text="Profundidade (cm)" FontWeight="SemiBold"/>
-                <TextBox x:Name="tb_prof" Margin="0,4,0,0" Height="26" VerticalContentAlignment="Center" Text="15"/>
+        </Border>
+
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,9" Margin="0,0,0,8">
+            <StackPanel>
+                <TextBlock Text="DIMENSÕES DO CORTINEIRO" Style="{StaticResource SecTitle}"/>
+                <Grid Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Sobra lat. (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_sobra" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="20"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Profundidade (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_prof" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="15"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="Alt. testeira (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_alt" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="18"/>
+                    </StackPanel>
+                </Grid>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="85"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" VerticalAlignment="Center" TextWrapping="Wrap" Text="Cota padrão do forro se não houver forro próximo (m)" Style="{StaticResource FieldLabel}"/>
+                    <TextBox x:Name="tb_cota_forro" Grid.Column="2" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="2,60"/>
+                </Grid>
             </StackPanel>
-            <StackPanel Grid.Column="4">
-                <TextBlock Text="Altura testeira (cm)" FontWeight="SemiBold"/>
-                <TextBox x:Name="tb_alt" Margin="0,4,0,0" Height="26" VerticalContentAlignment="Center" Text="18"/>
+        </Border>
+
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,9">
+            <StackPanel>
+                <TextBlock Text="FECHAMENTOS E AJUSTES" Style="{StaticResource SecTitle}"/>
+                <CheckBox x:Name="chk_recuar_forro" IsChecked="True" Margin="0,0,0,4" Content="Recuar borda do Forro na zona do cortineiro (SketchEditScope)"/>
+                <CheckBox x:Name="chk_laterais" IsChecked="True" Margin="0,0,0,4" Content="Fechar as laterais da testeira (retorno até a parede hospedeira)"/>
+                <CheckBox x:Name="chk_topo" IsChecked="True" Margin="0,0,0,4" Content="Fechar o topo do cortineiro (tampo horizontal com Forro)"/>
+                <CheckBox x:Name="chk_inverter" IsChecked="False" Content="Inverter lado da esquadria (se o cortineiro sair para o exterior)"/>
             </StackPanel>
-        </Grid>
-
-        <Grid Margin="0,0,0,8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="85"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" VerticalAlignment="Center" TextWrapping="Wrap"
-                       Text="Cota padrão do forro se não houver forro próximo (m)" FontWeight="SemiBold"/>
-            <TextBox x:Name="tb_cota_forro" Grid.Column="2" Height="26" VerticalContentAlignment="Center" Text="2,60"/>
-        </Grid>
-
-        <CheckBox x:Name="chk_recuar_forro" IsChecked="True" Margin="0,2,0,4"
-                  Content="Recuar borda do Forro na zona do cortineiro (SketchEditScope)"/>
-        <CheckBox x:Name="chk_laterais" IsChecked="True" Margin="0,0,0,4"
-                  Content="Fechar as laterais da testeira (retorno até a parede hospedeira)"/>
-        <CheckBox x:Name="chk_topo" IsChecked="True" Margin="0,0,0,4"
-                  Content="Fechar o topo do cortineiro (tampo horizontal com Forro)"/>
-        <CheckBox x:Name="chk_inverter" IsChecked="False" Margin="0,0,0,14"
-                  Content="Inverter lado da esquadria (se o cortineiro sair para o exterior)"/>
-
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button x:Name="btn_cancelar" Content="Cancelar" Width="95" Height="30" Margin="0,0,10,0"/>
-            <Button x:Name="btn_ok" Content="Criar Cortineiros" Width="155" Height="30"
-                    Background="#0078D4" Foreground="White" FontWeight="SemiBold"/>
-        </StackPanel>
-    </StackPanel>
-</Window>
-"""
+        </Border>""",
+    texto_ok=u"Criar Cortineiros",
+    nome_btn_cancel=u"btn_cancelar",
+    badge_header=u"Gesso e Molduras",
+    largura=895,
+    altura=620,
+    titulo_preview=u"CORTE ESQUEMÁTICO DO CORTINEIRO",
+)
 
 
 def _modificar_sketch_forro_cortineiro(doc, ceil, p_a_xy, p_b_xy, inward_dir, depth_ft):
@@ -3376,6 +3409,24 @@ def run_cortineiros(doc, uidoc, view):
 
     cb_sistema.SelectionChanged += _toggle
     _toggle()
+
+    def _render_previa_cort():
+        return uit.renderizar_corte_cortineiro_png({
+            "sistema_idx": cb_sistema.SelectedIndex,
+            "sobra_cm": uit.parse_float_br(tb_sobra.Text, 20.0),
+            "prof_cm": uit.parse_float_br(tb_prof.Text, 15.0),
+            "alt_cm": uit.parse_float_br(tb_alt.Text, 18.0),
+            "cota_forro_m": uit.parse_float_br(tb_cota_forro.Text, 2.60),
+            "topo": bool(chk_topo.IsChecked),
+        })
+
+    uit.conectar_preview_ao_vivo(
+        win,
+        _render_previa_cort,
+        controles_texto=(tb_sobra, tb_prof, tb_alt, tb_cota_forro),
+        controles_combo=(cb_sistema,),
+        controles_check=(chk_topo,),
+    )
 
     estado = {"ok": False}
 
@@ -3682,93 +3733,107 @@ def run_cortineiros(doc, uidoc, view):
 # Engine: Ferramenta 3 - SANCAS POR AMBIENTE
 # ---------------------------------------------------------------------------
 
-XAML_SANCAS = u"""
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Sancas por Ambiente (AutoBIM)" Width="470" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
-        Background="#F4F5F7" FontFamily="Segoe UI" FontSize="12">
-    <StackPanel Margin="18">
-        <TextBlock Text="Modo de seleção dos ambientes" FontWeight="SemiBold"/>
-        <ComboBox x:Name="cb_escopo" Margin="0,4,0,10" Height="27"/>
-
-        <TextBlock Text="Modelo / Tipo de Sanca" FontWeight="SemiBold"/>
-        <ComboBox x:Name="cb_tipo_sanca" Margin="0,4,0,10" Height="27"/>
-
-        <TextBlock Text="Tipo de Parede Fina (para Sanca Fechada / Aberta nativa)" FontWeight="SemiBold"/>
-        <ComboBox x:Name="cb_wall_type" Margin="0,4,0,10" Height="27"/>
-
-        <TextBlock Text="Tipo de Forro (tampo horizontal da sanca nativa)" FontWeight="SemiBold"/>
-        <ComboBox x:Name="cb_ceiling_type" Margin="0,4,0,10" Height="27"/>
-
-        <TextBlock Text="Família CurveBased (quando usar família do projeto)" FontWeight="SemiBold"/>
-        <ComboBox x:Name="cb_familia" Margin="0,4,0,10" Height="27"/>
-
-        <Grid Margin="0,0,0,10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="Material (AutoBIM / sem material):" VerticalAlignment="Center" FontWeight="SemiBold"/>
-            <ComboBox x:Name="cb_material" Grid.Column="2" Height="26"/>
-        </Grid>
-
-        <Grid Margin="0,0,0,10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0">
-                <TextBlock Text="Largura sanca (cm)" FontWeight="SemiBold"/>
-                <TextBox x:Name="tb_larg" Margin="0,4,0,0" Height="26" VerticalContentAlignment="Center" Text="35"/>
+XAML_SANCAS = uit.montar_janela_duas_colunas_xaml(
+    titulo_janela=u"Sancas por Ambiente (AutoBIM)",
+    titulo_header=u"Sancas por Ambiente",
+    subtitulo_header=u"Sanca fechada, aberta iluminada com LED, invertida com cortineiro e perfis paramétricos.",
+    conteudo_esq_xaml=u"""        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,9" Margin="0,0,0,8">
+            <StackPanel>
+                <TextBlock Text="MODELO E MATERIAIS" Style="{StaticResource SecTitle}"/>
+                <TextBlock Text="Modo de seleção dos ambientes" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_escopo" Margin="0,0,0,6" Height="26"/>
+                <TextBlock Text="Modelo / Tipo de Sanca" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_tipo_sanca" Margin="0,0,0,6" Height="26"/>
+                <Grid Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Parede Fina (Sanca nativa)" Style="{StaticResource FieldLabel}"/>
+                        <ComboBox x:Name="cb_wall_type" Height="26"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Forro (tampo horizontal)" Style="{StaticResource FieldLabel}"/>
+                        <ComboBox x:Name="cb_ceiling_type" Height="26"/>
+                    </StackPanel>
+                </Grid>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Família CurveBased" Style="{StaticResource FieldLabel}"/>
+                        <ComboBox x:Name="cb_familia" Height="26"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Material" Style="{StaticResource FieldLabel}"/>
+                        <ComboBox x:Name="cb_material" Height="26"/>
+                    </StackPanel>
+                </Grid>
             </StackPanel>
-            <StackPanel Grid.Column="2">
-                <TextBlock Text="Altura / Queda (cm)" FontWeight="SemiBold"/>
-                <TextBox x:Name="tb_alt" Margin="0,4,0,0" Height="26" VerticalContentAlignment="Center" Text="15"/>
+        </Border>
+
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,9" Margin="0,0,0,8">
+            <StackPanel>
+                <TextBlock Text="DIMENSÕES DA SANCA" Style="{StaticResource SecTitle}"/>
+                <Grid Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Largura (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_larg" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="35"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Altura / Queda (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_alt" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="15"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="Cota forro (m)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_cota" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="2,60"/>
+                    </StackPanel>
+                </Grid>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="72"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="72"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" VerticalAlignment="Center" TextWrapping="Wrap" Text="Aba / Recuo LED (cm):" Style="{StaticResource FieldLabel}"/>
+                    <TextBox x:Name="tb_aba_led" Grid.Column="2" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="6"/>
+                    <TextBlock Grid.Column="4" VerticalAlignment="Center" TextWrapping="Wrap" Text="Cortineiro (cm):" Style="{StaticResource FieldLabel}"/>
+                    <TextBox x:Name="tb_cort_prof" Grid.Column="6" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="15"/>
+                </Grid>
             </StackPanel>
-            <StackPanel Grid.Column="4">
-                <TextBlock Text="Cota base forro (m)" FontWeight="SemiBold"/>
-                <TextBox x:Name="tb_cota" Margin="0,4,0,0" Height="26" VerticalContentAlignment="Center" Text="2,60"/>
+        </Border>
+
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,9">
+            <StackPanel>
+                <TextBlock Text="OPÇÕES" Style="{StaticResource SecTitle}"/>
+                <CheckBox x:Name="chk_invertida" IsChecked="True" Margin="0,0,0,4" Content="Sanca Invertida — subir acima do forro e recuar Forro (SketchEditScope)"/>
+                <CheckBox x:Name="chk_ignorar_sep" IsChecked="True" Margin="0,0,0,4" Content="Ignorar linhas de separação de ambiente (ex.: cozinha integrada)"/>
+                <CheckBox x:Name="chk_inverter" IsChecked="False" Content="Inverter lado da família (se aplicável)"/>
             </StackPanel>
-        </Grid>
-
-        <Grid Margin="0,0,0,8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="85"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="75"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" VerticalAlignment="Center" TextWrapping="Wrap"
-                       Text="Aba / Recuo LED (cm):" FontWeight="SemiBold"/>
-            <TextBox x:Name="tb_aba_led" Grid.Column="2" Height="26" VerticalContentAlignment="Center" Text="6"/>
-            <TextBlock Grid.Column="4" VerticalAlignment="Center" TextWrapping="Wrap"
-                       Text="Cortineiro (cm):" FontWeight="SemiBold"/>
-            <TextBox x:Name="tb_cort_prof" Grid.Column="6" Height="26" VerticalContentAlignment="Center" Text="15"/>
-        </Grid>
-
-        <CheckBox x:Name="chk_invertida" IsChecked="True" Margin="0,2,0,4"
-                  Content="Sanca Invertida — subir acima do forro e recuar Forro (SketchEditScope)"/>
-        <CheckBox x:Name="chk_ignorar_sep" IsChecked="True" Margin="0,0,0,4"
-                  Content="Ignorar linhas de separação de ambiente (ex.: cozinha integrada)"/>
-        <CheckBox x:Name="chk_inverter" IsChecked="False" Margin="0,0,0,14"
-                  Content="Inverter lado da família (se aplicável)"/>
-
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button x:Name="btn_cancelar" Content="Cancelar" Width="95" Height="30" Margin="0,0,10,0"/>
-            <Button x:Name="btn_ok" Content="Criar Sancas" Width="150" Height="30"
-                    Background="#0078D4" Foreground="White" FontWeight="SemiBold"/>
-        </StackPanel>
-    </StackPanel>
-</Window>
-"""
+        </Border>""",
+    texto_ok=u"Criar Sancas",
+    nome_btn_cancel=u"btn_cancelar",
+    badge_header=u"Gesso e Molduras",
+    largura=930,
+    altura=650,
+    titulo_preview=u"CORTE ESQUEMÁTICO DA SANCA",
+)
 
 
 def _offset_loop_para_curveloop(pts_xyz, offset_ft, z_val):
@@ -3950,6 +4015,25 @@ def run_sancas(doc, uidoc, view):
 
     cb_tipo.SelectionChanged += _toggle
     _toggle()
+
+    def _render_previa_sanca():
+        return uit.renderizar_corte_sanca_png({
+            "tipo_idx": cb_tipo.SelectedIndex,
+            "larg_cm": uit.parse_float_br(tb_larg.Text, 35.0),
+            "alt_cm": uit.parse_float_br(tb_alt.Text, 15.0),
+            "cota_m": uit.parse_float_br(tb_cota.Text, 2.60),
+            "aba_cm": uit.parse_float_br(tb_aba.Text, 6.0),
+            "cort_cm": uit.parse_float_br(tb_cort_prof.Text, 15.0),
+            "invertida": bool(chk_invertida.IsChecked),
+        })
+
+    uit.conectar_preview_ao_vivo(
+        win,
+        _render_previa_sanca,
+        controles_texto=(tb_larg, tb_alt, tb_cota, tb_aba, tb_cort_prof),
+        controles_combo=(cb_tipo,),
+        controles_check=(chk_invertida,),
+    )
 
     estado = {"ok": False}
 
@@ -4331,91 +4415,88 @@ def run_sancas(doc, uidoc, view):
 # Engine: Ferramenta 4 - RODAMEIOS / BOISERIE POR AMBIENTE
 # ---------------------------------------------------------------------------
 
-XAML_RODAMEIOS = u"""
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Rodameios e Molduras por Ambiente (AutoBIM)" Width="480" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
-        Background="#F4F5F7" FontFamily="Segoe UI" FontSize="12">
-    <StackPanel Margin="18">
-        <TextBlock Text="Modo de seleção dos ambientes" FontWeight="SemiBold"/>
-        <ComboBox x:Name="cb_escopo" Margin="0,4,0,10" Height="27"/>
-
-        <TextBlock Text="Sistema / Perfil de Rodameio" FontWeight="SemiBold"/>
-        <ComboBox x:Name="cb_sistema" Margin="0,4,0,10" Height="27"/>
-
-        <TextBlock Text="Família carregada (Rodameio / Boiserie)" FontWeight="SemiBold"/>
-        <ComboBox x:Name="cb_familia" Margin="0,4,0,10" Height="27"/>
-
-        <TextBlock Text="Tipo de Parede Fina (quando Parede Fina Nativa)" FontWeight="SemiBold"/>
-        <ComboBox x:Name="cb_wall_type" Margin="0,4,0,10" Height="27"/>
-
-        <Grid Margin="0,0,0,10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="Material (AutoBIM / sem material):" VerticalAlignment="Center" FontWeight="SemiBold"/>
-            <ComboBox x:Name="cb_material" Grid.Column="2" Height="26"/>
-        </Grid>
-
-        <Grid Margin="0,0,0,10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0">
-                <TextBlock Text="Altura base (cm)" FontWeight="SemiBold"/>
-                <TextBox x:Name="tb_elev" Margin="0,4,0,0" Height="26" VerticalContentAlignment="Center" Text="110"/>
+XAML_RODAMEIOS = uit.montar_janela_duas_colunas_xaml(
+    titulo_janela=u"Rodameios e Molduras por Ambiente (AutoBIM)",
+    titulo_header=u"Rodameios e Molduras",
+    subtitulo_header=u"Perfis boiserie, VersaLED e parede fina com desconto automático de portas e janelas.",
+    conteudo_esq_xaml=u"""        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,9" Margin="0,0,0,8">
+            <StackPanel>
+                <TextBlock Text="SELEÇÃO E PERFIL" Style="{StaticResource SecTitle}"/>
+                <TextBlock Text="Modo de seleção dos ambientes" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_escopo" Margin="0,0,0,6" Height="26"/>
+                <TextBlock Text="Sistema / Perfil de Rodameio" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_sistema" Margin="0,0,0,6" Height="26"/>
+                <TextBlock Text="Família carregada (Rodameio / Boiserie)" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_familia" Margin="0,0,0,6" Height="26"/>
+                <TextBlock Text="Tipo de Parede Fina (quando Parede Fina Nativa)" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_wall_type" Margin="0,0,0,6" Height="26"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Material:" VerticalAlignment="Center" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox x:Name="cb_material" Grid.Column="2" Height="26"/>
+                </Grid>
             </StackPanel>
-            <StackPanel Grid.Column="2">
-                <TextBlock Text="Projeção / Esp. (cm)" FontWeight="SemiBold"/>
-                <TextBox x:Name="tb_esp" Margin="0,4,0,0" Height="26" VerticalContentAlignment="Center" Text="2,5"/>
+        </Border>
+
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,9" Margin="0,0,0,8">
+            <StackPanel>
+                <TextBlock Text="POSICIONAMENTO E MEDIDAS" Style="{StaticResource SecTitle}"/>
+                <Grid Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Altura base (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_elev" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="110"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Projeção / Esp. (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_esp" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="2,5"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="Altura perfil (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_h" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="6,0"/>
+                    </StackPanel>
+                </Grid>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Rotação do perfil (família):" VerticalAlignment="Center" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox x:Name="cb_rot_perfil" Grid.Column="2" Height="26"/>
+                </Grid>
             </StackPanel>
-            <StackPanel Grid.Column="4">
-                <TextBlock Text="Altura perfil (cm)" FontWeight="SemiBold"/>
-                <TextBox x:Name="tb_h" Margin="0,4,0,0" Height="26" VerticalContentAlignment="Center" Text="6,0"/>
+        </Border>
+
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,9">
+            <StackPanel>
+                <TextBlock Text="OPÇÕES" Style="{StaticResource SecTitle}"/>
+                <CheckBox x:Name="chk_piso" IsChecked="True" Margin="0,0,0,3" Content="Medir altura a partir do piso acabado do ambiente (quando existir)"/>
+                <CheckBox x:Name="chk_aberturas" IsChecked="True" Margin="0,0,0,3" Content="Descontar automaticamente Portas e Janelas que cruzam esta altura"/>
+                <CheckBox x:Name="chk_join_cantos" IsChecked="True" Margin="0,0,0,3" Content="Unir cantos automaticamente (JoinGeometry / fechar quinas externas)"/>
+                <CheckBox x:Name="chk_join" IsChecked="True" Margin="0,0,0,3" Content="Unir geometria (JoinGeometry) no modo Parede Fina"/>
+                <CheckBox x:Name="chk_sep" IsChecked="True" Margin="0,0,0,3" Content="Ignorar linhas de separação de ambiente"/>
+                <CheckBox x:Name="chk_inv_perfil" IsChecked="False" Margin="0,0,0,3" Content="Inverter perfil (parâmetro interno da família)"/>
+                <CheckBox x:Name="chk_inv" IsChecked="False" Content="Inverter lado (dentro / fora)"/>
             </StackPanel>
-        </Grid>
-
-        <CheckBox x:Name="chk_piso" IsChecked="True" Margin="0,2,0,4"
-                  Content="Medir altura a partir do piso acabado do ambiente (quando existir)"/>
-        <CheckBox x:Name="chk_aberturas" IsChecked="True" Margin="0,0,0,4"
-                  Content="Descontar automaticamente Portas e Janelas que cruzam esta altura"/>
-        <CheckBox x:Name="chk_join_cantos" IsChecked="True" Margin="0,0,0,4"
-                  Content="Unir cantos automaticamente (JoinGeometry / fechar quinas externas)"/>
-        <CheckBox x:Name="chk_join" IsChecked="True" Margin="0,0,0,4"
-                  Content="Unir geometria (JoinGeometry) no modo Parede Fina"/>
-        <CheckBox x:Name="chk_sep" IsChecked="True" Margin="0,0,0,6"
-                  Content="Ignorar linhas de separação de ambiente"/>
-
-        <Grid Margin="0,0,0,6">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="Rotação do perfil (família carregada):" VerticalAlignment="Center" FontWeight="SemiBold"/>
-            <ComboBox x:Name="cb_rot_perfil" Grid.Column="2" Height="26"/>
-        </Grid>
-
-        <CheckBox x:Name="chk_inv_perfil" IsChecked="False" Margin="0,0,0,4"
-                  Content="Inverter perfil (parâmetro interno da família)"/>
-        <CheckBox x:Name="chk_inv" IsChecked="False" Margin="0,0,0,14"
-                  Content="Inverter lado (dentro / fora)"/>
-
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button x:Name="btn_cancelar" Content="Cancelar" Width="95" Height="30" Margin="0,0,10,0"/>
-            <Button x:Name="btn_ok" Content="Criar Rodameios" Width="155" Height="30"
-                    Background="#0078D4" Foreground="White" FontWeight="SemiBold"/>
-        </StackPanel>
-    </StackPanel>
-</Window>
-"""
+        </Border>""",
+    texto_ok=u"Criar Rodameios",
+    nome_btn_cancel=u"btn_cancelar",
+    badge_header=u"Gesso e Molduras",
+    largura=895,
+    altura=655,
+    titulo_preview=u"CORTE ESQUEMÁTICO DO RODAMEIO",
+)
 
 
 def _rodar_molding_por_ambiente(
@@ -4653,6 +4734,21 @@ def run_rodameios(doc, uidoc, view):
     _toggle()
     ui_ready["ok"] = True
 
+    def _render_previa_rodameio():
+        return uit.renderizar_corte_rodameio_png({
+            "sis_idx": cb_sis.SelectedIndex,
+            "elev_cm": uit.parse_float_br(tb_elev.Text, 110.0),
+            "esp_cm": uit.parse_float_br(tb_esp.Text, 1.7),
+            "h_cm": uit.parse_float_br(tb_h.Text, 7.0),
+        })
+
+    uit.conectar_preview_ao_vivo(
+        win,
+        _render_previa_rodameio,
+        controles_texto=(tb_elev, tb_esp, tb_h),
+        controles_combo=(cb_sis,),
+    )
+
     estado = {"ok": False}
 
     def _on_ok(s, e):
@@ -4775,75 +4871,76 @@ def run_rodameios(doc, uidoc, view):
 # Engine: Ferramenta 5 - RODAPES POR FAMILIA / PERFIS
 # ---------------------------------------------------------------------------
 
-XAML_RODAPES_FAM = u"""
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Rodapés por Família / Perfis (AutoBIM)" Width="485" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
-        Background="#F4F5F7" FontFamily="Segoe UI" FontSize="12">
-    <StackPanel Margin="18">
-        <TextBlock Text="Modo de seleção dos ambientes" FontWeight="SemiBold"/>
-        <ComboBox x:Name="cb_escopo" Margin="0,4,0,10" Height="27"/>
-
-        <TextBlock Text="Origem do Perfil de Rodapé" FontWeight="SemiBold"/>
-        <ComboBox x:Name="cb_origem" Margin="0,4,0,10" Height="27"/>
-
-        <TextBlock Text="Família e Tipo de Rodapé (Embutido / Invertido / Reto / Santa Luzia)" FontWeight="SemiBold"/>
-        <ComboBox x:Name="cb_familia" Margin="0,4,0,10" Height="27"/>
-
-        <Grid Margin="0,0,0,10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="Material (AutoBIM / sem material):" VerticalAlignment="Center" FontWeight="SemiBold"/>
-            <ComboBox x:Name="cb_material" Grid.Column="2" Height="26"/>
-        </Grid>
-
-        <Grid Margin="0,0,0,10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0">
-                <TextBlock Text="Desloc. piso (cm)" FontWeight="SemiBold"/>
-                <TextBox x:Name="tb_desloc" Margin="0,4,0,0" Height="26" VerticalContentAlignment="Center" Text="0,0"/>
+XAML_RODAPES_FAM = uit.montar_janela_duas_colunas_xaml(
+    titulo_janela=u"Rodapés por Família / Perfis (AutoBIM)",
+    titulo_header=u"Rodapés por Família e Perfis",
+    subtitulo_header=u"Sobreposto, clássico, boleado, invertido ou embutido com 45° nos cantos e corte em portas.",
+    conteudo_esq_xaml=u"""        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="SELEÇÃO E PERFIL" Style="{StaticResource SecTitle}"/>
+                <TextBlock Text="Modo de seleção dos ambientes" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_escopo" Margin="0,0,0,8" Height="27"/>
+                <TextBlock Text="Origem do Perfil de Rodapé" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_origem" Margin="0,0,0,8" Height="27"/>
+                <TextBlock Text="Família e Tipo de Rodapé (Embutido / Invertido / Reto / Clássico)" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_familia" Margin="0,0,0,8" Height="27"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Material:" VerticalAlignment="Center" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox x:Name="cb_material" Grid.Column="2" Height="26"/>
+                </Grid>
             </StackPanel>
-            <StackPanel Grid.Column="2">
-                <TextBlock Text="Espessura AutoBIM (cm)" FontWeight="SemiBold"/>
-                <TextBox x:Name="tb_esp" Margin="0,4,0,0" Height="26" VerticalContentAlignment="Center" Text="1,5"/>
-            </StackPanel>
-            <StackPanel Grid.Column="4">
-                <TextBlock Text="Altura ref./AutoBIM (cm)" FontWeight="SemiBold"/>
-                <TextBox x:Name="tb_h" Margin="0,4,0,0" Height="26" VerticalContentAlignment="Center" Text="10,0"/>
-            </StackPanel>
-        </Grid>
+        </Border>
 
-        <CheckBox x:Name="chk_piso" IsChecked="True" Margin="0,2,0,4"
-                  Content="Alinhar automaticamente à face superior do piso acabado do ambiente"/>
-        <CheckBox x:Name="chk_aberturas" IsChecked="True" Margin="0,0,0,4"
-                  Content="Descontar Portas e Janelas que alcançam a altura do rodapé"/>
-        <CheckBox x:Name="chk_void_cut" IsChecked="True" Margin="0,0,0,4"
-                  Content="Cortar parede hospedeira (AddInstanceVoidCut) para Embutido / Invertido"/>
-        <CheckBox x:Name="chk_miter" IsChecked="True" Margin="0,0,0,4"
-                  Content="Aplicar 45° nos cantos e 0° junto a portas/vãos"/>
-        <CheckBox x:Name="chk_sep" IsChecked="True" Margin="0,0,0,4"
-                  Content="Ignorar linhas de separação de ambiente"/>
-        <CheckBox x:Name="chk_inv" IsChecked="False" Margin="0,0,0,14"
-                  Content="Inverter lado do perfil (dentro / fora da parede)"/>
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="DIMENSÕES DO RODAPÉ" Style="{StaticResource SecTitle}"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Desloc. piso (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_desloc" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Espessura (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_esp" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="1,5"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="Altura (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_h" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="10,0"/>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Border>
 
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button x:Name="btn_cancelar" Content="Cancelar" Width="95" Height="30" Margin="0,0,10,0"/>
-            <Button x:Name="btn_ok" Content="Criar Rodapés" Width="155" Height="30"
-                    Background="#0078D4" Foreground="White" FontWeight="SemiBold"/>
-        </StackPanel>
-    </StackPanel>
-</Window>
-"""
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10">
+            <StackPanel>
+                <TextBlock Text="OPÇÕES" Style="{StaticResource SecTitle}"/>
+                <CheckBox x:Name="chk_piso" IsChecked="True" Margin="0,0,0,4" Content="Alinhar automaticamente à face superior do piso acabado do ambiente"/>
+                <CheckBox x:Name="chk_aberturas" IsChecked="True" Margin="0,0,0,4" Content="Descontar Portas e Janelas que alcançam a altura do rodapé"/>
+                <CheckBox x:Name="chk_void_cut" IsChecked="True" Margin="0,0,0,4" Content="Cortar parede hospedeira (AddInstanceVoidCut) para Embutido / Invertido"/>
+                <CheckBox x:Name="chk_miter" IsChecked="True" Margin="0,0,0,4" Content="Aplicar 45° nos cantos e 0° junto a portas/vãos"/>
+                <CheckBox x:Name="chk_sep" IsChecked="True" Margin="0,0,0,4" Content="Ignorar linhas de separação de ambiente"/>
+                <CheckBox x:Name="chk_inv" IsChecked="False" Content="Inverter lado do perfil (dentro / fora da parede)"/>
+            </StackPanel>
+        </Border>""",
+    texto_ok=u"Criar Rodapés",
+    nome_btn_cancel=u"btn_cancelar",
+    badge_header=u"Revestimento e Rodapé",
+    largura=895,
+    altura=620,
+    titulo_preview=u"CORTE ESQUEMÁTICO DO RODAPÉ",
+)
 
 
 def run_rodapes_familia(doc, uidoc, view):
@@ -4927,6 +5024,21 @@ def run_rodapes_familia(doc, uidoc, view):
     cb_orig.SelectionChanged += _toggle
     _toggle()
     ui_ready["ok"] = True
+
+    def _render_previa_rodape():
+        return uit.renderizar_corte_rodape_png({
+            "orig_idx": cb_orig.SelectedIndex,
+            "desloc_cm": uit.parse_float_br(tb_desloc.Text, 0.0),
+            "esp_cm": uit.parse_float_br(tb_esp.Text, 1.6),
+            "h_cm": uit.parse_float_br(tb_h.Text, 12.0),
+        })
+
+    uit.conectar_preview_ao_vivo(
+        win,
+        _render_previa_rodape,
+        controles_texto=(tb_desloc, tb_esp, tb_h),
+        controles_combo=(cb_orig,),
+    )
 
     estado = {"ok": False}
 

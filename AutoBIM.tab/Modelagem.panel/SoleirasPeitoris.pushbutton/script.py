@@ -21,8 +21,10 @@ from System.Collections.Generic import List
 from Autodesk.Revit.DB import *
 from pyrevit import forms, script
 import Snippets._ui_search as uis
+import Snippets._ui_theme as uit
 try:
     reload(uis)
+    reload(uit)
 except Exception:
     pass
 
@@ -55,56 +57,58 @@ def salvar_preferencias(dados):
         pass
 
 
-XAML = u"""
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Modelar Soleiras e Peitoris" Width="450" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
-        Background="#F3F3F3" FontFamily="Segoe UI" FontSize="12">
-    <StackPanel Margin="18">
-        <TextBlock Text="Escopo" FontWeight="SemiBold"/>
-        <ComboBox x:Name="cb_escopo" Margin="0,4,0,12" Height="26"/>
+XAML = uit.montar_janela_duas_colunas_xaml(
+    titulo_janela=u"Modelar Soleiras e Peitoris",
+    titulo_header=u"Soleiras e Peitoris",
+    subtitulo_header=u"Modelagem automática de pedras sob janelas e portas com orelhas e pingadeira.",
+    conteudo_esq_xaml=u"""        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="ESCOPO E ELEMENTOS" Style="{StaticResource SecTitle}"/>
+                <TextBlock Text="Escopo" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_escopo" Margin="0,0,0,10" Height="26"/>
 
-        <TextBlock Text="O que deseja modelar?" FontWeight="SemiBold"/>
-        <CheckBox x:Name="ck_janelas" Margin="0,6,0,0" IsChecked="True" Content="Peitoris em Janelas (usa a Altura de Peitoril de cada janela)"/>
-        <CheckBox x:Name="ck_portas"  Margin="0,6,0,12" IsChecked="False" Content="Soleiras em Portas"/>
-
-        <TextBlock Text="Tipo de Piso / Pedra (Peitoril / Soleira)" FontWeight="SemiBold"/>
-        <ComboBox x:Name="cb_floor" Margin="0,4,0,12" Height="26"/>
-
-        <Grid Margin="0,0,0,12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="10"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0">
-                <TextBlock Text="Orelha lateral (cm)" FontWeight="SemiBold"/>
-                <TextBox x:Name="tb_orelha" Margin="0,4,0,0" Height="26"
-                         VerticalContentAlignment="Center" Text="2"/>
+                <TextBlock Text="O que deseja modelar?" Style="{StaticResource FieldLabel}"/>
+                <CheckBox x:Name="ck_janelas" Margin="0,3,0,5" IsChecked="True" Content="Peitoris em Janelas (usa a Altura de Peitoril de cada janela)"/>
+                <CheckBox x:Name="ck_portas" IsChecked="False" Content="Soleiras em Portas"/>
             </StackPanel>
-            <StackPanel Grid.Column="2">
-                <TextBlock Text="Pingadeira ext. (cm)" FontWeight="SemiBold"/>
-                <TextBox x:Name="tb_ext" Margin="0,4,0,0" Height="26"
-                         VerticalContentAlignment="Center" Text="2"/>
-            </StackPanel>
-            <StackPanel Grid.Column="4">
-                <TextBlock Text="Avanço int. (cm)" FontWeight="SemiBold"/>
-                <TextBox x:Name="tb_int" Margin="0,4,0,0" Height="26"
-                         VerticalContentAlignment="Center" Text="0"/>
-            </StackPanel>
-        </Grid>
+        </Border>
 
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-            <Button x:Name="btn_cancel" Content="Cancelar" Width="90" Height="30" Margin="0,0,8,0"/>
-            <Button x:Name="btn_ok" Content="Criar Elementos" Width="150" Height="30"
-                    IsDefault="True" Background="#0078D4" Foreground="White"/>
-        </StackPanel>
-    </StackPanel>
-</Window>
-"""
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10">
+            <StackPanel>
+                <TextBlock Text="PEDRA E AVANÇOS (CM)" Style="{StaticResource SecTitle}"/>
+                <TextBlock Text="Tipo de Piso / Pedra (Peitoril / Soleira)" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_floor" Margin="0,0,0,10" Height="26"/>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Orelha lateral (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_orelha" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="2"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Pingadeira ext. (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_ext" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="2"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="Avanço int. (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_int" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="0"/>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Border>""",
+    texto_ok=u"Criar Elementos",
+    nome_btn_cancel=u"btn_cancel",
+    badge_header=u"Modelagem",
+    largura=880,
+    altura=560,
+    titulo_preview=u"CORTE SOLEIRA / PEITORIL",
+)
 
 
 class SoleirasPeitorisWindow(forms.WPFWindow):
@@ -141,6 +145,22 @@ class SoleirasPeitorisWindow(forms.WPFWindow):
 
         self.FindName("btn_ok").Click     += self.on_ok
         self.FindName("btn_cancel").Click += self.on_cancel
+
+        def _render_previa_sol():
+            return uit.renderizar_corte_soleira_peitoril_png({
+                "janelas": bool(self._ck_janelas.IsChecked),
+                "portas": bool(self._ck_portas.IsChecked),
+                "orelha_cm": uit.parse_float_br(self._tb_orelha.Text, 2.0),
+                "ext_cm": uit.parse_float_br(self._tb_ext.Text, 2.0),
+                "int_cm": uit.parse_float_br(self._tb_int.Text, 0.0),
+            })
+
+        uit.conectar_preview_ao_vivo(
+            self,
+            _render_previa_sol,
+            controles_texto=(self._tb_orelha, self._tb_ext, self._tb_int),
+            controles_check=(self._ck_janelas, self._ck_portas),
+        )
 
     def on_cancel(self, sender, args):
         self.confirmado = False

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-__title__ = "Tabicas\n(Forro Solto)"
+__title__ = "Tabicas\n(Pé Solto)"
 __author__ = "AutoBIM"
 __version__ = "Versão 1.0"
 __doc__ = """Gera automaticamente tabicas metálicas ou em perfil ao longo das bordas de forros soltos (pé-solto).

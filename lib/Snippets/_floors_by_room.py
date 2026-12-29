@@ -13,8 +13,10 @@ from Autodesk.Revit.DB import *
 from Autodesk.Revit.DB.Architecture import Room
 from pyrevit import forms, revit, script
 import Snippets._ui_search as uis
+import Snippets._ui_theme as uit
 try:
     reload(uis)
+    reload(uit)
 except Exception:
     pass
 
@@ -66,114 +68,115 @@ def salvar_preferencias(dados):
 # =============================================================================
 # JANELA DE OPÇÕES
 # =============================================================================
-XAML = u"""
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Piso por Ambiente" Width="465" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
-        Background="#F3F3F3" FontFamily="Segoe UI" FontSize="12">
-    <StackPanel Margin="18">
-        <Border Background="#E3EEF9" BorderBrush="#0078D4" BorderThickness="0,0,0,2"
-                Padding="10,8" Margin="0,0,0,14">
-            <TextBlock x:Name="tx_modo" TextWrapping="Wrap" FontWeight="SemiBold"
-                       Foreground="#1F3A57"/>
+XAML = uit.montar_janela_duas_colunas_xaml(
+    titulo_janela=u"Piso por Ambiente",
+    titulo_header=u"Piso por Ambiente",
+    subtitulo_header=u"Criação automática de pisos acabados a partir dos ambientes com controle de vãos e soleiras.",
+    conteudo_esq_xaml=u"""        <Border Background="#F0F9FF" BorderBrush="#0284C7" BorderThickness="3,0,0,0" CornerRadius="6" Padding="10,8" Margin="0,0,0,10">
+            <TextBlock x:Name="tx_modo" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#0C4A6E"/>
         </Border>
 
-        <Grid Margin="0,0,0,4">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="Tipo de piso do ambiente" FontWeight="SemiBold" VerticalAlignment="Center"/>
-            <TextBlock Grid.Column="1" x:Name="tx_floor_count" Foreground="#667085" FontSize="11" VerticalAlignment="Center"/>
-        </Grid>
-        <Border Background="White" BorderBrush="#C8D1DC" BorderThickness="1" CornerRadius="4,4,0,0" Padding="6,2">
-            <Grid Height="22">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="18"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <Path Grid.Column="0" Data="M 10.5,6 A 4.5,4.5 0 1 1 1.5,6 A 4.5,4.5 0 1 1 10.5,6 M 9.2,9.2 L 13.5,13.5"
-                      Stroke="#667085" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                      VerticalAlignment="Center" HorizontalAlignment="Center" Width="15" Height="15" IsHitTestVisible="False"/>
-                <Grid Grid.Column="1" Margin="4,0,2,0">
-                    <TextBlock x:Name="ph_floor_search" Text="Pesquisar tipo de piso..." Foreground="#8A94A6"
-                               VerticalAlignment="Center" IsHitTestVisible="False"/>
-                    <TextBox x:Name="tb_floor_search" Background="Transparent" BorderThickness="0"
-                             VerticalContentAlignment="Center" Padding="0"/>
-                </Grid>
-                <Button Grid.Column="2" x:Name="btn_floor_clear" Content="✕" Width="20" Height="20"
-                        Background="Transparent" BorderThickness="0" Foreground="#667085"
-                        FontSize="11" Cursor="Hand" Visibility="Collapsed" ToolTip="Limpar pesquisa"/>
-            </Grid>
-        </Border>
-        <ComboBox x:Name="cb_floor" Margin="0,-1,0,12" Height="26"/>
-
-        <StackPanel x:Name="sp_soleira" Margin="0,0,0,12">
-            <Grid Margin="0,0,0,4">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="Tipo de piso da soleira (material da soleira)" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" x:Name="tx_sill_count" Foreground="#667085" FontSize="11" VerticalAlignment="Center"/>
-            </Grid>
-            <Border Background="White" BorderBrush="#C8D1DC" BorderThickness="1" CornerRadius="4,4,0,0" Padding="6,2">
-                <Grid Height="22">
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="TIPOS DE PISO E SOLEIRA" Style="{StaticResource SecTitle}"/>
+                <Grid Margin="0,0,0,4">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="18"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <Path Grid.Column="0" Data="M 10.5,6 A 4.5,4.5 0 1 1 1.5,6 A 4.5,4.5 0 1 1 10.5,6 M 9.2,9.2 L 13.5,13.5"
-                          Stroke="#667085" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                          VerticalAlignment="Center" HorizontalAlignment="Center" Width="15" Height="15" IsHitTestVisible="False"/>
-                    <Grid Grid.Column="1" Margin="4,0,2,0">
-                        <TextBlock x:Name="ph_sill_search" Text="Pesquisar tipo de soleira..." Foreground="#8A94A6"
-                                   VerticalAlignment="Center" IsHitTestVisible="False"/>
-                        <TextBox x:Name="tb_sill_search" Background="Transparent" BorderThickness="0"
-                                 VerticalContentAlignment="Center" Padding="0"/>
-                    </Grid>
-                    <Button Grid.Column="2" x:Name="btn_sill_clear" Content="✕" Width="20" Height="20"
-                            Background="Transparent" BorderThickness="0" Foreground="#667085"
-                            FontSize="11" Cursor="Hand" Visibility="Collapsed" ToolTip="Limpar pesquisa"/>
+                    <TextBlock Grid.Column="0" Text="Tipo de piso do ambiente" Style="{StaticResource FieldLabel}" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" x:Name="tx_floor_count" Foreground="#64748B" FontSize="11" VerticalAlignment="Center"/>
                 </Grid>
-            </Border>
-            <ComboBox x:Name="cb_sill_floor" Margin="0,-1,0,0" Height="26"/>
-        </StackPanel>
+                <Border Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="4,4,0,0" Padding="6,2">
+                    <Grid Height="22">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="18"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Path Grid.Column="0" Data="M 10.5,6 A 4.5,4.5 0 1 1 1.5,6 A 4.5,4.5 0 1 1 10.5,6 M 9.2,9.2 L 13.5,13.5"
+                              Stroke="#64748B" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              VerticalAlignment="Center" HorizontalAlignment="Center" Width="15" Height="15" IsHitTestVisible="False"/>
+                        <Grid Grid.Column="1" Margin="4,0,2,0">
+                            <TextBlock x:Name="ph_floor_search" Text="Pesquisar tipo de piso..." Foreground="#94A3B8"
+                                       VerticalAlignment="Center" IsHitTestVisible="False"/>
+                            <TextBox x:Name="tb_floor_search" Background="Transparent" BorderThickness="0"
+                                     VerticalContentAlignment="Center" Padding="0"/>
+                        </Grid>
+                        <Button Grid.Column="2" x:Name="btn_floor_clear" Content="✕" Width="20" Height="20"
+                                Background="Transparent" BorderThickness="0" Foreground="#64748B"
+                                FontSize="11" Cursor="Hand" Visibility="Collapsed" ToolTip="Limpar pesquisa"/>
+                    </Grid>
+                </Border>
+                <ComboBox x:Name="cb_floor" Margin="0,-1,0,10" Height="26"/>
 
-        <Grid Margin="0,0,0,12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="12"/>
-                <ColumnDefinition Width="140"/>
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0">
-                <TextBlock Text="Nível" FontWeight="SemiBold"/>
-                <ComboBox x:Name="cb_level" Margin="0,3,0,0" Height="26"/>
+                <StackPanel x:Name="sp_soleira">
+                    <Grid Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Tipo de piso da soleira (material da soleira)" Style="{StaticResource FieldLabel}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" x:Name="tx_sill_count" Foreground="#64748B" FontSize="11" VerticalAlignment="Center"/>
+                    </Grid>
+                    <Border Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="4,4,0,0" Padding="6,2">
+                        <Grid Height="22">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="18"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Path Grid.Column="0" Data="M 10.5,6 A 4.5,4.5 0 1 1 1.5,6 A 4.5,4.5 0 1 1 10.5,6 M 9.2,9.2 L 13.5,13.5"
+                                  Stroke="#64748B" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  VerticalAlignment="Center" HorizontalAlignment="Center" Width="15" Height="15" IsHitTestVisible="False"/>
+                            <Grid Grid.Column="1" Margin="4,0,2,0">
+                                <TextBlock x:Name="ph_sill_search" Text="Pesquisar tipo de soleira..." Foreground="#94A3B8"
+                                           VerticalAlignment="Center" IsHitTestVisible="False"/>
+                                <TextBox x:Name="tb_sill_search" Background="Transparent" BorderThickness="0"
+                                         VerticalContentAlignment="Center" Padding="0"/>
+                            </Grid>
+                            <Button Grid.Column="2" x:Name="btn_sill_clear" Content="✕" Width="20" Height="20"
+                                    Background="Transparent" BorderThickness="0" Foreground="#64748B"
+                                    FontSize="11" Cursor="Hand" Visibility="Collapsed" ToolTip="Limpar pesquisa"/>
+                        </Grid>
+                    </Border>
+                    <ComboBox x:Name="cb_sill_floor" Margin="0,-1,0,0" Height="26"/>
+                </StackPanel>
             </StackPanel>
-            <StackPanel Grid.Column="2">
-                <TextBlock Text="Deslocamento (cm)" FontWeight="SemiBold"/>
-                <TextBox x:Name="tb_offset" Margin="0,3,0,0" Height="26"
-                         VerticalContentAlignment="Center" Text="0"/>
+        </Border>
+
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10">
+            <StackPanel>
+                <TextBlock Text="NÍVEL, CONTORNO E VÃOS" Style="{StaticResource SecTitle}"/>
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="135"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Nível" Style="{StaticResource FieldLabel}"/>
+                        <ComboBox x:Name="cb_level" Height="26"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Deslocamento (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_offset" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="0"/>
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Text="Contorno do ambiente" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_boundary" Margin="0,0,0,10" Height="26"/>
+
+                <CheckBox x:Name="ck_aberturas" IsChecked="True" Content="Considerar também aberturas na parede (sem porta)"/>
             </StackPanel>
-        </Grid>
-
-        <TextBlock Text="Contorno do ambiente" FontWeight="SemiBold"/>
-        <ComboBox x:Name="cb_boundary" Margin="0,3,0,0" Height="26"/>
-
-        <CheckBox x:Name="ck_aberturas" Margin="0,14,0,0" IsChecked="True"
-                  Content="Considerar também aberturas na parede (sem porta)"/>
-
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
-            <Button x:Name="btn_cancel" Content="Cancelar" Width="90" Height="30" Margin="0,0,8,0"/>
-            <Button x:Name="btn_ok" Content="Selecionar ambientes" Width="150" Height="30"
-                    IsDefault="True" Background="#0078D4" Foreground="White"/>
-        </StackPanel>
-    </StackPanel>
-</Window>
-"""
+        </Border>""",
+    texto_ok=u"Selecionar ambientes",
+    nome_btn_cancel=u"btn_cancel",
+    badge_header=u"Modelagem",
+    largura=895,
+    altura=600,
+    titulo_preview=u"PLANTA ESQUEMÁTICA DO PISO",
+)
 
 
 class OpcoesWindow(forms.WPFWindow):
@@ -229,6 +232,21 @@ class OpcoesWindow(forms.WPFWindow):
 
         self.FindName("btn_ok").Click     += self.on_ok
         self.FindName("btn_cancel").Click += self.on_cancel
+
+        def _render_previa_piso():
+            return uit.renderizar_planta_piso_png(self._modo, {
+                "offset_cm": uit.parse_float_br(self._tb_offset.Text, 0.0),
+                "boundary_idx": self._cb_boundary.SelectedIndex,
+                "aberturas": bool(self._ck_ab.IsChecked),
+            })
+
+        uit.conectar_preview_ao_vivo(
+            self,
+            _render_previa_piso,
+            controles_texto=(self._tb_offset,),
+            controles_combo=(self._cb_boundary,),
+            controles_check=(self._ck_ab,),
+        )
 
     def on_cancel(self, sender, args):
         self.confirmado = False

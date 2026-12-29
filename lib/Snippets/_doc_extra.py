@@ -23,8 +23,10 @@ from Autodesk.Revit.DB.Architecture import Room, RoomTag
 from Autodesk.Revit.UI.Selection import ObjectType, ISelectionFilter
 from pyrevit import forms, script
 import Snippets._ui_search as uis
+import Snippets._ui_theme as uit
 try:
     reload(uis)
+    reload(uit)
 except Exception:
     pass
 
@@ -320,47 +322,39 @@ _VISTAS_ESCALAS = [
     (u"1:100", 100),
 ]
 
-XAML_VISTAS_AMB = u"""
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Criar Vistas 2D / 3D / Elevações por Ambiente" Width="500" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize" Background="#F7F8FA">
-    <StackPanel Margin="14">
-        <Border Background="#EBF3FC" BorderBrush="#B8D4F5" BorderThickness="1" CornerRadius="4" Padding="9" Margin="0,0,0,10">
-            <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#1F3A57"
-                       Text="Gera automaticamente plantas recortadas (CropBox), vistas 3D isométricas (Section Box) e as 4 elevações internas de cada ambiente."/>
-        </Border>
-
-        <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,8">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="190"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="28"/>
-                    <RowDefinition Height="28"/>
-                    <RowDefinition Height="28"/>
-                    <RowDefinition Height="28"/>
-                </Grid.RowDefinitions>
-
-                <TextBlock Grid.Row="0" Grid.Column="0" Text="Ambientes a processar:" VerticalAlignment="Center"/>
-                <ComboBox  Grid.Row="0" Grid.Column="1" x:Name="cb_escopo" Height="24"/>
-
-                <TextBlock Grid.Row="1" Grid.Column="0" Text="Escala das vistas:" VerticalAlignment="Center"/>
-                <ComboBox  Grid.Row="1" Grid.Column="1" x:Name="cb_escala" Height="24"/>
-
-                <TextBlock Grid.Row="2" Grid.Column="0" Text="Margem de recorte (cm):" VerticalAlignment="Center"/>
-                <TextBox   Grid.Row="2" Grid.Column="1" x:Name="tb_margem" Height="24" Text="35" VerticalContentAlignment="Center"/>
-
-                <TextBlock Grid.Row="3" Grid.Column="0" Text="Prefixo no nome das vistas:" VerticalAlignment="Center"/>
-                <TextBox   Grid.Row="3" Grid.Column="1" x:Name="tb_pref" Height="24" Text="DET-" VerticalContentAlignment="Center"/>
-            </Grid>
-        </Border>
-
-        <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,8">
+XAML_VISTAS_AMB = uit.montar_janela_duas_colunas_xaml(
+    titulo_janela=u"Criar Vistas 2D / 3D / Elevações por Ambiente",
+    titulo_header=u"Vistas por Ambiente",
+    subtitulo_header=u"Gera plantas recortadas (CropBox), 3D isométricas (Section Box) e as 4 elevações internas.",
+    conteudo_esq_xaml=u"""        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
             <StackPanel>
-                <TextBlock Text="Tipos de vista a gerar:" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                <TextBlock Text="ESCOPO E ESCALA" Style="{StaticResource SecTitle}"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="185"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="28"/>
+                        <RowDefinition Height="28"/>
+                        <RowDefinition Height="28"/>
+                        <RowDefinition Height="28"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Ambientes a processar:" VerticalAlignment="Center"/>
+                    <ComboBox  Grid.Row="0" Grid.Column="1" x:Name="cb_escopo" Height="24"/>
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Escala das vistas:" VerticalAlignment="Center"/>
+                    <ComboBox  Grid.Row="1" Grid.Column="1" x:Name="cb_escala" Height="24"/>
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Margem de recorte (cm):" VerticalAlignment="Center"/>
+                    <TextBox   Grid.Row="2" Grid.Column="1" x:Name="tb_margem" Height="24" Text="35" VerticalContentAlignment="Center" Padding="4,0"/>
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Prefixo no nome das vistas:" VerticalAlignment="Center"/>
+                    <TextBox   Grid.Row="3" Grid.Column="1" x:Name="tb_pref" Height="24" Text="DET-" VerticalContentAlignment="Center" Padding="4,0"/>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="TIPOS DE VISTA A GERAR" Style="{StaticResource SecTitle}"/>
                 <CheckBox x:Name="ck_planta" Content="Planta Baixa recortada (CropBox ao redor do ambiente)" IsChecked="True" Margin="0,0,0,5"/>
                 <CheckBox x:Name="ck_3d"     Content="Vista 3D Isométrica recortada (Section Box do ambiente)" IsChecked="True" Margin="0,0,0,5"/>
                 <CheckBox x:Name="ck_elev"   Content="4 Elevações Internas (Norte, Sul, Leste e Oeste)" IsChecked="True" Margin="0,0,0,5"/>
@@ -368,32 +362,32 @@ XAML_VISTAS_AMB = u"""
             </StackPanel>
         </Border>
 
-        <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,10">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="190"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="28"/>
-                    <RowDefinition Height="28"/>
-                </Grid.RowDefinitions>
-                <TextBlock Grid.Row="0" Grid.Column="0" Text="Modelo de Vista (Planta):" VerticalAlignment="Center"/>
-                <ComboBox  Grid.Row="0" Grid.Column="1" x:Name="cb_tpl_pl" Height="24"/>
-
-                <TextBlock Grid.Row="1" Grid.Column="0" Text="Modelo de Vista (Elevação):" VerticalAlignment="Center"/>
-                <ComboBox  Grid.Row="1" Grid.Column="1" x:Name="cb_tpl_el" Height="24"/>
-            </Grid>
-        </Border>
-
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button x:Name="btn_cancel" Content="Cancelar" Width="95" Height="30" Margin="0,0,8,0"/>
-            <Button x:Name="btn_ok" Content="Gerar Vistas dos Ambientes" Width="195" Height="30"
-                    IsDefault="True" Background="#0078D4" Foreground="White" FontWeight="SemiBold"/>
-        </StackPanel>
-    </StackPanel>
-</Window>
-"""
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10">
+            <StackPanel>
+                <TextBlock Text="MODELOS DE VISTA" Style="{StaticResource SecTitle}"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="185"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="28"/>
+                        <RowDefinition Height="28"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Modelo de Vista (Planta):" VerticalAlignment="Center"/>
+                    <ComboBox  Grid.Row="0" Grid.Column="1" x:Name="cb_tpl_pl" Height="24"/>
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Modelo de Vista (Elevação):" VerticalAlignment="Center"/>
+                    <ComboBox  Grid.Row="1" Grid.Column="1" x:Name="cb_tpl_el" Height="24"/>
+                </Grid>
+            </StackPanel>
+        </Border>""",
+    texto_ok=u"Gerar Vistas dos Ambientes",
+    nome_btn_cancel=u"btn_cancel",
+    badge_header=u"Documentação",
+    largura=900,
+    altura=595,
+    titulo_preview=u"MAPA DE VISTAS DO AMBIENTE",
+)
 
 
 def _listar_view_templates(vtype_set):
@@ -457,6 +451,26 @@ class VistasAmbienteWindow(forms.WPFWindow):
 
         self.FindName("btn_ok").Click     += self.on_ok
         self.FindName("btn_cancel").Click += self.on_cancel
+
+        def _render_va():
+            idx_s = max(0, min(len(_VISTAS_ESCALAS) - 1, int(self._cb_sca.SelectedIndex)))
+            return uit.renderizar_miniatura_vistas_amb_png({
+                "escala_txt": _VISTAS_ESCALAS[idx_s][0],
+                "margem_cm": uit.parse_float_br(self._tb_mar.Text, 35.0),
+                "prefixo": unicode(self._tb_prf.Text or u"DET-"),
+                "planta": bool(self._ck_pl.IsChecked),
+                "v3d": bool(self._ck_3d.IsChecked),
+                "elev": bool(self._ck_el.IsChecked),
+                "crop_vis": bool(self._ck_cv.IsChecked),
+            })
+
+        uit.conectar_preview_ao_vivo(
+            self,
+            _render_va,
+            controles_texto=(self._tb_mar, self._tb_prf),
+            controles_combo=(self._cb_sca,),
+            controles_check=(self._ck_pl, self._ck_3d, self._ck_el, self._ck_cv),
+        )
 
     def on_cancel(self, sender, args):
         self.confirmado = False
@@ -2081,30 +2095,17 @@ _DUP_MODOS = [
     (u"Não duplicar vistas (só carimbo, tabelas, legendas e textos)", None),
 ]
 
-XAML_PRANCHAS = u"""
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Pranchas: Duplicar Completa e Auto-Montagem" Width="620" Height="600"
-        WindowStartupLocation="CenterScreen" ResizeMode="CanResize" Background="#F7F8FA">
-    <Grid Margin="14">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-
-        <TabControl x:Name="tabs_modo" Grid.Row="0" Margin="0,0,0,10">
-            <!-- ABA 1: DUPLICAR PRANCHA -->
+XAML_PRANCHAS = uit.montar_janela_duas_colunas_xaml(
+    titulo_janela=u"Pranchas: Duplicar Completa e Auto-Montagem",
+    titulo_header=u"Pranchas Auto e Duplicação",
+    subtitulo_header=u"Duplica pranchas completas com tabelas/legendas ou distribui vistas em grade automaticamente.",
+    conteudo_esq_xaml=u"""        <TabControl x:Name="tabs_modo" Margin="0,0,0,4">
             <TabItem Header="Duplicar Prancha Completa">
-                <StackPanel Margin="10">
-                    <Border Background="#EBF3FC" BorderBrush="#B8D4F5" BorderThickness="1" CornerRadius="4" Padding="9" Margin="0,0,0,10">
-                        <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#1F3A57"
-                                   Text="Copia a folha mantendo o Carimbo, Tabelas, Legendas, Textos/Linhas na folha e duplicando as Vistas nas posições originais."/>
-                    </Border>
-
-                    <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,8">
+                <StackPanel Margin="8">
+                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="185"/>
+                                <ColumnDefinition Width="180"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
@@ -2114,53 +2115,34 @@ XAML_PRANCHAS = u"""
                                 <RowDefinition Height="28"/>
                                 <RowDefinition Height="28"/>
                             </Grid.RowDefinitions>
-
                             <TextBlock Grid.Row="0" Grid.Column="0" Text="Prancha de origem:" VerticalAlignment="Center"/>
                             <ComboBox  Grid.Row="0" Grid.Column="1" x:Name="cb_orig_sheet" Height="24"/>
-
                             <TextBlock Grid.Row="1" Grid.Column="0" Text="Número inicial da cópia:" VerticalAlignment="Center"/>
-                            <TextBox   Grid.Row="1" Grid.Column="1" x:Name="tb_dup_num" Height="24" Text="A02" VerticalContentAlignment="Center"/>
-
+                            <TextBox   Grid.Row="1" Grid.Column="1" x:Name="tb_dup_num" Height="24" Text="A02" VerticalContentAlignment="Center" Padding="4,0"/>
                             <TextBlock Grid.Row="2" Grid.Column="0" Text="Nome da nova prancha:" VerticalAlignment="Center"/>
-                            <TextBox   Grid.Row="2" Grid.Column="1" x:Name="tb_dup_nome" Height="24" Text="Planta - Cópia" VerticalContentAlignment="Center"/>
-
+                            <TextBox   Grid.Row="2" Grid.Column="1" x:Name="tb_dup_nome" Height="24" Text="Planta - Cópia" VerticalContentAlignment="Center" Padding="4,0"/>
                             <TextBlock Grid.Row="3" Grid.Column="0" Text="Quantidade de cópias:" VerticalAlignment="Center"/>
-                            <TextBox   Grid.Row="3" Grid.Column="1" x:Name="tb_dup_qtd" Height="24" Text="1" VerticalContentAlignment="Center"/>
-
-                            <TextBlock Grid.Row="4" Grid.Column="0" Text="Modo das Vistas (Viewports):" VerticalAlignment="Center"/>
+                            <TextBox   Grid.Row="3" Grid.Column="1" x:Name="tb_dup_qtd" Height="24" Text="1" VerticalContentAlignment="Center" Padding="4,0"/>
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="Modo das Vistas:" VerticalAlignment="Center"/>
                             <ComboBox  Grid.Row="4" Grid.Column="1" x:Name="cb_dup_vmodo" Height="24"/>
                         </Grid>
                     </Border>
-
-                    <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10">
+                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10">
                         <StackPanel>
                             <CheckBox x:Name="ck_cp_sched" Content="Copiar Tabelas (Schedules) na mesma posição" IsChecked="True" Margin="0,0,0,5"/>
                             <CheckBox x:Name="ck_cp_leg"   Content="Copiar Legendas (Legends) na mesma posição" IsChecked="True" Margin="0,0,0,5"/>
-                            <CheckBox x:Name="ck_cp_anot"  Content="Copiar Textos, Linhas e Símbolos desenhados diretamente na folha" IsChecked="True"/>
+                            <CheckBox x:Name="ck_cp_anot"  Content="Copiar Textos, Linhas e Símbolos na folha" IsChecked="True"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
             </TabItem>
 
-            <!-- ABA 2: AUTO-MONTAGEM -->
-            <TabItem Header="Auto-Montagem de Vistas em Pranchas">
-                <Grid Margin="10">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-
-                    <Border Grid.Row="0" Background="#EBF3FC" BorderBrush="#B8D4F5" BorderThickness="1" CornerRadius="4" Padding="9" Margin="0,0,0,8">
-                        <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#1F3A57"
-                                   Text="Distribui automaticamente múltiplas vistas selecionadas em novas pranchas em grade organizada, respeitando a área do carimbo."/>
-                    </Border>
-
-                    <Border Grid.Row="1" Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,8">
+            <TabItem Header="Auto-Montagem de Vistas">
+                <StackPanel Margin="8">
+                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8">
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="175"/>
+                                <ColumnDefinition Width="170"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
@@ -2169,59 +2151,51 @@ XAML_PRANCHAS = u"""
                                 <RowDefinition Height="28"/>
                                 <RowDefinition Height="28"/>
                             </Grid.RowDefinitions>
-
                             <TextBlock Grid.Row="0" Grid.Column="0" Text="Carimbo (TitleBlock):" VerticalAlignment="Center"/>
                             <ComboBox  Grid.Row="0" Grid.Column="1" x:Name="cb_tb" Height="24"/>
-
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Número / Prefixo pranchas:" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Número / Prefixo:" VerticalAlignment="Center"/>
                             <Grid Grid.Row="1" Grid.Column="1">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="110"/>
+                                    <ColumnDefinition Width="95"/>
                                     <ColumnDefinition Width="6"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBox Grid.Column="0" x:Name="tb_am_num" Height="24" Text="PR-01" VerticalContentAlignment="Center"/>
-                                <TextBox Grid.Column="2" x:Name="tb_am_nome" Height="24" Text="Detalhamento Automático" VerticalContentAlignment="Center"/>
+                                <TextBox Grid.Column="0" x:Name="tb_am_num" Height="24" Text="PR-01" VerticalContentAlignment="Center" Padding="4,0"/>
+                                <TextBox Grid.Column="2" x:Name="tb_am_nome" Height="24" Text="Detalhamento Automático" VerticalContentAlignment="Center" Padding="4,0"/>
                             </Grid>
-
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Reserva direita p/ carimbo (cm):" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Reserva carimbo (cm):" VerticalAlignment="Center"/>
                             <Grid Grid.Row="2" Grid.Column="1">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="80"/>
-                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="70"/>
+                                    <ColumnDefinition Width="10"/>
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="6"/>
-                                    <ColumnDefinition Width="60"/>
+                                    <ColumnDefinition Width="55"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBox   Grid.Column="0" x:Name="tb_am_car" Height="24" Text="18" VerticalContentAlignment="Center"/>
-                                <TextBlock Grid.Column="2" Text="Folga entre vistas (cm):" VerticalAlignment="Center"/>
-                                <TextBox   Grid.Column="4" x:Name="tb_am_gap" Height="24" Text="2" VerticalContentAlignment="Center"/>
+                                <TextBox   Grid.Column="0" x:Name="tb_am_car" Height="24" Text="18" VerticalContentAlignment="Center" Padding="4,0"/>
+                                <TextBlock Grid.Column="2" Text="Folga (cm):" VerticalAlignment="Center"/>
+                                <TextBox   Grid.Column="4" x:Name="tb_am_gap" Height="24" Text="2" VerticalContentAlignment="Center" Padding="4,0"/>
                             </Grid>
-
-                            <TextBlock Grid.Row="3" Grid.Column="0" Text="Filtrar vistas disponíveis:" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="Filtrar vistas:" VerticalAlignment="Center"/>
                             <ComboBox  Grid.Row="3" Grid.Column="1" x:Name="cb_am_filtro" Height="24"/>
                         </Grid>
                     </Border>
-
-                    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,4">
-                        <TextBlock Text="Selecione as vistas para distribuir:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                        <Button x:Name="btn_all"  Content="Marcar Todas" Width="92" Height="22" Margin="0,0,6,0"/>
-                        <Button x:Name="btn_none" Content="Desmarcar"    Width="82" Height="22"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                        <TextBlock Text="Vistas para distribuir:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <Button x:Name="btn_all"  Content="Marcar Todas" Style="{StaticResource SecondaryCta}" Padding="8,3" FontSize="11" Margin="0,0,6,0"/>
+                        <Button x:Name="btn_none" Content="Desmarcar" Style="{StaticResource SecondaryCta}" Padding="8,3" FontSize="11"/>
                     </StackPanel>
-
-                    <ListBox Grid.Row="3" x:Name="lb_vistas" BorderBrush="#CBD5E1" BorderThickness="1" Background="White"/>
-                </Grid>
+                    <ListBox x:Name="lb_vistas" Height="215" BorderBrush="#CBD5E1" BorderThickness="1" Background="White"/>
+                </StackPanel>
             </TabItem>
-        </TabControl>
-
-        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button x:Name="btn_cancel" Content="Cancelar" Width="95" Height="30" Margin="0,0,8,0"/>
-            <Button x:Name="btn_ok" Content="Executar" Width="165" Height="30"
-                    IsDefault="True" Background="#0078D4" Foreground="White" FontWeight="SemiBold"/>
-        </StackPanel>
-    </Grid>
-</Window>
-"""
+        </TabControl>""",
+    texto_ok=u"Executar",
+    nome_btn_cancel=u"btn_cancel",
+    badge_header=u"Pranchas",
+    largura=960,
+    altura=650,
+    titulo_preview=u"MINIATURA DA PRANCHA",
+)
 
 
 def _listar_sheets():
@@ -2360,6 +2334,33 @@ class PranchasAutoWindow(forms.WPFWindow):
         self.FindName("btn_cancel").Click += self.on_cancel
 
         self._popular_vistas(None, None)
+
+        def _render_pr():
+            qtd_v = 0
+            try:
+                for it in self._lb_vistas.Items:
+                    if bool(it.IsChecked):
+                        qtd_v += 1
+            except Exception:
+                qtd_v = 4
+            return uit.renderizar_miniatura_prancha_png({
+                "aba_idx": max(0, int(self._tabs.SelectedIndex)),
+                "qtd_copias": max(1, int(round(uit.parse_float_br(self._tb_dqtd.Text, 1.0)))),
+                "cp_sched": bool(self._ck_sched.IsChecked),
+                "cp_leg": bool(self._ck_leg.IsChecked),
+                "cp_anot": bool(self._ck_anot.IsChecked),
+                "qtd_vistas": max(1, qtd_v),
+                "carimbo_cm": uit.parse_float_br(self._tb_am_car.Text, 18.0),
+                "gap_cm": uit.parse_float_br(self._tb_am_gap.Text, 2.0),
+            })
+
+        self._refresh_previa_pr = uit.conectar_preview_ao_vivo(
+            self,
+            _render_pr,
+            controles_texto=(self._tb_dqtd, self._tb_am_car, self._tb_am_gap),
+            controles_combo=(self._tabs, self._cb_filtro),
+            controles_check=(self._ck_sched, self._ck_leg, self._ck_anot),
+        )
 
     def _ao_mudar_sheet(self, sender, args):
         idx = self._sc_orig.selected_index()

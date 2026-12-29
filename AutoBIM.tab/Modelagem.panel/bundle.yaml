@@ -1,6 +1,7 @@
 layout:
   - PisoPorAmbiente
   - ForrosPorAmbiente
+  - LuminariasPorAmbiente
   - RevestimentoRodape
   - GessoMolduras
   - SoleirasPeitoris

@@ -1,8 +1,8 @@
 {
-    "version": "1.0.5",
-    "release_date": "2026-12-14",
+    "version": "1.1.0",
+    "release_date": "2026-12-29",
     "repo_owner": "alexcleyssonarq-boop",
     "repo_name": "AutoBIM.extension",
     "branch": "main",
-    "notes": "Novo painel Criação e Biblioteca com Gerador de Esquadrias (10 portas, 4 janelas e prévia 2D/3D ao vivo), Criador de Materiais PBR e .PAT (34 paginações, texturas procedurais e pintar à mão), Conversor de Blocos 3D (SKP/OBJ/STL/3DM/GLB para .RFA suave com planta 2D limpa, Furar Bancada e conectores) e Biblioteca AutoBIM; revisão de nomes dos painéis."
+    "notes": "Expansão do Gerador de Esquadrias (10 portas e 21 janelas com subfamílias compartilhadas, folhas monolíticas sem emendas, aberturas de instância 2D/3D/deslizantes e prévia alinhada), Overhaul Visual com tema compartilhado (_ui_theme.py) e prévias ao vivo em todos os lotes, e 4 novas automações de produtividade (Luminárias por Ambiente, Cotar Luminárias, Planta de Forro Automática, Afastador de Bolhas de Nível e Modo Corte Pronto)."
 }

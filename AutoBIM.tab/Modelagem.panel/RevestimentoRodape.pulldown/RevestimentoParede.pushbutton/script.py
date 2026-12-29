@@ -21,8 +21,10 @@ from Autodesk.Revit.DB import *
 from Autodesk.Revit.DB.Architecture import Room
 from pyrevit import forms, revit, script
 import Snippets._ui_search as uis
+import Snippets._ui_theme as uit
 try:
     reload(uis)
+    reload(uit)
 except Exception:
     pass
 
@@ -54,56 +56,56 @@ def salvar_preferencias(dados):
         pass
 
 
-XAML = u"""
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Revestimento de Parede e Rodapé por Ambiente" Width="450" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
-        Background="#F3F3F3" FontFamily="Segoe UI" FontSize="12">
-    <StackPanel Margin="18">
-        <TextBlock Text="Tipo de Parede (Revestimento ou Rodapé)" FontWeight="SemiBold"/>
-        <ComboBox x:Name="cb_wall_type" Margin="0,4,0,12" Height="26"/>
+XAML = uit.montar_janela_duas_colunas_xaml(
+    titulo_janela=u"Revestimento de Parede e Rodapé por Ambiente",
+    titulo_header=u"Revestimento de Parede e Rodapé",
+    subtitulo_header=u"Paredes finas contornando internamente os ambientes com união automática nos vãos.",
+    conteudo_esq_xaml=u"""        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="CAMADA E NÍVEL" Style="{StaticResource SecTitle}"/>
+                <TextBlock Text="Tipo de Parede (Revestimento ou Rodapé)" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_wall_type" Margin="0,0,0,10" Height="26"/>
 
-        <Grid Margin="0,0,0,12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="12"/>
-                <ColumnDefinition Width="120"/>
-                <ColumnDefinition Width="12"/>
-                <ColumnDefinition Width="120"/>
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0">
-                <TextBlock Text="Nível base" FontWeight="SemiBold"/>
-                <ComboBox x:Name="cb_level" Margin="0,4,0,0" Height="26"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="105"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="105"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Nível base" Style="{StaticResource FieldLabel}"/>
+                        <ComboBox x:Name="cb_level" Height="26"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Altura (m)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_altura" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="2,60"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="Offset Base (m)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_base" Height="26" VerticalContentAlignment="Center" Padding="5,0" Text="0,00"/>
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Text="Dica: Para rodapé, escolha um tipo fino e use ex.: Altura = 0,10 m." Style="{StaticResource HintLabel}" Margin="0,8,0,0"/>
             </StackPanel>
-            <StackPanel Grid.Column="2">
-                <TextBlock Text="Altura (m)" FontWeight="SemiBold"/>
-                <TextBox x:Name="tb_altura" Margin="0,4,0,0" Height="26"
-                         VerticalContentAlignment="Center" Text="2,60"/>
+        </Border>
+
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10">
+            <StackPanel>
+                <TextBlock Text="UNIÃO E ÁREA DO AMBIENTE" Style="{StaticResource SecTitle}"/>
+                <CheckBox x:Name="ck_join" Margin="0,0,0,6" IsChecked="True" Content="Unir à parede original (corta portas e janelas automaticamente)"/>
+                <CheckBox x:Name="ck_no_room_bound" IsChecked="True" Content="Desativar 'Delimitante de Ambiente' (não reduz a área da Room)"/>
             </StackPanel>
-            <StackPanel Grid.Column="4">
-                <TextBlock Text="Offset Base (cm)" FontWeight="SemiBold"/>
-                <TextBox x:Name="tb_base" Margin="0,4,0,0" Height="26"
-                         VerticalContentAlignment="Center" Text="0"/>
-            </StackPanel>
-        </Grid>
-
-        <TextBlock Text="Dica: Para Rodapé, escolha um tipo fino e use ex.: Altura = 0,10 m"
-                   FontSize="11" Foreground="#555555" Margin="0,0,0,10"/>
-
-        <CheckBox x:Name="ck_join" Margin="0,4,0,0" IsChecked="True"
-                  Content="Unir à parede original (corta portas e janelas automaticamente)"/>
-        <CheckBox x:Name="ck_no_room_bound" Margin="0,8,0,0" IsChecked="True"
-                  Content="Desativar 'Delimitante de Ambiente' (não reduz a área da Room)"/>
-
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
-            <Button x:Name="btn_cancel" Content="Cancelar" Width="90" Height="30" Margin="0,0,8,0"/>
-            <Button x:Name="btn_ok" Content="Selecionar Ambientes" Width="155" Height="30"
-                    IsDefault="True" Background="#0078D4" Foreground="White"/>
-        </StackPanel>
-    </StackPanel>
-</Window>
-"""
+        </Border>""",
+    texto_ok=u"Selecionar Ambientes",
+    nome_btn_cancel=u"btn_cancel",
+    badge_header=u"Revestimento",
+    largura=880,
+    altura=560,
+    titulo_preview=u"CORTE PAREDE × REVESTIMENTO",
+)
 
 
 class RevestimentoWindow(forms.WPFWindow):
@@ -129,12 +131,36 @@ class RevestimentoWindow(forms.WPFWindow):
         )
         self._cb_lvl.SelectedIndex = nivel_vista_idx
         self._tb_alt.Text          = str(prefs.get("altura_m", "2,60"))
-        self._tb_base.Text         = str(prefs.get("base_cm", "0"))
+        if "base_m" in prefs:
+            self._tb_base.Text = str(prefs.get("base_m", "0,00"))
+        elif "base_cm" in prefs:
+            try:
+                _b_m = float(str(prefs.get("base_cm", "0")).replace(",", ".")) / 100.0
+                self._tb_base.Text = u"{:.2f}".format(_b_m).replace(u".", u",")
+            except Exception:
+                self._tb_base.Text = u"0,00"
+        else:
+            self._tb_base.Text = u"0,00"
         self._ck_join.IsChecked    = bool(prefs.get("join", True))
         self._ck_nrb.IsChecked     = bool(prefs.get("no_room_bound", True))
 
         self.FindName("btn_ok").Click     += self.on_ok
         self.FindName("btn_cancel").Click += self.on_cancel
+
+        def _render_previa_rev():
+            return uit.renderizar_corte_revestimento_png({
+                "altura_m": uit.parse_float_br(self._tb_alt.Text, 2.60),
+                "base_m": uit.parse_float_br(self._tb_base.Text, 0.0),
+                "join": bool(self._ck_join.IsChecked),
+                "no_room_bound": bool(self._ck_nrb.IsChecked),
+            })
+
+        uit.conectar_preview_ao_vivo(
+            self,
+            _render_previa_rev,
+            controles_texto=(self._tb_alt, self._tb_base),
+            controles_check=(self._ck_join, self._ck_nrb),
+        )
 
     def on_cancel(self, sender, args):
         self.confirmado = False
@@ -143,7 +169,7 @@ class RevestimentoWindow(forms.WPFWindow):
     def on_ok(self, sender, args):
         try:
             altura_m = float(self._tb_alt.Text.replace(",", "."))
-            base_cm  = float(self._tb_base.Text.replace(",", "."))
+            base_m   = float(self._tb_base.Text.replace(",", "."))
         except Exception:
             forms.alert("Informe valores numéricos válidos para Altura e Offset Base.")
             return
@@ -161,7 +187,7 @@ class RevestimentoWindow(forms.WPFWindow):
             "wt_idx":        wt_idx,
             "lvl_idx":       self._cb_lvl.SelectedIndex,
             "altura_m":      altura_m,
-            "base_cm":       base_cm,
+            "base_m":        base_m,
             "join":          bool(self._ck_join.IsChecked),
             "no_room_bound": bool(self._ck_nrb.IsChecked),
         }
@@ -190,7 +216,7 @@ if not wall_types:
     forms.alert("Nenhum tipo de parede básica encontrado no projeto.", exitscript=True)
 
 wall_types.sort(key=lambda w: nome_tipo(w).lower())
-nomes_paredes = [u"{}  ({:.1f} cm)".format(nome_tipo(w), w.Width * 30.48) for w in wall_types]
+nomes_paredes = [u"{}  ({:.2f} m)".format(nome_tipo(w), w.Width * 0.3048) for w in wall_types]
 
 niveis = sorted(
     FilteredElementCollector(doc).OfClass(Level).ToElements(),
@@ -220,7 +246,7 @@ op = win.resultado
 wall_type   = wall_types[op["wt_idx"]]
 nivel       = niveis[op["lvl_idx"]]
 altura_ft   = op["altura_m"] * FT
-base_off_ft = op["base_cm"] / 30.48
+base_off_ft = op["base_m"] * FT
 meia_esp    = wall_type.Width * 0.5
 
 op["wall_type"] = nomes_paredes[op["wt_idx"]]

@@ -1757,7 +1757,7 @@ class TestEsquadriasGen(unittest.TestCase):
         self.eg.GroupTypeId = types.SimpleNamespace(Geometry="G", Construction="C", Graphics="GFX", Constraints="CN")
         self.eg.SpecTypeId = types.SimpleNamespace(Length="L", Angle="A", Int=types.SimpleNamespace(Integer="I"))
         try:
-            for mod in ("lisa", "frisada", "visor", "balcao_giro_2f", "camarao_2f", "camarao_4f"):
+            for mod in ("lisa", "frisada", "visor", "pivotante", "balcao_giro_2f", "camarao_2f", "camarao_4f"):
                 fm = FakeFMAng()
                 fdoc = types.SimpleNamespace(FamilyManager=fm)
                 dados = self.eg._planejar_caixas_porta(1.20 if "2f" in mod or "4f" in mod else 0.80, 2.10, modelo=mod)
@@ -1792,11 +1792,14 @@ class TestEsquadriasGen(unittest.TestCase):
                 self.assertIn("cos(Ang_3D_Efet)", fm.formulas[u"Rot3D_Tip_X"])
                 self.assertIn("sin(Ang_3D_Efet)", fm.formulas[u"Rot3D_Tip_Y"])
                 self.assertIn("Base_Off_Rot", fm.formulas[u"Rot3D_Tip_X"])
+                if mod == "pivotante":
+                    self.assertIn("Raio_Pivo_Maior", fm.formulas[u"Rot3D_Tip_X"])
+                    self.assertIn("Raio_Pivo_Maior", fm.formulas[u"Rot3D_Tip_Y"])
                 if mod in ("camarao_2f", "camarao_4f"):
                     self.assertIn("Espessura da Folha", fm.formulas[u"Rot3D_Fim_X"])
                     self.assertIn("Espessura da Folha", fm.formulas[u"Rot3D_Fim_Y"])
 
-            for mod_sem in ("pivotante", "correr", "correr_2f", "balcao_correr_2f"):
+            for mod_sem in ("correr", "correr_2f", "balcao_correr_2f"):
                 fm = FakeFMAng()
                 fdoc = types.SimpleNamespace(FamilyManager=fm)
                 dados = self.eg._planejar_caixas_porta(1.60 if "2f" in mod_sem else 0.90, 2.10, modelo=mod_sem)
@@ -1987,6 +1990,7 @@ class TestEsquadriasGen(unittest.TestCase):
         for ctrl_id in (
             "Viewport3D", "sld_abertura", "btn_abrir_galeria",
             "btn_prev_elev", "btn_prev_planta", "btn_prev_3d", "lbl_resumo_familia",
+            "Janelas (21)", "ck_pingadeira", "pnl_bandeira", "tb_bandeira_alt",
         ):
             self.assertIn(ctrl_id, xaml)
 
@@ -2027,15 +2031,23 @@ class TestEsquadriasGen(unittest.TestCase):
     def test_esquadrias_preview_cenas_resumo_e_pngs(self):
         import Snippets._esquadrias_preview as prev
 
-        self.assertEqual(len(prev.CATALOGO_ESQUADRIAS_GALERIA), 14)
+        self.assertEqual(len(prev.CATALOGO_ESQUADRIAS_GALERIA), 31)
         self.assertEqual(len([x for x in prev.CATALOGO_ESQUADRIAS_GALERIA if x[0] == "porta"]), 10)
-        self.assertEqual(len([x for x in prev.CATALOGO_ESQUADRIAS_GALERIA if x[0] == "janela"]), 4)
+        janelas_gal = [x[1] for x in prev.CATALOGO_ESQUADRIAS_GALERIA if x[0] == "janela"]
+        self.assertEqual(len(janelas_gal), 21)
+        self.assertEqual(janelas_gal, self.eg.ORDEM_MODELOS_JANELA)
 
         for cat_i, mod_i, _, _, _ in prev.CATALOGO_ESQUADRIAS_GALERIA:
             c0 = prev.coletar_cena_esquadria(cat_i, mod_i, {"guarnicao": True}, abertura_frac=0.0)
             c1 = prev.coletar_cena_esquadria(cat_i, mod_i, {"guarnicao": True}, abertura_frac=1.0)
             self.assertGreater(len(c0["solidos_3d"]), 2)
             self.assertGreater(len(c1["solidos_3d"]), 2)
+            png_e = prev.renderizar_elevacao_png(c0, 180, 160)
+            png_p = prev.renderizar_planta_2d_png(c0, 180, 160)
+            png_m = prev.gerar_miniatura_modelo_png(cat_i, mod_i, tamanho_px=64)
+            for png in (png_e, png_p, png_m):
+                self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
+                self.assertGreater(len(png), 100)
 
         c_com_g = prev.coletar_cena_esquadria("porta", "lisa", {"guarnicao": True}, abertura_frac=0.0)
         c_sem_g = prev.coletar_cena_esquadria("porta", "lisa", {"guarnicao": False}, abertura_frac=0.0)
@@ -2051,12 +2063,79 @@ class TestEsquadriasGen(unittest.TestCase):
         self.assertEqual(res["qtd_tipos"], 3)
         self.assertIn("80x210 cm", res["tipos_texto"])
 
+        res_j = prev.montar_resumo_criacao("janela", "correr_3f", None, {})
+        self.assertEqual(res_j["qtd_tipos"], 3)
+        self.assertIn("180x120 cm", res_j["tipos_texto"])
+        self.assertIn("240x120 cm", res_j["tipos_texto"])
+        self.assertIn("240x160 cm", res_j["tipos_texto"])
+        self.assertIn("5 subfamílias aninhadas", res_j["arquitetura"])
+
+        rot_j = prev.formatar_rotulo_catalogo_padrao("janela", "correr_3f")
+        self.assertIn("180×120", rot_j)
+        self.assertIn("240×160", rot_j)
+
         png_elev = prev.renderizar_elevacao_png(c_com_g, 240, 220)
         png_plan = prev.renderizar_planta_2d_png(c_com_g, 240, 220)
         png_mini = prev.gerar_miniatura_modelo_png("porta", "visor", tamanho_px=64)
         for png in (png_elev, png_plan, png_mini):
             self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
             self.assertGreater(len(png), 100)
+
+    def test_janelas_preview_opcoes_pingadeira_guarnicao_bandeira_e_animacao_3d(self):
+        import Snippets._esquadrias_preview as prev
+
+        c_base = prev.coletar_cena_esquadria(
+            "janela", "correr_2f", {"guarnicao": False, "tem_pingadeira": False}, abertura_frac=0.0
+        )
+        c_g = prev.coletar_cena_esquadria(
+            "janela", "correr_2f", {"guarnicao": True, "tem_pingadeira": False}, abertura_frac=0.0
+        )
+        c_gp = prev.coletar_cena_esquadria(
+            "janela", "correr_2f", {"guarnicao": True, "tem_pingadeira": True}, abertura_frac=0.0
+        )
+        self.assertEqual(len(c_g["solidos_3d"]), len(c_base["solidos_3d"]) + 1)
+        self.assertEqual(len(c_gp["solidos_3d"]), len(c_g["solidos_3d"]) + 1)
+        # Alisar deve ficar estritamente fora da face interna (+Y) da parede (bd_w >= 12 cm -> by1 >= 6 cm)
+        bd_w = max(float(c_g["plano"]["bd_ft"]), 12.0 * (1.0 / 30.48))
+        by1_w = bd_w * 0.5
+        alisar_solido = c_g["solidos_3d"][2]
+        ys_alisar = [pt[1] for pt in alisar_solido["posicoes"]]
+        self.assertGreaterEqual(min(ys_alisar), by1_w - 1e-5)
+
+        for mod_b in ("giro_band_sup_3f", "maxim_ar_band_inf_1f"):
+            c_30 = prev.coletar_cena_esquadria("janela", mod_b, {"bandeira_alt_cm": 30.0}, abertura_frac=0.0)
+            c_50 = prev.coletar_cena_esquadria("janela", mod_b, {"bandeira_alt_cm": 50.0}, abertura_frac=0.0)
+            tb30 = c_30["plano"]["travessa_bandeira"]
+            tb50 = c_50["plano"]["travessa_bandeira"]
+            self.assertIsNotNone(tb30)
+            self.assertIsNotNone(tb50)
+            self.assertNotAlmostEqual(tb30[4], tb50[4], places=3)
+
+        modelos_moveis = (
+            "correr_2f",
+            "correr_3f",
+            "correr_4f_veneziana_2vias",
+            "maxim_ar_3f",
+            "giro_band_sup_2f_veneziana",
+            "guilhotina_2f",
+            "pivotante_1f",
+            "oscilobatente_1f",
+            "basculante",
+        )
+        for mod_m in modelos_moveis:
+            c0 = prev.coletar_cena_esquadria("janela", mod_m, {}, abertura_frac=0.0)
+            c1 = prev.coletar_cena_esquadria("janela", mod_m, {}, abertura_frac=1.0)
+            p0 = [tuple(round(v, 4) for v in pt) for s in c0["solidos_3d"] for pt in s["posicoes"]]
+            p1 = [tuple(round(v, 4) for v in pt) for s in c1["solidos_3d"] for pt in s["posicoes"]]
+            self.assertNotEqual(p0, p1, "Folha movel nao se moveu em {}".format(mod_m))
+
+        cf0 = prev.coletar_cena_esquadria("janela", "fixa", {}, abertura_frac=0.0)
+        cf1 = prev.coletar_cena_esquadria("janela", "fixa", {}, abertura_frac=1.0)
+        self.assertEqual(cf0["rotulo_abertura"], u"Fixa")
+        self.assertEqual(
+            [s["posicoes"] for s in cf0["solidos_3d"]],
+            [s["posicoes"] for s in cf1["solidos_3d"]],
+        )
 
     def test_sd_pointf_array_envolve_em_array_dotnet_e_sem_listas_diretas(self):
         import Snippets._esquadrias_preview as prev
@@ -2090,6 +2169,882 @@ class TestEsquadriasGen(unittest.TestCase):
             codigo = f.read()
         self.assertIn("Array[SD.PointF]", codigo)
         self.assertEqual(codigo.count("SD.PointF("), 1)
+
+    def test_catalogo_21_modelos_janela_nomes_e_especificacoes(self):
+        esperados = [
+            "correr_2f",
+            "correr_2f_veneziana",
+            "correr_3f",
+            "correr_3f_2vias_lat",
+            "correr_4f_2vias",
+            "correr_4f_veneziana_2vias",
+            "correr_5f",
+            "maxim_ar",
+            "maxim_ar_2f",
+            "maxim_ar_3f",
+            "maxim_ar_4f",
+            "maxim_ar_band_inf_1f",
+            "giro_2f",
+            "giro_band_sup_2f_veneziana",
+            "giro_band_sup_3f",
+            "giro_band_sup_4f_veneziana",
+            "fixa",
+            "guilhotina_2f",
+            "pivotante_1f",
+            "oscilobatente_1f",
+            "basculante",
+        ]
+        self.assertEqual(len(self.eg.ORDEM_MODELOS_JANELA), 21)
+        self.assertEqual(len(self.eg.JANELA_MODELOS), 21)
+        self.assertEqual(len(self.eg.ESPEC_JANELAS), 21)
+        chaves = [m[0] for m in self.eg.JANELA_MODELOS]
+        self.assertEqual(chaves, esperados)
+        for k in esperados:
+            espec = self.eg._obter_espec_janela(k)
+            self.assertTrue(espec["nome"].startswith("AutoBIM_JANELA - "))
+            self.assertNotIn("OC_", espec["nome"])
+            self.assertIn(espec["painel"], ("vidro", "veneziana"))
+            self.assertEqual(len(espec["trilhos"]), espec["n_folhas"])
+            self.assertEqual(len(espec["moveis"]), espec["n_folhas"])
+            self.assertEqual(len(espec["sentidos"]), espec["n_folhas"])
+        self.assertEqual(self.eg._obter_espec_janela("inexistente")["nome"], self.eg.ESPEC_JANELAS["correr_2f"]["nome"])
+
+    def test_metricas_janela_vao_luz_area_e_coeficientes_bim(self):
+        cm_per_ft = 30.48
+        for w_m, h_m, wl_cm, hl_cm, area_m2 in [
+            (0.80, 1.60, 74.0, 154.0, 1.1396),
+            (1.60, 1.60, 154.0, 154.0, 2.3716),
+            (2.40, 1.60, 234.0, 154.0, 3.6036),
+        ]:
+            met = self.eg._calcular_metricas_janela(w_m, h_m, sill_m=1.00, modelo="correr_2f", perfil_cm=3.0)
+            self.assertAlmostEqual(met["w_luz_ft"] * cm_per_ft, wl_cm, places=3)
+            self.assertAlmostEqual(met["h_luz_ft"] * cm_per_ft, hl_cm, places=3)
+            self.assertAlmostEqual(met["area_luz_m2"], area_m2, places=4)
+            self.assertAlmostEqual(met["coef_ilum"], 0.90, places=3)
+            self.assertAlmostEqual(met["coef_vent"], 0.50, places=3)
+
+        met_fixa = self.eg._calcular_metricas_janela(1.20, 1.20, modelo="fixa")
+        self.assertAlmostEqual(met_fixa["coef_vent"], 0.00, places=3)
+        self.assertAlmostEqual(met_fixa["coef_ilum"], 0.90, places=3)
+
+        met_ven = self.eg._calcular_metricas_janela(1.50, 1.20, modelo="correr_2f_veneziana")
+        self.assertAlmostEqual(met_ven["coef_ilum"], 0.00, places=3)
+        self.assertAlmostEqual(met_ven["coef_vent"], 0.50, places=3)
+
+        met_3f = self.eg._calcular_metricas_janela(2.40, 1.60, modelo="correr_3f")
+        self.assertEqual(met_3f["vias"], 3)
+        self.assertGreater(met_3f["entre_eixos_ft"], met_3f["folha_esp_ft"])
+        self.assertAlmostEqual(met_3f["coef_vent"], 0.67, places=2)
+
+    def test_todos_21_modelos_janela_limites_veneziana_bandeira_pingadeira_e_simbologia(self):
+        eps = 1e-6
+        for modelo in self.eg.ORDEM_MODELOS_JANELA:
+            espec = self.eg._obter_espec_janela(modelo)
+            for w_m, h_m in ((0.80, 1.00), (1.60, 1.60), (2.40, 1.40)):
+                dados = self.eg._planejar_caixas_janela(
+                    w_m,
+                    h_m,
+                    sill_m=1.00,
+                    modelo=modelo,
+                    guarnicao=True,
+                    tem_pingadeira=True,
+                )
+                W = dados["w_ft"]
+                Z0 = dados["z0_ft"]
+                Z1 = dados["z1_ft"]
+                bd = dados["bd_ft"]
+
+                for grupo in ("batente", "folha", "vidro"):
+                    for cx in dados[grupo]:
+                        x0, x1, y0, y1, z0, z1 = cx[:6]
+                        self.assertGreater(x1, x0, "X invalido em {} {}".format(modelo, w_m))
+                        self.assertGreater(y1, y0, "Y invalido em {} {}".format(modelo, w_m))
+                        self.assertGreater(z1, z0, "Z invalido em {} {}".format(modelo, w_m))
+                        self.assertGreaterEqual(x0, -W * 0.5 - eps, "Vazou esq em {}".format(modelo))
+                        self.assertLessEqual(x1, W * 0.5 + eps, "Vazou dir em {}".format(modelo))
+                        self.assertGreaterEqual(z0, Z0 - eps, "Vazou base em {}".format(modelo))
+                        self.assertLessEqual(z1, Z1 + eps, "Vazou topo em {}".format(modelo))
+
+                self.assertEqual(len(dados["guarnicoes"]), 4)
+                self.assertEqual(len(dados["pingadeira"]), 1)
+                self.assertLess(dados["pingadeira"][0][4], Z0)
+                self.assertGreaterEqual(dados["guarnicoes"][0][2], bd * 0.5 - eps)
+
+                dados_sem_ping = self.eg._planejar_caixas_janela(
+                    w_m, h_m, sill_m=1.00, modelo=modelo, guarnicao=False, tem_pingadeira=False
+                )
+                self.assertEqual(len(dados_sem_ping["guarnicoes"]), 0)
+                self.assertEqual(len(dados_sem_ping["pingadeira"]), 0)
+
+                if espec["painel"] == "veneziana":
+                    self.assertGreater(len(dados["aletas_veneziana"]), 0)
+                    if espec.get("bandeira"):
+                        self.assertEqual(len(dados["vidro"]), 1)
+                    else:
+                        self.assertEqual(len(dados["vidro"]), 0)
+                else:
+                    self.assertEqual(len(dados["aletas_veneziana"]), 0)
+                    self.assertGreater(len(dados["vidro"]), 0)
+
+                if espec.get("bandeira") in ("superior", "inferior"):
+                    self.assertIsNotNone(dados["travessa_bandeira"])
+                    self.assertTrue(any(f.get("eh_bandeira") for f in dados["folhas_espec"]))
+                else:
+                    self.assertIsNone(dados["travessa_bandeira"])
+
+                simb = dados["simbologia"]
+                self.assertEqual(len(simb["projecao_vao_bruto"]), 4)
+                if modelo == "fixa":
+                    self.assertEqual(len(dados["ferragem"]), 0)
+                    self.assertEqual(len(simb["linhas_elevacao"]), 0)
+                else:
+                    self.assertGreater(len(dados["ferragem"]), 0)
+                    self.assertGreater(len(simb["linhas_elevacao"]), 0)
+
+    def test_helpers_parametros_bim_area_numero_e_texto_revit2021_2026(self):
+        class FakeParam(object):
+            def __init__(self, nome, grp, spec, is_inst):
+                self.Definition = types.SimpleNamespace(Name=nome)
+                self.grp = grp
+                self.spec = spec
+                self.is_inst = is_inst
+                self.valor = None
+                self.formula = None
+
+        class FakeFM(object):
+            def __init__(self, falhar_forge=False):
+                self.Parameters = []
+                self.falhar_forge = falhar_forge
+
+            def AddParameter(self, nome, grp, spec, is_inst):
+                if self.falhar_forge and isinstance(spec, str) and spec.startswith("FORGE_"):
+                    raise RuntimeError("API legado")
+                p = FakeParam(nome, grp, spec, is_inst)
+                self.Parameters.append(p)
+                return p
+
+            def Set(self, p, val):
+                p.valor = val
+
+            def SetFormula(self, p, formula):
+                p.formula = formula
+
+        salvos = {}
+        for k in ("SpecTypeId", "GroupTypeId", "ParameterType", "BuiltInParameterGroup"):
+            salvos[k] = (hasattr(self.eg, k), getattr(self.eg, k, None))
+
+        self.eg.SpecTypeId = types.SimpleNamespace(
+            Area="FORGE_AREA",
+            Number="FORGE_NUMBER",
+            String=types.SimpleNamespace(Text="FORGE_TEXT"),
+        )
+        self.eg.GroupTypeId = types.SimpleNamespace(
+            Geometry="G_GEOM",
+            Data="G_DATA",
+            Text="G_TEXT",
+            Construction="G_CONST",
+            Constraints="G_CONS",
+            Graphics="G_GFX",
+            Visibility="G_VIS",
+        )
+        self.eg.ParameterType = types.SimpleNamespace(
+            Area="PT_AREA",
+            Number="PT_NUMBER",
+            Text="PT_TEXT",
+        )
+        self.eg.BuiltInParameterGroup = types.SimpleNamespace(
+            PG_GEOMETRY="PG_GEOM",
+            PG_DATA="PG_DATA",
+            PG_TEXT="PG_TEXT",
+            PG_CONSTRUCTION="PG_CONST",
+            PG_CONSTRAINTS="PG_CONS",
+            PG_GRAPHICS="PG_GFX",
+            PG_VISIBILITY="PG_VIS",
+            INVALID="PG_INV",
+        )
+        try:
+            # Caminho moderno (Revit 2022-2026+)
+            fm1 = FakeFM(falhar_forge=False)
+            d1 = types.SimpleNamespace(FamilyManager=fm1)
+            pa = self.eg._criar_param_area(d1, u"Área do Vão Luz", 12.26, "geometry", False, u"Largura * Altura")
+            pn = self.eg._criar_param_numero(d1, u"Coeficiente de Iluminação Natural", 0.90, "data", False)
+            pt = self.eg._criar_param_texto(d1, u"Tipo de Abertura", u"Correr", "text", False)
+            self.assertEqual(pa.spec, "FORGE_AREA")
+            self.assertEqual(pa.grp, "G_GEOM")
+            self.assertEqual(pa.formula, u"Largura * Altura")
+            self.assertAlmostEqual(pa.valor, 12.26, places=2)
+            self.assertEqual(pn.spec, "FORGE_NUMBER")
+            self.assertEqual(pn.grp, "G_DATA")
+            self.assertAlmostEqual(pn.valor, 0.90, places=2)
+            self.assertEqual(pt.spec, "FORGE_TEXT")
+            self.assertEqual(pt.grp, "G_TEXT")
+            self.assertEqual(pt.valor, u"Correr")
+
+            # Fallback legado (Revit 2021)
+            fm2 = FakeFM(falhar_forge=True)
+            d2 = types.SimpleNamespace(FamilyManager=fm2)
+            pa2 = self.eg._criar_param_area(d2, u"Área do Vão Luz", 5.5, "geometry", False)
+            pn2 = self.eg._criar_param_numero(d2, u"Coeficiente de Ventilação", 0.5, "data", False)
+            pt2 = self.eg._criar_param_texto(d2, u"Tipo de Abertura", u"Maxim-ar", "text", False)
+            self.assertEqual(pa2.spec, "PT_AREA")
+            self.assertEqual(pn2.spec, "PT_NUMBER")
+            self.assertEqual(pn2.grp, "PG_DATA")
+            self.assertEqual(pt2.spec, "PT_TEXT")
+            self.assertEqual(pt2.grp, "PG_TEXT")
+        finally:
+            for k, (had_k, val_k) in salvos.items():
+                if had_k:
+                    setattr(self.eg, k, val_k)
+                elif hasattr(self.eg, k):
+                    delattr(self.eg, k)
+
+    def test_correcoes_visor_pivotante_correr_e_21_janelas(self):
+        import Snippets._viewport3d_wpf as vp3d
+        import Snippets._esquadrias_preview as prev
+
+        # 1. Malha 3D monolitica com furo nao gera arestas internas verticais na face
+        pos, idx = vp3d.malha_caixa_com_furo_xz_3d(-1.0, 1.0, -0.05, 0.05, 0.0, 6.0, -0.4, 0.4, 4.0, 5.2)
+        arestas = vp3d.extrair_arestas_vinco_malha(pos, idx, angulo_vinco_deg=28.0)
+        for ia, ib in arestas:
+            p0, p1 = pos[ia], pos[ib]
+            # Nenhuma aresta vertical na face deve atravessar de z=0 ate z=6 em x=-0.4 ou x=+0.4
+            if abs(p0[0] - p1[0]) < 1e-4 and abs(abs(p0[0]) - 0.4) < 1e-4:
+                self.assertGreaterEqual(min(p0[2], p1[2]), 3.99)
+                self.assertLessEqual(max(p0[2], p1[2]), 5.21)
+
+        # 2. Previa da porta visor usa malha unica para a folha (sem 4 caixas separadas)
+        cena_vis = prev.coletar_cena_esquadria("porta", "visor", {"guarnicao": False}, abertura_frac=0.0)
+        malhas_folha = [s for s in cena_vis["solidos_3d"] if s["rgb"] == cena_vis["cor_rgb"]]
+        self.assertEqual(len(malhas_folha), 1)
+        self.assertGreater(len(malhas_folha[0]["indices"]), 36)
+
+        # 3. Porta e janela pivotante giram ate 90 graus na previa
+        cena_pv = prev.coletar_cena_esquadria("porta", "pivotante", {}, abertura_frac=1.0)
+        self.assertEqual(cena_pv["rotulo_abertura"], u"90°")
+        cena_jpv = prev.coletar_cena_esquadria("janela", "pivotante_1f", {}, abertura_frac=1.0)
+        self.assertEqual(cena_jpv["rotulo_abertura"], u"90°")
+
+        # 4. Maxim-ar em elevacao aponta para baixo (xm, fz0) a partir dos cantos superiores (fx0, fz1) e (fx1, fz1)
+        dj_max = self.eg._planejar_caixas_janela(0.80, 0.80, sill_m=1.20, modelo="maxim_ar")
+        f_max = dj_max["folhas_espec"][0]
+        linhas_max = dj_max["simbologia"]["linhas_elevacao"]
+        self.assertEqual(len(linhas_max), 2)
+        xm = 0.5 * (f_max["fx0"] + f_max["fx1"])
+        for ax, az, bx, bz in linhas_max:
+            self.assertAlmostEqual(az, f_max["fz1"], places=5)
+            self.assertAlmostEqual(bx, xm, places=5)
+            self.assertAlmostEqual(bz, f_max["fz0"], places=5)
+
+        # 5. Trilhos separados nas janelas de correr (2F, 3F, 4F 2 vias)
+        for mod_c, n_vias_esp in (("correr_2f", 2), ("correr_3f", 3), ("correr_4f_2vias", 2), ("correr_5f", 2)):
+            dj_c = self.eg._planejar_caixas_janela(2.40, 1.20, sill_m=1.00, modelo=mod_c)
+            ys_vias = set([round(0.5 * (f["fy0"] + f["fy1"]), 4) for f in dj_c["folhas_espec"]])
+            self.assertEqual(len(ys_vias), n_vias_esp, "Trilhos Y incorretos em {}".format(mod_c))
+            if mod_c == "correr_4f_2vias":
+                f1, f2 = dj_c["folhas_espec"][1], dj_c["folhas_espec"][2]
+                self.assertLessEqual(f1["fx1"], f2["fx0"] + 1e-5)
+
+        # 6. Codigo fonte sem elif duplicado em correr_2f, sem Topo_Ext_H em janelas e usando NewSymbolicCurve
+        src_gen = os.path.join(LIB_DIR, "Snippets", "_esquadrias_gen.py")
+        with open(src_gen, "r", encoding="utf-8") as f:
+            cod = f.read()
+        ini_painel = cod.index("if eh_rot3d_painel:", cod.index("def _construir_subfamilia_painel"))
+        fim_painel = cod.index("def _construir_subfamilia_folha_2d_camarao")
+        bloco_painel = cod[ini_painel:fim_painel]
+        self.assertEqual(bloco_painel.count('elif modelo in ("correr_2f", "balcao_correr_2f"):'), 1)
+        self.assertIn('elif modelo == "pivotante":', bloco_painel)
+
+        ini_jan = cod.index("def _construir_subfamilia_marco_janela")
+        fim_jan = cod.index("def _construir_familia_rfa_multitipo")
+        bloco_jan = cod[ini_jan:fim_jan]
+        self.assertNotIn("Topo_Ext_H", bloco_jan)
+        self.assertNotIn("NewModelCurve", bloco_jan)
+        self.assertIn("NewSymbolicCurve", bloco_jan)
+        self.assertIn("n_aletas = 16", bloco_jan)
+        self.assertNotIn("SetViewRange", bloco_jan)
+
+    def test_extrusao_y_negativo_e_janela_correr_sem_crash_revit2026(self):
+        # 1. _criar_extrusao_xz com y0=-0.10, y1=-0.02, ancorar_y_zero=True passa profundidade > 0
+        registrado = {}
+
+        class FakeXYZ(object):
+            BasisY = None
+
+            def __init__(self, x, y, z):
+                self.X, self.Y, self.Z = x, y, z
+
+        FakeXYZ.BasisY = FakeXYZ(0.0, 1.0, 0.0)
+
+        class FakeParam(object):
+            def __init__(self, nome):
+                self.nome = nome
+                self.IsReadOnly = False
+                self.valor = None
+
+            def Set(self, v):
+                self.valor = v
+
+        class FakeExtrusion(object):
+            def __init__(self):
+                self.params = {
+                    "START": FakeParam("START"),
+                    "END": FakeParam("END"),
+                }
+
+            def get_Parameter(self, bip):
+                return self.params.get(bip)
+
+        class FakeFC(object):
+            def NewExtrusion(self, is_solid, caa, sp, prof):
+                registrado["prof"] = prof
+                ex = FakeExtrusion()
+                registrado["ex"] = ex
+                return ex
+
+        fdoc_fake = types.SimpleNamespace(FamilyCreate=FakeFC())
+        salvos = {}
+        mocks = {
+            "XYZ": FakeXYZ,
+            "Line": types.SimpleNamespace(CreateBound=lambda a, b: (a, b)),
+            "CurveArray": lambda: types.SimpleNamespace(Append=lambda x: None),
+            "CurveArrArray": lambda: types.SimpleNamespace(Append=lambda x: None),
+            "Plane": types.SimpleNamespace(CreateByNormalAndOrigin=lambda n, o: (n, o)),
+            "SketchPlane": types.SimpleNamespace(Create=lambda d, p: p),
+            "BuiltInParameter": types.SimpleNamespace(
+                EXTRUSION_START_PARAM="START",
+                EXTRUSION_END_PARAM="END",
+            ),
+        }
+        for k, v in mocks.items():
+            salvos[k] = (hasattr(self.eg, k), getattr(self.eg, k, None))
+            setattr(self.eg, k, v)
+        try:
+            ex = self.eg._criar_extrusao_xz(fdoc_fake, -1.0, 1.0, -0.10, -0.02, 0.0, 2.0, ancorar_y_zero=True)
+            self.assertIsNotNone(ex)
+            self.assertGreater(registrado["prof"], 0.0)
+            self.assertAlmostEqual(registrado["ex"].params["START"].valor, -0.10, places=5)
+            self.assertAlmostEqual(registrado["ex"].params["END"].valor, -0.02, places=5)
+        finally:
+            for k, (had_k, val_k) in salvos.items():
+                if had_k:
+                    setattr(self.eg, k, val_k)
+                elif hasattr(self.eg, k):
+                    delattr(self.eg, k)
+
+        # 2. _construir_janela_hospedeira_multitipo usa planos nativos, folha simetrica e rp_via sem SetViewRange
+        src_gen = os.path.join(LIB_DIR, "Snippets", "_esquadrias_gen.py")
+        with open(src_gen, "r", encoding="utf-8") as f:
+            cod = f.read()
+        ini_j = cod.index("def _construir_janela_hospedeira_multitipo")
+        fim_j = cod.index("def _construir_familia_rfa_multitipo")
+        bloco_j = cod[ini_j:fim_j]
+
+        self.assertIn("_encontrar_planos_nativos_janela(", bloco_j)
+        self.assertIn("Folha_Y0_Sim", bloco_j)
+        self.assertIn("Folha_Y1_Sim", bloco_j)
+        self.assertIn("_criar_rp_y(", bloco_j)
+        self.assertIn("rp_via_uso", bloco_j)
+        self.assertIn("fy0_sym_init = -f_esp_0 * 0.5", bloco_j)
+        self.assertIn("fy1_sym_init = f_esp_0 * 0.5", bloco_j)
+        self.assertNotIn("Via0_Y0", bloco_j)
+        self.assertNotIn("SetViewRange", bloco_j)
+        # Parametros auxiliares de altura do puxador criados antes de _preparar_tipos_familia
+        self.assertLess(bloco_j.index("Z_Puxador_Mid"), bloco_j.index("_preparar_tipos_familia("))
+        self.assertLess(bloco_j.index("Topo_Z_Host"), bloco_j.index("_preparar_tipos_familia("))
+        self.assertLess(bloco_j.index("Meia_W_Host"), bloco_j.index("_preparar_tipos_familia("))
+
+    def test_alisar_janela_face_interior_chanfro_45_e_setas_planta(self):
+        # 1. _encontrar_face_interior_parede_janela prioriza ReferencePlane Interior (b.Y < -0.05)
+        class FakeRP(object):
+            def __init__(self, nome, ny, by):
+                self.Name = nome
+                self.Normal = types.SimpleNamespace(X=0.0, Y=ny, Z=0.0)
+                self.BubbleEnd = types.SimpleNamespace(X=0.0, Y=by, Z=0.0)
+
+            def GetReference(self):
+                return u"REF:" + self.Name
+
+        rp_ext = FakeRP(u"Exterior", 1.0, 0.25)
+        rp_ctr = FakeRP(u"Center (Front/Back)", 1.0, 0.0)
+        rp_int = FakeRP(u"Interior", 1.0, -0.25)
+        rp_outro = FakeRP(u"PlanoQualquer", 1.0, -0.40)
+
+        class FakeFEC(object):
+            def __init__(self, doc):
+                self._items = [rp_ext, rp_ctr, rp_outro, rp_int]
+
+            def OfClass(self, cls):
+                return self
+
+            def ToElements(self):
+                return list(self._items)
+
+        salvos = {}
+        for k, v in (
+            ("FilteredElementCollector", FakeFEC),
+            ("ReferencePlane", object),
+        ):
+            salvos[k] = (hasattr(self.eg, k), getattr(self.eg, k, None))
+            setattr(self.eg, k, v)
+        try:
+            ref_i, y_i, rp_i = self.eg._encontrar_face_interior_parede_janela(object(), 0.36)
+            self.assertEqual(ref_i, u"REF:Interior")
+            self.assertAlmostEqual(y_i, -0.25, places=5)
+            self.assertIs(rp_i, rp_int)
+        finally:
+            for k, (had_k, val_k) in salvos.items():
+                if had_k:
+                    setattr(self.eg, k, val_k)
+                elif hasattr(self.eg, k):
+                    delattr(self.eg, k)
+
+        # 2. _planejar_simbologia_janela retorna setas_planta (6 segmentos = 2 setas) no lado externo (+Y)
+        dj_2f = self.eg._planejar_caixas_janela(1.20, 1.00, sill_m=1.10, modelo="correr_2f")
+        met_2f = dj_2f["metricas"]
+        setas_pl = dj_2f["simbologia"].get("setas_planta") or []
+        self.assertEqual(len(setas_pl), 6)
+        for ax, ay, bx, by in setas_pl:
+            self.assertGreater(ay, 0.5 * met_2f["bd_ft"])
+
+        # 3. Proporcao enxuta dos trilhos de 2 vias (folga <= 1 cm)
+        self.assertGreater(met_2f["entre_eixos_ft"], met_2f["folha_esp_ft"])
+        self.assertLessEqual(met_2f["entre_eixos_ft"] - met_2f["folha_esp_ft"], 1.0 * self.eg.CM + 1e-5)
+
+        # 4. Inspecao de codigo: chanfro 45 graus para -Y, visibilidade em planta e alinhamento a face interior
+        src_gen = os.path.join(LIB_DIR, "Snippets", "_esquadrias_gen.py")
+        with open(src_gen, "r", encoding="utf-8") as f:
+            cod = f.read()
+
+        ini_g = cod.index("def _construir_subfamilia_guarnicao_janela")
+        fim_g = cod.index("def _construir_subfamilia_pingadeira_janela")
+        bloco_g = cod[ini_g:fim_g]
+        self.assertIn("Guarn_Y_Ini", bloco_g)
+        self.assertIn("_criar_extrusao_poligono_xz", bloco_g)
+        self.assertIn("_mostrar_visivel_em_planta_e_corte", bloco_g)
+        self.assertIn("_ocultar_total_em_planta", bloco_g)
+        self.assertNotIn("Guarn_Y_Fim", bloco_g)
+
+        ini_j = cod.index("def _construir_janela_hospedeira_multitipo")
+        fim_j = cod.index("def _construir_familia_rfa_multitipo")
+        bloco_j = cod[ini_j:fim_j]
+        self.assertIn("_encontrar_face_interior_parede_janela(", bloco_j)
+        self.assertIn("rp_int_wall", bloco_j)
+        self.assertIn("ref_int_wall", bloco_j)
+        self.assertNotIn(u'_associar_param_elemento(fdoc, inst_g, u"Offset_Face_Y", p_guarn_y)', bloco_j)
+        self.assertIn("sub_panel=sub_seta_uso", bloco_j)
+        self.assertIn("py_int", bloco_j)
+
+    def test_polimento_janela_moldura_sem_emenda_concha_e_seta_sutil(self):
+        # 1. Setas sutis em correr_2f (<= 14 cm total, ponta <= 2.0 cm) em Elevacao e Planta
+        dj_2f = self.eg._planejar_caixas_janela(1.20, 1.00, sill_m=1.10, modelo="correr_2f")
+        for lista_setas in (dj_2f["simbologia"]["linhas_elevacao"], dj_2f["simbologia"]["setas_planta"]):
+            self.assertEqual(len(lista_setas), 6)
+            for idx_haste in (0, 3):
+                ax, ay, bx, by = lista_setas[idx_haste]
+                self.assertLessEqual(abs(bx - ax), 14.0 * self.eg.CM + 1e-5)
+                px0, py0, px1, py1 = lista_setas[idx_haste + 1]
+                self.assertLessEqual(abs(px1 - px0), 2.0 * self.eg.CM + 1e-5)
+
+        # 2. Puxador concha_lat centralizado exatamente no montante lateral da folha
+        ferr = dj_2f["ferragem"]
+        self.assertEqual(len(ferr), 2)
+        for item_fe in ferr:
+            f_esp = [f for f in dj_2f["folhas_espec"] if f["idx"] == item_fe["folha_idx"]][0]
+            px = item_fe["pos_xyz"][0]
+            meia_m = f_esp["mold_ft"] * 0.5
+            dist_esq = abs(px - (f_esp["fx0"] + meia_m))
+            dist_dir = abs(px - (f_esp["fx1"] - meia_m))
+            self.assertLess(min(dist_esq, dist_dir), 1e-5)
+
+        # 3. Inspecao de codigo: molduras monoliticas, concha capsula, subcat solida fina e alinhamento rp_fe_x
+        src_gen = os.path.join(LIB_DIR, "Snippets", "_esquadrias_gen.py")
+        with open(src_gen, "r", encoding="utf-8") as f:
+            cod = f.read()
+
+        ini_m = cod.index("def _construir_subfamilia_marco_janela")
+        fim_m = cod.index("def _construir_subfamilia_folha_janela")
+        bloco_m = cod[ini_m:fim_m]
+        self.assertIn("_criar_extrusao_xz_com_furo(", bloco_m)
+        self.assertIn("_ocultar_total_em_planta(ex)", bloco_m)
+        self.assertIn("_marcar_familia_compartilhada(sdoc)", bloco_m)
+        self.assertIn("exs_planta_vis.append(ex_quadro)", bloco_m)
+        self.assertNotIn("exs_apenas_planta", bloco_m)
+        self.assertIn("_unir_geometrias_lista(sdoc, exs_3d_unir)", bloco_m)
+
+        ini_f = cod.index("def _construir_subfamilia_folha_janela")
+        fim_f = cod.index("def _construir_subfamilia_guarnicao_janela")
+        bloco_f = cod[ini_f:fim_f]
+        self.assertIn("_criar_extrusao_xz_com_furo(", bloco_f)
+        self.assertIn("_marcar_familia_compartilhada(sdoc)", bloco_f)
+        self.assertIn("_mostrar_visivel_em_planta_e_corte(ex_moldura)", bloco_f)
+        self.assertNotIn("exs_apenas_planta", bloco_f)
+
+        ini_fe = cod.index("def _construir_subfamilia_ferragem_janela")
+        fim_fe = cod.index("def _desenhar_projecao_elevacao_janela")
+        self.assertIn("_criar_extrusao_capsula_xz(", cod[ini_fe:fim_fe])
+
+        ini_j = cod.index("def _construir_janela_hospedeira_multitipo")
+        fim_j = cod.index("def _construir_familia_rfa_multitipo")
+        bloco_j = cod[ini_j:fim_j]
+        self.assertIn("_garantir_subcategoria_seta_solida(", bloco_j)
+        self.assertIn("_encontrar_face_exterior_parede_janela(", bloco_j)
+        self.assertIn("y_seta_abs=y_seta_ext", bloco_j)
+        self.assertIn("rp_fe_x", bloco_j)
+        self.assertIn("_alinhar_instancia_xy(fdoc, v_plan, inst_fe, rp_fe_x, rp_fe_y)", bloco_j)
+        self.assertIn("rp_z_mid_h", bloco_j)
+
+    def test_janela_recuo_interno_instancia_e_corte_planta_limpo(self):
+        # Valida _encontrar_face_exterior_parede_janela
+        class FakeRPExt(object):
+            def __init__(self, nome, ny, by):
+                self.Name = nome
+                self.Normal = types.SimpleNamespace(X=0.0, Y=ny, Z=0.0)
+                self.BubbleEnd = types.SimpleNamespace(X=0.0, Y=by, Z=0.0)
+
+            def GetReference(self):
+                return u"REF:" + self.Name
+
+        rp_int = FakeRPExt(u"Interior", 1.0, -0.25)
+        rp_ext = FakeRPExt(u"Exterior", 1.0, 0.25)
+        rp_outro = FakeRPExt(u"PlanoExt", 1.0, 0.40)
+
+        class FakeFECExt(object):
+            def __init__(self, doc):
+                self._items = [rp_int, rp_outro, rp_ext]
+
+            def OfClass(self, cls):
+                return self
+
+            def ToElements(self):
+                return list(self._items)
+
+        salvos = {}
+        for k, v in (("FilteredElementCollector", FakeFECExt), ("ReferencePlane", object)):
+            salvos[k] = (hasattr(self.eg, k), getattr(self.eg, k, None))
+            setattr(self.eg, k, v)
+        try:
+            ref_e, y_e, rp_e = self.eg._encontrar_face_exterior_parede_janela(object(), 0.36)
+            self.assertEqual(ref_e, u"REF:Exterior")
+            self.assertAlmostEqual(y_e, 0.25, places=5)
+            self.assertIs(rp_e, rp_ext)
+        finally:
+            for k, (had_k, val_k) in salvos.items():
+                if had_k:
+                    setattr(self.eg, k, val_k)
+                elif hasattr(self.eg, k):
+                    delattr(self.eg, k)
+
+        src_gen = os.path.join(LIB_DIR, "Snippets", "_esquadrias_gen.py")
+        with open(src_gen, "r", encoding="utf-8") as f:
+            cod = f.read()
+
+        ini_j = cod.index("def _construir_janela_hospedeira_multitipo")
+        fim_j = cod.index("def _construir_familia_rfa_multitipo")
+        bloco_j = cod[ini_j:fim_j]
+
+        self.assertIn(u'_criar_param_comprimento(fdoc, u"Recuo Interno", 0.0, "constraints", is_instance=True)', bloco_j)
+        self.assertIn(u'u"Recuo Interno + (Marco e Contramarco_Profundidade / 2)"', bloco_j)
+        self.assertIn("rp_eixo_jan_y = _criar_rp_y(fdoc, v_plan, rp_int_wall, y_eixo_0, p_eixo_y_jan, y_int_wall)", bloco_j)
+        self.assertIn("_alinhar_instancia_xy(fdoc, v_plan, inst_marco, rp_cx, rp_eixo_jan_y)", bloco_j)
+        self.assertIn("_alinhar_instancia_xy(fdoc, v_plan, inst_p, rp_cx, rp_eixo_jan_y)", bloco_j)
+        self.assertIn("_alinhar_instancia_xy(fdoc, v_plan, inst_g, rp_cx, rp_int_wall)", bloco_j)
+        self.assertIn("y_seta_abs=y_seta_ext, pular_giro_estatico=usou_abert2d_param", bloco_j)
+
+    def test_ajustes_veneziana_3f_trilhos_pingadeira_alisar_e_giro(self):
+        # 1. Sobreposicao das venezianas == largura da moldura (8.0 cm)
+        for mod_v in ("correr_2f_veneziana", "correr_4f_veneziana_2vias"):
+            ev = self.eg._obter_espec_janela(mod_v)
+            self.assertEqual(ev["sobreposicao_cm"], 8.0)
+            self.assertEqual(ev["moldura_cm"], 8.0)
+
+        # 2. Correr 3F: 3 folhas moveis (1, 2, -1), seta dupla (<->), folga enxuta e 6 linhas de trilho
+        e3 = self.eg._obter_espec_janela("correr_3f")
+        self.assertEqual(tuple(e3["sentidos"]), (1, 2, -1))
+        self.assertEqual(tuple(e3["moveis"]), (True, True, True))
+        dj_3f = self.eg._planejar_caixas_janela(2.40, 1.20, sill_m=1.00, modelo="correr_3f")
+        met_3f = dj_3f["metricas"]
+        self.assertLessEqual(met_3f["entre_eixos_ft"] - met_3f["folha_esp_ft"], 0.5 * self.eg.CM + 1e-5)
+        self.assertEqual(len(dj_3f["simbologia"]["linhas_elevacao"]), 11)
+        self.assertEqual(len(dj_3f["simbologia"]["setas_planta"]), 11)
+        self.assertEqual(len(dj_3f["simbologia"]["linhas_trilho_planta"]), 6)
+
+        # 3. Janela de giro 2F retorna folhas_abertas_planta (8 segmentos = 2 folhas abertas 2D)
+        dj_g2 = self.eg._planejar_caixas_janela(1.20, 1.20, sill_m=1.00, modelo="giro_2f")
+        self.assertEqual(len(dj_g2["simbologia"]["folhas_abertas_planta"]), 8)
+
+        # 4. Inspecao de codigo: pingadeira +Y em rp_ext_wall e alisar sobreposto com deslocamento lateral
+        src_gen = os.path.join(LIB_DIR, "Snippets", "_esquadrias_gen.py")
+        with open(src_gen, "r", encoding="utf-8") as f:
+            cod = f.read()
+
+        ini_p = cod.index("def _construir_subfamilia_pingadeira_janela")
+        fim_p = cod.index("def _construir_subfamilia_ferragem_janela")
+        bloco_p = cod[ini_p:fim_p]
+        self.assertIn(u'formula_str=u"-Marco_Profundidade"', bloco_p)
+        self.assertIn(u'formula_str=u"Pingadeira_Projecao"', bloco_p)
+
+        ini_j = cod.index("def _construir_janela_hospedeira_multitipo")
+        fim_j = cod.index("def _construir_familia_rfa_multitipo")
+        bloco_j = cod[ini_j:fim_j]
+        self.assertIn(u"Guarnição Interior_Deslocamento Lateral", bloco_j)
+        self.assertIn(u"Guarn_Vao_W_Calc", bloco_j)
+        self.assertIn(u"Guarn_Vao_H_Calc", bloco_j)
+        self.assertIn(u"Z_Base_Guarnicao", bloco_j)
+        self.assertIn("rp_ext_wall", bloco_j)
+        self.assertIn("_alinhar_instancia_xy(fdoc, v_plan, inst_p, rp_cx, rp_ext_wall)", bloco_j)
+
+    def test_lote1_abertura_2d_3d_giro_pivotante_oscilobatente(self):
+        lote1_modelos = (
+            "giro_2f",
+            "giro_band_sup_2f_veneziana",
+            "giro_band_sup_3f",
+            "giro_band_sup_4f_veneziana",
+            "pivotante_1f",
+            "oscilobatente_1f",
+        )
+        for mod in lote1_modelos:
+            esp = self.eg._obter_espec_janela(mod)
+            self.assertIn(esp["tipo_abertura"], ("giro", "pivotante", "oscilobatente"))
+
+        self.assertTrue(callable(getattr(self.eg, "_construir_subfamilia_folha_janela_rot3d", None)))
+        self.assertTrue(callable(getattr(self.eg, "_construir_subfamilia_abertura_planta_janela", None)))
+
+        src_gen = os.path.join(LIB_DIR, "Snippets", "_esquadrias_gen.py")
+        with open(src_gen, "r", encoding="utf-8") as f:
+            cod = f.read()
+
+        ini_r = cod.index("def _construir_subfamilia_folha_janela_rot3d")
+        fim_r = cod.index("def _construir_subfamilia_abertura_planta_janela")
+        bloco_r = cod[ini_r:fim_r]
+        self.assertIn(u"Ângulo de Abertura 3D", bloco_r)
+        self.assertIn("Ang_3D_Efet", bloco_r)
+        self.assertIn("_criar_extrusao_retangulo_rot_xy", bloco_r)
+        self.assertIn("_finalizar_lote_alinhamentos_rot_xy(sdoc, v_plan, None, lote_alin)", bloco_r)
+        self.assertNotIn("_finalizar_lote_alinhamentos(", bloco_r)
+        self.assertNotIn("((- ", bloco_r)
+        self.assertNotIn("u\"-Meia_FW + ", bloco_r)
+        self.assertIn("n_aletas = 16", bloco_r)
+        self.assertIn("Meia_Esp_Al", bloco_r)
+        self.assertIn("ex_mold_sol", bloco_r)
+        self.assertIn("ex_mold_void", bloco_r)
+        self.assertIn("sdoc.CombineElements(cea)", bloco_r)
+        self.assertIn("_ocultar_total_em_planta(ex_al)", bloco_r)
+        self.assertIn("_mostrar_visivel_em_planta_e_corte(ex_mold_sol)", bloco_r)
+        self.assertIn("_mostrar_visivel_em_planta_e_corte(ex_miolo)", bloco_r)
+
+        for fn_sub in (
+            "def _construir_subfamilia_guarnicao_janela",
+            "def _construir_subfamilia_pingadeira_janela",
+            "def _construir_subfamilia_ferragem_janela",
+        ):
+            i_s = cod.index(fn_sub)
+            self.assertIn("_marcar_familia_compartilhada(sdoc)", cod[i_s:i_s + 700])
+
+        ini_a = cod.index("def _construir_subfamilia_abertura_planta_janela")
+        fim_a = cod.index("def _construir_subfamilia_guarnicao_janela")
+        bloco_a = cod[ini_a:fim_a]
+        self.assertIn(u"Ângulo de Abertura 2D", bloco_a)
+        self.assertIn("Ang_2D_Arco", bloco_a)
+        self.assertIn("Vis_Arco_2D", bloco_a)
+        self.assertIn("NewSymbolicCurve", bloco_a)
+        self.assertIn("n_seg_arco = 13", bloco_a)
+        self.assertIn("range(0, n_seg_arco, 2)", bloco_a)
+        self.assertIn("return (0.0, rp_cx)", bloco_a)
+        self.assertIn("return (0.0, rp_cy)", bloco_a)
+        self.assertNotIn(u"0\\u00b0", bloco_a)
+        self.assertIn("_garantir_subcategoria_giro_tracejado_curto(sdoc)", bloco_a)
+        self.assertIn(u'u"Ang_2D_Arco * {} / {}"', bloco_a)
+        self.assertIn(u'va = (u"va", 0.0, None)', bloco_a)
+        self.assertIn(u'vb = (u"vb", fe0, u"Folha_Espessura")', bloco_a)
+        self.assertIn(u"if(Ang_2D_Efet < 12°, 12°, Ang_2D_Efet)", bloco_a)
+        self.assertNotIn("_configurar_arco_radial_2d(", bloco_a)
+        self.assertNotIn("Arc.Create(", bloco_a)
+
+        ini_j = cod.index("def _construir_janela_hospedeira_multitipo")
+        fim_j = cod.index("def _construir_familia_rfa_multitipo")
+        bloco_j = cod[ini_j:fim_j]
+        self.assertIn("eh_lote1_rot", bloco_j)
+        self.assertIn(u"Vis_Puxador_Fechado", bloco_j)
+        self.assertIn("sym_folha_rot", bloco_j)
+        self.assertIn("sym_abert2d", bloco_j)
+        self.assertIn("_set_offset_z(inst_a2, p_z1_h,", bloco_j)
+        self.assertIn("pular_giro_estatico=usou_abert2d_param", bloco_j)
+        self.assertIn(u"Meia_Marco_Prof_2D", bloco_j)
+        self.assertIn("rp_face_int_marco", bloco_j)
+        self.assertIn("_alinhar_instancia_xy(fdoc, v_plan, inst_a2, rp_hx_u, rp_y_a2)", bloco_j)
+
+        dj = self.eg._planejar_caixas_janela(1.20, 1.20, sill_m=1.00, modelo="giro_2f")
+        self.assertAlmostEqual(
+            dj["simbologia"]["arcos_planta"][0]["cy"], dj["metricas"]["bd_ft"] * 0.5, places=6
+        )
+
+    def test_lote2_abertura_correr_e_guilhotina(self):
+        esperados = {
+            "correr_2f": (1, 0),
+            "correr_2f_veneziana": (1, 0),
+            "correr_3f": (2, 1, 0),
+            "correr_3f_2vias_lat": (1, 0, -1),
+            "correr_4f_2vias": (0, -1, 1, 0),
+            "correr_4f_veneziana_2vias": (0, -1, 1, 0),
+            "correr_5f": (0, -1, 0, 1, 0),
+            "guilhotina_2f": (0, 1),
+        }
+        eps = 1e-5
+        for mod, fat_esp in esperados.items():
+            esp = self.eg._obter_espec_janela(mod)
+            tipo_ab = esp["tipo_abertura"]
+            self.assertIn(tipo_ab, ("correr", "guilhotina"))
+            w_m = 2.40 if esp["n_folhas"] >= 4 else (1.80 if esp["n_folhas"] == 3 else 1.50)
+            dj = self.eg._planejar_caixas_janela(w_m, 1.20, sill_m=1.00, modelo=mod)
+            met = dj["metricas"]
+            folhas = dj["folhas_espec"]
+            fatores = tuple(
+                self.eg._fator_deslocamento_folha_lote2(mod, tipo_ab, f["idx"], f, esp)
+                for f in folhas
+            )
+            self.assertEqual(fatores, fat_esp, "Fatores incorretos em " + mod)
+
+            fw0 = folhas[0]["fx1"] - folhas[0]["fx0"]
+            fh0 = folhas[0]["fz1"] - folhas[0]["fz0"]
+            if tipo_ab == "guilhotina":
+                curso = max(0.0, fh0 - met["sobrep_ft"])
+                for f, fat in zip(folhas, fatores):
+                    z0 = f["fz0"] + fat * curso
+                    z1 = f["fz1"] + fat * curso
+                    self.assertGreaterEqual(z0, met["zf0"] - eps, "Guilhotina abaixo do vao")
+                    self.assertLessEqual(z1, met["zf1"] + eps, "Guilhotina acima do vao")
+            else:
+                if mod == "correr_3f_2vias_lat":
+                    curso = max(0.0, (met["w_luz_ft"] - 2.0 * fw0) * 0.5)
+                else:
+                    curso = max(0.0, fw0 - met["sobrep_ft"])
+                lim_x = met["w_luz_ft"] * 0.5
+                fxs = []
+                for f, fat in zip(folhas, fatores):
+                    x0 = f["fx0"] + fat * curso
+                    x1 = f["fx1"] + fat * curso
+                    fxs.append((x0, x1))
+                    self.assertGreaterEqual(x0, -lim_x - eps, "Folha saiu a esquerda em " + mod)
+                    self.assertLessEqual(x1, lim_x + eps, "Folha saiu a direita em " + mod)
+                if mod == "correr_3f_2vias_lat":
+                    self.assertLessEqual(fxs[0][1], fxs[2][0] + eps, "Folhas laterais colidiram em 3F 2 vias")
+
+        src_gen = os.path.join(LIB_DIR, "Snippets", "_esquadrias_gen.py")
+        with open(src_gen, "r", encoding="utf-8") as f:
+            cod = f.read()
+        ini_j = cod.index("def _construir_janela_hospedeira_multitipo")
+        fim_j = cod.index("def _construir_familia_rfa_multitipo")
+        bloco_j = cod[ini_j:fim_j]
+        for token in (
+            "eh_lote2_slide",
+            u"Porcentagem de Abertura",
+            u"Abertura_Pct_Efet",
+            u"Curso_Abertura_Max",
+            u"Desl_Abertura",
+            u"Z_Base_Folha_Movel",
+            "folha_desliza",
+            "fator_l2_por_idx",
+        ):
+            self.assertIn(token, bloco_j)
+
+        ini_c = cod.index("def _configurar_corte_abertura_transparente")
+        fim_c = cod.index("def _desenhar_planta_quadro_2d")
+        bloco_c = cod[ini_c:fim_c]
+        self.assertIn("IsTransparentIn3D = True", bloco_c)
+        self.assertIn("IsTransparentInElevation = True", bloco_c)
+        self.assertIn("_configurar_corte_abertura_transparente(fdoc)", cod)
+
+        ini_pq = cod.index("def _desenhar_planta_quadro_2d")
+        fim_pq = cod.index("def _construir_subfamilia_marco_janela")
+        bloco_pq = cod[ini_pq:fim_pq]
+        self.assertIn("NewSymbolicCurve", bloco_pq)
+        self.assertIn("_alinhar_pontos_curva(", bloco_pq)
+        self.assertNotIn("_criar_regiao_mascara_folha_2d", bloco_pq)
+        self.assertNotIn("_travar_sketch_xy", bloco_pq)
+
+    def test_lote3_abertura_maxim_ar_e_basculante(self):
+        lote3_modelos = (
+            "maxim_ar",
+            "maxim_ar_2f",
+            "maxim_ar_3f",
+            "maxim_ar_4f",
+            "maxim_ar_band_inf_1f",
+            "basculante",
+        )
+        for mod in lote3_modelos:
+            esp = self.eg._obter_espec_janela(mod)
+            self.assertIn(esp["tipo_abertura"], ("maxim_ar", "basculante"))
+
+        for fn_name in (
+            "_encontrar_vista_lateral_x",
+            "_criar_rp_z_formula_diferida",
+            "_criar_extrusao_retangulo_rot_yz",
+            "_finalizar_lote_alinhamentos_rot_yz",
+            "_construir_subfamilia_folha_janela_tilt3d",
+        ):
+            self.assertTrue(callable(getattr(self.eg, fn_name, None)), "Ausente: " + fn_name)
+
+        src_gen = os.path.join(LIB_DIR, "Snippets", "_esquadrias_gen.py")
+        with open(src_gen, "r", encoding="utf-8") as f:
+            cod = f.read()
+
+        ini_t = cod.index("def _construir_subfamilia_folha_janela_tilt3d")
+        fim_t = cod.index("def _construir_subfamilia_abertura_planta_janela")
+        bloco_t = cod[ini_t:fim_t]
+        for token in (
+            u"Ângulo de Abertura 3D",
+            "Ang_3D_Efet",
+            "Ang_Proj_Tilt",
+            "Vis_Proj_Tilt",
+            "_marcar_familia_compartilhada(sdoc)",
+            "_criar_rp_z(sdoc, v_elev,",
+            "_criar_extrusao_retangulo_rot_yz",
+            "_finalizar_lote_alinhamentos_rot_yz",
+            "is_solid=False",
+            "CombinableElementArray",
+            "sdoc.CombineElements(cea)",
+            "CutExistsBetweenElements",
+            "SolidSolidCutUtils.AddCutBetweenSolids",
+            "_ocultar_total_em_planta(ex_mold_sol)",
+            "_ocultar_total_em_planta(ex_miolo)",
+            "_definir_visibilidade_apenas_corte_yz",
+            "rp_y_fe0",
+            "rp_y_fe1",
+            "rp_y_em0",
+            "rp_y_em1",
+            "Meia_Esp_M_Neg",
+            "ex_vidro_planta",
+            "rp_xe, rp_y_fe1, 0.0, proj_0, rp_cx, rp_y_proj_pos",
+            "JT_AY_",
+            "JT_AZ_",
+            "Meia_Esp_F",
+        ):
+            self.assertIn(token, bloco_t)
+        self.assertLess(bloco_t.index("ex_mold_void = "), bloco_t.index("ex_miolo = "))
+        self.assertLess(
+            bloco_t.index("_finalizar_lote_alinhamentos_rot_yz(sdoc, v_side, lote_alin)"),
+            bloco_t.index("sdoc.CombineElements(cea)"),
+        )
+        self.assertNotIn("_criar_regiao_mascara_folha_2d", bloco_t)
+        self.assertIn("source.Value = FamilySource.Family", cod)
+
+        ini_j = cod.index("def _construir_janela_hospedeira_multitipo")
+        fim_j = cod.index("def _construir_familia_rfa_multitipo")
+        bloco_j = cod[ini_j:fim_j]
+        for token in (
+            "eh_lote3_tilt",
+            "sym_folha_tilt",
+            "(eh_lote1_rot or eh_lote3_tilt)",
+            "rp_in_b_h",
+            "rp_in_t_h",
+            "Z_Topo_Folha",
+            "rp_zf0_h",
+            "rp_zf1_h",
+            "PMX_",
+            "mapa_x_win.append",
+            "mapa_z_win.append",
+        ):
+            self.assertIn(token, bloco_j)
 
 
 if __name__ == "__main__":

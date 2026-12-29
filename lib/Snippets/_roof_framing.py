@@ -17,6 +17,11 @@ from System.Windows import Visibility as WpfVisibility
 from Autodesk.Revit.DB.Structure import StructuralType
 from Autodesk.Revit.UI.Selection import ObjectType, ISelectionFilter
 from pyrevit import forms, script
+import Snippets._ui_theme as uit
+try:
+    reload(uit)
+except Exception:
+    pass
 
 doc   = None
 uidoc = None
@@ -423,25 +428,23 @@ def gerar_posicoes_passo_fixo(val_ini, val_fim, passo, margem_borda=0.0):
 # =============================================================================
 # COMANDO 1: TRAMA DO TELHADO (RIPAS, CAIBROS E TERÇAS)
 # =============================================================================
-XAML_TRAMA = u"""
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Madeiramento: Ripas, Caibros e Terças" Width="530" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
-        Background="#F3F3F3" FontFamily="Segoe UI" FontSize="12">
-    <StackPanel Margin="18">
-        <Border Background="#E3EEF9" BorderBrush="#0078D4" BorderThickness="0,0,0,2"
-                Padding="10,8" Margin="0,0,0,12">
-            <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#1F3A57"
-                       Text="Modela automaticamente Ripas, Caibros e Terças acompanhando a inclinação e os recortes de cada água do telhado."/>
+XAML_TRAMA = uit.montar_janela_duas_colunas_xaml(
+    titulo_janela=u"Madeiramento: Ripas, Caibros e Terças",
+    titulo_header=u"Trama do Telhado (Madeira)",
+    subtitulo_header=u"Ripas, caibros e terças acompanhando a inclinação e os recortes de cada água.",
+    conteudo_esq_xaml=u"""        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="REFERÊNCIA E AGRUPAMENTO" Style="{StaticResource SecTitle}"/>
+                <TextBlock Text="Referência no elemento de Telhado:" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_face_ref" Height="26" Margin="0,0,0,8"/>
+                <TextBlock Text="Agrupamento ao concluir:" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_agrupar" Height="26"/>
+            </StackPanel>
         </Border>
 
-        <TextBlock Text="Referência no elemento de Telhado:" FontWeight="SemiBold" Margin="0,0,0,3"/>
-        <ComboBox x:Name="cb_face_ref" Height="26" Margin="0,0,0,10"/>
-
-        <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,8">
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8">
             <StackPanel>
-                <CheckBox x:Name="ck_ripas" Content="1ª Camada — Gerar Ripas (paralelas ao beiral)" FontWeight="SemiBold" IsChecked="True" Margin="0,0,0,6"/>
+                <CheckBox x:Name="ck_ripas" Content="1ª Camada — Ripas (paralelas ao beiral)" FontWeight="SemiBold" IsChecked="True" Margin="0,0,0,6"/>
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -451,24 +454,24 @@ XAML_TRAMA = u"""
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0">
-                        <TextBlock Text="Largura b (cm)" FontSize="11"/>
-                        <TextBox x:Name="tb_ripa_b" Height="24" Text="5" VerticalContentAlignment="Center"/>
+                        <TextBlock Text="Largura b (cm)" Style="{StaticResource HintLabel}"/>
+                        <TextBox x:Name="tb_ripa_b" Height="25" Text="5" VerticalContentAlignment="Center" Padding="5,0"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2">
-                        <TextBlock Text="Altura h (cm)" FontSize="11"/>
-                        <TextBox x:Name="tb_ripa_h" Height="24" Text="2" VerticalContentAlignment="Center"/>
+                        <TextBlock Text="Altura h (cm)" Style="{StaticResource HintLabel}"/>
+                        <TextBox x:Name="tb_ripa_h" Height="25" Text="2" VerticalContentAlignment="Center" Padding="5,0"/>
                     </StackPanel>
                     <StackPanel Grid.Column="4">
-                        <TextBlock Text="Espaçamento (cm)" FontSize="11"/>
-                        <TextBox x:Name="tb_ripa_esp" Height="24" Text="35" VerticalContentAlignment="Center"/>
+                        <TextBlock Text="Espaçamento (cm)" Style="{StaticResource HintLabel}"/>
+                        <TextBox x:Name="tb_ripa_esp" Height="25" Text="35" VerticalContentAlignment="Center" Padding="5,0"/>
                     </StackPanel>
                 </Grid>
             </StackPanel>
         </Border>
 
-        <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,8">
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8">
             <StackPanel>
-                <CheckBox x:Name="ck_caibros" Content="2ª Camada — Gerar Caibros (no sentido da caída)" FontWeight="SemiBold" IsChecked="True" Margin="0,0,0,6"/>
+                <CheckBox x:Name="ck_caibros" Content="2ª Camada — Caibros (no sentido da caída)" FontWeight="SemiBold" IsChecked="True" Margin="0,0,0,6"/>
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -478,24 +481,24 @@ XAML_TRAMA = u"""
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0">
-                        <TextBlock Text="Largura b (cm)" FontSize="11"/>
-                        <TextBox x:Name="tb_caibro_b" Height="24" Text="5" VerticalContentAlignment="Center"/>
+                        <TextBlock Text="Largura b (cm)" Style="{StaticResource HintLabel}"/>
+                        <TextBox x:Name="tb_caibro_b" Height="25" Text="5" VerticalContentAlignment="Center" Padding="5,0"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2">
-                        <TextBlock Text="Altura h (cm)" FontSize="11"/>
-                        <TextBox x:Name="tb_caibro_h" Height="24" Text="6" VerticalContentAlignment="Center"/>
+                        <TextBlock Text="Altura h (cm)" Style="{StaticResource HintLabel}"/>
+                        <TextBox x:Name="tb_caibro_h" Height="25" Text="6" VerticalContentAlignment="Center" Padding="5,0"/>
                     </StackPanel>
                     <StackPanel Grid.Column="4">
-                        <TextBlock Text="Espaçamento (cm)" FontSize="11"/>
-                        <TextBox x:Name="tb_caibro_esp" Height="24" Text="50" VerticalContentAlignment="Center"/>
+                        <TextBlock Text="Espaçamento (cm)" Style="{StaticResource HintLabel}"/>
+                        <TextBox x:Name="tb_caibro_esp" Height="25" Text="50" VerticalContentAlignment="Center" Padding="5,0"/>
                     </StackPanel>
                 </Grid>
             </StackPanel>
         </Border>
 
-        <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,10">
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10">
             <StackPanel>
-                <CheckBox x:Name="ck_tercas" Content="3ª Camada — Gerar Terças (apoio dos caibros)" FontWeight="SemiBold" IsChecked="True" Margin="0,0,0,6"/>
+                <CheckBox x:Name="ck_tercas" Content="3ª Camada — Terças (apoio dos caibros)" FontWeight="SemiBold" IsChecked="True" Margin="0,0,0,6"/>
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -507,36 +510,32 @@ XAML_TRAMA = u"""
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0">
-                        <TextBlock Text="Largura b (cm)" FontSize="11"/>
-                        <TextBox x:Name="tb_terca_b" Height="24" Text="6" VerticalContentAlignment="Center"/>
+                        <TextBlock Text="Larg. b (cm)" Style="{StaticResource HintLabel}"/>
+                        <TextBox x:Name="tb_terca_b" Height="25" Text="6" VerticalContentAlignment="Center" Padding="5,0"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2">
-                        <TextBlock Text="Altura h (cm)" FontSize="11"/>
-                        <TextBox x:Name="tb_terca_h" Height="24" Text="12" VerticalContentAlignment="Center"/>
+                        <TextBlock Text="Alt. h (cm)" Style="{StaticResource HintLabel}"/>
+                        <TextBox x:Name="tb_terca_h" Height="25" Text="12" VerticalContentAlignment="Center" Padding="5,0"/>
                     </StackPanel>
                     <StackPanel Grid.Column="4">
-                        <TextBlock Text="Vão máx. (cm)" FontSize="11"/>
-                        <TextBox x:Name="tb_terca_esp" Height="24" Text="150" VerticalContentAlignment="Center"/>
+                        <TextBlock Text="Vão máx. (cm)" Style="{StaticResource HintLabel}"/>
+                        <TextBox x:Name="tb_terca_esp" Height="25" Text="150" VerticalContentAlignment="Center" Padding="5,0"/>
                     </StackPanel>
                     <StackPanel Grid.Column="6">
-                        <TextBlock Text="Recuo Frechal (cm)" FontSize="11"/>
-                        <TextBox x:Name="tb_terca_recuo" Height="24" Text="0" VerticalContentAlignment="Center"/>
+                        <TextBlock Text="Recuo (cm)" Style="{StaticResource HintLabel}"/>
+                        <TextBox x:Name="tb_terca_recuo" Height="25" Text="0" VerticalContentAlignment="Center" Padding="5,0"/>
                     </StackPanel>
                 </Grid>
             </StackPanel>
-        </Border>
-
-        <TextBlock Text="Agrupamento ao concluir:" FontWeight="SemiBold" Margin="0,0,0,3"/>
-        <ComboBox x:Name="cb_agrupar" Height="26" Margin="0,0,0,12"/>
-
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0">
-            <Button x:Name="btn_cancel" Content="Cancelar" Width="90" Height="30" Margin="0,0,8,0"/>
-            <Button x:Name="btn_ok" Content="Gerar Madeiramento" Width="165" Height="30"
-                    IsDefault="True" Background="#0078D4" Foreground="White"/>
-        </StackPanel>
-    </StackPanel>
-</Window>
-"""
+        </Border>""",
+    texto_ok=u"Gerar Madeiramento",
+    nome_btn_cancel=u"btn_cancel",
+    badge_header=u"Cobertura",
+    largura=930,
+    altura=620,
+    titulo_preview=u"PRÉVIA DA TRAMA (2D / 3D)",
+    com_3d=True,
+)
 
 
 class TramaWindow(forms.WPFWindow):
@@ -590,6 +589,27 @@ class TramaWindow(forms.WPFWindow):
 
         self.FindName("btn_ok").Click     += self.on_ok
         self.FindName("btn_cancel").Click += self.on_cancel
+
+        uit.conectar_preview_2d_3d_ao_vivo(
+            self,
+            lambda: uit.renderizar_corte_trama_png(self._params_previa()),
+            lambda: uit.cena_3d_trama(self._params_previa()),
+            controles_texto=(self._tb_ripa_h, self._tb_ripa_e, self._tb_caibro_h, self._tb_caibro_e, self._tb_terca_h, self._tb_terca_e),
+            controles_check=(self._ck_ripas, self._ck_caibros, self._ck_tercas),
+        )
+
+    def _params_previa(self):
+        return {
+            "ripas": bool(self._ck_ripas.IsChecked),
+            "caibros": bool(self._ck_caibros.IsChecked),
+            "tercas": bool(self._ck_tercas.IsChecked),
+            "ripa_h": uit.parse_float_br(self._tb_ripa_h.Text, 2.0),
+            "ripa_esp": uit.parse_float_br(self._tb_ripa_e.Text, 35.0),
+            "caibro_h": uit.parse_float_br(self._tb_caibro_h.Text, 6.0),
+            "caibro_esp": uit.parse_float_br(self._tb_caibro_e.Text, 50.0),
+            "terca_h": uit.parse_float_br(self._tb_terca_h.Text, 12.0),
+            "terca_esp": uit.parse_float_br(self._tb_terca_e.Text, 150.0),
+        }
 
     def on_cancel(self, sender, args):
         self.confirmado = False
@@ -1628,65 +1648,55 @@ def run_vidraca_inclinada():
 # =============================================================================
 # COMANDO 3: TESOURAS DE TELHADO (1 OU 2 ÁGUAS - FAMÍLIA ÚNICA .RFA)
 # =============================================================================
-XAML_TESOURAS = u"""
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Madeiramento: Tesouras" Width="490" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
-        Background="#F3F3F3" FontFamily="Segoe UI" FontSize="12">
-    <StackPanel Margin="18">
-        <Border Background="#E3EEF9" BorderBrush="#0078D4" BorderThickness="0,0,0,2"
-                Padding="10,8" Margin="0,0,0,12">
-            <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#1F3A57"
-                       Text="Gera Tesouras (2 águas) ou Meias-Tesouras (1 água) como família estrutural (.rfa) com entalhes e recortes nos encaixes."/>
+XAML_TESOURAS = uit.montar_janela_duas_colunas_xaml(
+    titulo_janela=u"Madeiramento: Tesouras",
+    titulo_header=u"Tesouras de Madeira",
+    subtitulo_header=u"Gera Tesouras (2 águas) ou Meias-Tesouras (1 água) como família estrutural (.rfa).",
+    conteudo_esq_xaml=u"""        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,9" Margin="0,0,0,8">
+            <StackPanel>
+                <TextBlock Text="TIPO E DISTRIBUIÇÃO" Style="{StaticResource SecTitle}"/>
+                <TextBlock Text="Tipo de Tesoura (Treliça):" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_tipo_tes" Height="26" Margin="0,0,0,6"/>
+                <Grid Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Espaçamento (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_esp_linhas" Height="26" Text="250" VerticalContentAlignment="Center" Padding="5,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Direção das Tesouras" Style="{StaticResource FieldLabel}"/>
+                        <ComboBox x:Name="cb_direcao" Height="26"/>
+                    </StackPanel>
+                </Grid>
+                <Grid Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Desconto Trama (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_desconto_trama" Height="26" Text="19" VerticalContentAlignment="Center" Padding="5,0"/>
+                        <CheckBox x:Name="ck_auto_trama" Content="Auto pela Trama" IsChecked="True" Margin="0,3,0,0" FontSize="11"/>
+                        <TextBlock x:Name="tb_trama_info" Text="(Ripa 2 + Caibro 5 + Terça 12 = 19 cm)" Style="{StaticResource HintLabel}" Margin="0,1,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Avanço Linha (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_avanco_linha" Height="26" Text="10" VerticalContentAlignment="Center" Padding="5,0"/>
+                        <TextBlock Text="Recuo apoio / frechal (cm)" Style="{StaticResource FieldLabel}" Margin="0,5,0,0"/>
+                        <TextBox x:Name="tb_recuo_apoio" Height="26" Text="60" VerticalContentAlignment="Center" Padding="5,0"/>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
         </Border>
 
-        <TextBlock Text="Tipo de Tesoura (Treliça):" FontWeight="SemiBold" FontSize="11" Margin="0,0,0,3"/>
-        <ComboBox x:Name="cb_tipo_tes" Height="26" Margin="0,0,0,10"/>
-
-        <Grid Margin="0,0,0,10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="12"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0">
-                <TextBlock Text="Espaçamento entre Tesouras (cm)" FontWeight="SemiBold" FontSize="11"/>
-                <TextBox x:Name="tb_esp_linhas" Height="26" Margin="0,3,0,0" Text="250" VerticalContentAlignment="Center"/>
-            </StackPanel>
-            <StackPanel Grid.Column="2">
-                <TextBlock Text="Direção das Tesouras" FontWeight="SemiBold" FontSize="11"/>
-                <ComboBox x:Name="cb_direcao" Height="26" Margin="0,3,0,0"/>
-            </StackPanel>
-        </Grid>
-
-        <Grid Margin="0,0,0,10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="12"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0">
-                <TextBlock Text="Desconto da Trama Acima (cm)" FontWeight="SemiBold" FontSize="11"/>
-                <TextBox x:Name="tb_desconto_trama" Height="26" Margin="0,3,0,0" Text="19" VerticalContentAlignment="Center"/>
-                <CheckBox x:Name="ck_auto_trama" Content="Auto pela Trama (logo abaixo das Terças)" IsChecked="True" Margin="0,4,0,0" FontSize="10"/>
-                <TextBlock x:Name="tb_trama_info" Text="(Ripa 2 + Caibro 5 + Terça 12 = 19 cm)" FontSize="10" Foreground="#555555" Margin="0,2,0,0"/>
-            </StackPanel>
-            <StackPanel Grid.Column="2">
-                <TextBlock Text="Avanço da Linha além do apoio (cm)" FontWeight="SemiBold" FontSize="11"/>
-                <TextBox x:Name="tb_avanco_linha" Height="26" Margin="0,3,0,0" Text="10" VerticalContentAlignment="Center"/>
-            </StackPanel>
-        </Grid>
-
-        <StackPanel Margin="0,0,0,10">
-            <TextBlock Text="Recuo do apoio (frechal) a partir da borda (cm)" FontWeight="SemiBold" FontSize="11"/>
-            <TextBox x:Name="tb_recuo_apoio" Height="26" Margin="0,3,0,0" Text="60" VerticalContentAlignment="Center"/>
-            <TextBlock Text="(Ex.: beiral de 60 cm → a Linha apoia na parede)" FontSize="10" Foreground="#555555" Margin="0,2,0,0"/>
-        </StackPanel>
-
-        <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,10">
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
             <StackPanel>
-                <TextBlock Text="Bitola das Peças (Empena, Linha, Pendural, Montantes e Escoras):" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                <TextBlock Text="BITOLA DAS PEÇAS (CM)" Style="{StaticResource SecTitle}"/>
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -1694,43 +1704,46 @@ XAML_TESOURAS = u"""
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0">
-                        <TextBlock Text="Espessura b (cm)" FontSize="11"/>
-                        <TextBox x:Name="tb_peca_b" Height="24" Text="6" VerticalContentAlignment="Center"/>
+                        <TextBlock Text="Espessura b (cm)" Style="{StaticResource HintLabel}"/>
+                        <TextBox x:Name="tb_peca_b" Height="25" Text="6" VerticalContentAlignment="Center" Padding="5,0"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2">
-                        <TextBlock Text="Altura da Seção h (cm)" FontSize="11"/>
-                        <TextBox x:Name="tb_peca_h" Height="24" Text="12" VerticalContentAlignment="Center"/>
+                        <TextBlock Text="Altura da Seção h (cm)" Style="{StaticResource HintLabel}"/>
+                        <TextBox x:Name="tb_peca_h" Height="25" Text="12" VerticalContentAlignment="Center" Padding="5,0"/>
                     </StackPanel>
                 </Grid>
             </StackPanel>
         </Border>
 
-        <Grid Margin="0,0,0,8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="12"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0">
-                <CheckBox x:Name="ck_frechais" Content="Incluir Frechais sob a Linha" IsChecked="True" Margin="0,0,0,4"/>
-                <CheckBox x:Name="ck_estribo" Content="Incluir Ferragem / Estribo" IsChecked="True"/>
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10">
+            <StackPanel>
+                <TextBlock Text="DETALHES E AGRUPAMENTO" Style="{StaticResource SecTitle}"/>
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <CheckBox x:Name="ck_frechais" Content="Incluir Frechais sob a Linha" IsChecked="True" Margin="0,0,0,4"/>
+                        <CheckBox x:Name="ck_estribo" Content="Incluir Ferragem / Estribo" IsChecked="True"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <CheckBox x:Name="ck_entalhes" Content="Entalhes de carpintaria" IsChecked="True"/>
+                    </StackPanel>
+                </Grid>
+                <TextBlock Text="Agrupamento ao concluir:" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_agrupar_tes" Height="26"/>
             </StackPanel>
-            <StackPanel Grid.Column="2">
-                <CheckBox x:Name="ck_entalhes" Content="Entalhes de carpintaria (encaixes)" IsChecked="True"/>
-            </StackPanel>
-        </Grid>
-
-        <TextBlock Text="Agrupamento ao concluir:" FontWeight="SemiBold" Margin="0,0,0,3"/>
-        <ComboBox x:Name="cb_agrupar_tes" Height="26" Margin="0,0,0,12"/>
-
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0">
-            <Button x:Name="btn_cancel" Content="Cancelar" Width="90" Height="30" Margin="0,0,8,0"/>
-            <Button x:Name="btn_ok" Content="Gerar Estrutura" Width="165" Height="30"
-                    IsDefault="True" Background="#0078D4" Foreground="White"/>
-        </StackPanel>
-    </StackPanel>
-</Window>
-"""
+        </Border>""",
+    texto_ok=u"Gerar Estrutura",
+    nome_btn_cancel=u"btn_cancel",
+    badge_header=u"Cobertura",
+    largura=930,
+    altura=650,
+    titulo_preview=u"PRÉVIA DA TESOURA (2D / 3D)",
+    com_3d=True,
+)
 
 
 class TesourasWindow(forms.WPFWindow):
@@ -1811,6 +1824,25 @@ class TesourasWindow(forms.WPFWindow):
 
         self.FindName("btn_ok").Click     += self.on_ok
         self.FindName("btn_cancel").Click += self.on_cancel
+
+        uit.conectar_preview_2d_3d_ao_vivo(
+            self,
+            lambda: uit.renderizar_tesoura_png(self._params_previa()),
+            lambda: uit.cena_3d_tesoura(self._params_previa()),
+            controles_texto=(self._tb_lin, self._tb_rec, self._tb_b, self._tb_h),
+            controles_combo=(self._cb_tipo,),
+            controles_check=(self._ck_frech,),
+        )
+
+    def _params_previa(self):
+        return {
+            "tipo_idx": max(0, self._cb_tipo.SelectedIndex),
+            "esp_linhas_cm": uit.parse_float_br(self._tb_lin.Text, 250.0),
+            "peca_b": uit.parse_float_br(self._tb_b.Text, 6.0),
+            "peca_h": uit.parse_float_br(self._tb_h.Text, 12.0),
+            "recuo_cm": uit.parse_float_br(self._tb_rec.Text, 60.0),
+            "frechais": bool(self._ck_frech.IsChecked),
+        }
 
     def _atualizar_auto_trama(self, sender, args):
         if self._ck_auto_t.IsChecked:
@@ -3052,46 +3084,36 @@ def gerar_solido_perfil(p1, p2, dir_largura, dir_altura, largura_ft, altura_ft,
     return GeometryCreationUtilities.CreateExtrusionGeometry(loops, eixo, comp, solid_opt)
 
 
-XAML_PONTALETES = u"""
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Estrutura de Cobertura: Pontaletes (Madeira / Metálico)"
-        Width="500" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
-        Background="#F3F3F3" FontFamily="Segoe UI" FontSize="12">
-    <StackPanel Margin="18">
-        <Border Background="#E3EEF9" BorderBrush="#0078D4" BorderThickness="0,0,0,2"
-                Padding="10,8" Margin="0,0,0,10">
-            <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#1F3A57"
-                       Text="Gera pontaletes verticais chanfrados no ângulo da água até a altura do caibro/terça, subindo a partir da altura do menor pontalete."/>
-        </Border>
-
-        <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,8">
+XAML_PONTALETES = uit.montar_janela_duas_colunas_xaml(
+    titulo_janela=u"Estrutura de Cobertura: Pontaletes (Madeira / Metálico)",
+    titulo_header=u"Pontaletes de Cobertura",
+    subtitulo_header=u"Pontaletes verticais chanfrados no ângulo da água em Madeira ou Aço Galvanizado.",
+    conteudo_esq_xaml=u"""        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
             <StackPanel>
-                <TextBlock Text="Material e Perfil Estrutural" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                <TextBlock Text="MATERIAL E PERFIL ESTRUTURAL" Style="{StaticResource SecTitle}"/>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                    <RadioButton x:Name="rb_mad" Content="Madeira (Berço + Pontalete + Terça)" GroupName="MatPont" Margin="0,0,16,0" IsChecked="True"/>
+                    <RadioButton x:Name="rb_mad" Content="Madeira (Berço + Pontalete)" GroupName="MatPont" Margin="0,0,14,0" IsChecked="True"/>
                     <RadioButton x:Name="rb_met" Content="Metálico (Aço Galvanizado)" GroupName="MatPont"/>
                 </StackPanel>
                 <Grid x:Name="pn_metal" Margin="0,4,0,0">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="155"/>
+                        <ColumnDefinition Width="120"/>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="80"/>
-                        <ColumnDefinition Width="55"/>
+                        <ColumnDefinition Width="75"/>
+                        <ColumnDefinition Width="52"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Text="Perfil metálico:" VerticalAlignment="Center"/>
                     <ComboBox Grid.Column="1" x:Name="cb_perfil" Height="24" Margin="0,0,8,0"/>
                     <TextBlock Grid.Column="2" Text="Chapa (mm):" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,4,0"/>
-                    <TextBox Grid.Column="3" x:Name="tb_chapa" Height="24" Text="2.0" VerticalContentAlignment="Center"/>
+                    <TextBox Grid.Column="3" x:Name="tb_chapa" Height="24" Text="2.0" VerticalContentAlignment="Center" Padding="4,0"/>
                 </Grid>
             </StackPanel>
         </Border>
 
-        <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,8">
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="265"/>
+                    <ColumnDefinition Width="245"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
@@ -3107,22 +3129,22 @@ XAML_PONTALETES = u"""
                 </Grid.RowDefinitions>
 
                 <TextBlock Grid.Row="0" Grid.Column="0" Text="Espaçamento entre Linhas / Terças (cm):" VerticalAlignment="Center"/>
-                <TextBox   Grid.Row="0" Grid.Column="1" x:Name="tb_lin" Height="24" Text="150" VerticalContentAlignment="Center"/>
+                <TextBox   Grid.Row="0" Grid.Column="1" x:Name="tb_lin" Height="24" Text="150" VerticalContentAlignment="Center" Padding="4,0"/>
 
                 <TextBlock Grid.Row="1" Grid.Column="0" Text="Espaçamento entre Pontaletes (cm):" VerticalAlignment="Center"/>
-                <TextBox   Grid.Row="1" Grid.Column="1" x:Name="tb_esp" Height="24" Text="150" VerticalContentAlignment="Center"/>
+                <TextBox   Grid.Row="1" Grid.Column="1" x:Name="tb_esp" Height="24" Text="150" VerticalContentAlignment="Center" Padding="4,0"/>
 
                 <TextBlock Grid.Row="2" Grid.Column="0" Text="Recuo das bordas / beiral (cm):" VerticalAlignment="Center"/>
-                <TextBox   Grid.Row="2" Grid.Column="1" x:Name="tb_recuo" Height="24" Text="60" VerticalContentAlignment="Center"/>
+                <TextBox   Grid.Row="2" Grid.Column="1" x:Name="tb_recuo" Height="24" Text="60" VerticalContentAlignment="Center" Padding="4,0"/>
 
                 <TextBlock Grid.Row="3" Grid.Column="0" Text="Altura do menor pontalete (cm):" VerticalAlignment="Center" FontWeight="SemiBold"/>
-                <TextBox   Grid.Row="3" Grid.Column="1" x:Name="tb_h_min" Height="24" Text="15" VerticalContentAlignment="Center"/>
+                <TextBox   Grid.Row="3" Grid.Column="1" x:Name="tb_h_min" Height="24" Text="15" VerticalContentAlignment="Center" Padding="4,0"/>
 
                 <TextBlock Grid.Row="4" Grid.Column="0" Text="Seção do Pontalete — b x h (cm):" VerticalAlignment="Center"/>
                 <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBox x:Name="tb_b" Width="56" Height="24" Text="6" VerticalContentAlignment="Center"/>
+                    <TextBox x:Name="tb_b" Width="54" Height="24" Text="6" VerticalContentAlignment="Center" Padding="4,0"/>
                     <TextBlock Text=" x " VerticalAlignment="Center" Margin="4,0"/>
-                    <TextBox x:Name="tb_h" Width="56" Height="24" Text="12" VerticalContentAlignment="Center"/>
+                    <TextBox x:Name="tb_h" Width="54" Height="24" Text="12" VerticalContentAlignment="Center" Padding="4,0"/>
                 </StackPanel>
 
                 <CheckBox Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2" x:Name="ck_tercas"
@@ -3130,41 +3152,42 @@ XAML_PONTALETES = u"""
 
                 <TextBlock Grid.Row="6" Grid.Column="0" Text="Seção da Terça — b x h (cm):" VerticalAlignment="Center"/>
                 <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBox x:Name="tb_tb" Width="56" Height="24" Text="6" VerticalContentAlignment="Center"/>
+                    <TextBox x:Name="tb_tb" Width="54" Height="24" Text="6" VerticalContentAlignment="Center" Padding="4,0"/>
                     <TextBlock Text=" x " VerticalAlignment="Center" Margin="4,0"/>
-                    <TextBox x:Name="tb_th" Width="56" Height="24" Text="12" VerticalContentAlignment="Center"/>
+                    <TextBox x:Name="tb_th" Width="54" Height="24" Text="12" VerticalContentAlignment="Center" Padding="4,0"/>
                 </StackPanel>
 
                 <StackPanel Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <CheckBox x:Name="ck_auto_t" Content="Sincronizar desconto até o Caibro" IsChecked="True" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="tb_t_info" FontSize="11" Foreground="#555555" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                    <TextBlock x:Name="tb_t_info" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" Margin="6,0,0,0"/>
                 </StackPanel>
 
-                <TextBlock Grid.Row="8" Grid.Column="0" Text="Desconto até o Caibro (Ripa + Caibro) (cm):" VerticalAlignment="Center"/>
-                <TextBox   Grid.Row="8" Grid.Column="1" x:Name="tb_desc" Height="24" Text="7" VerticalContentAlignment="Center"/>
+                <TextBlock Grid.Row="8" Grid.Column="0" Text="Desconto até o Caibro (cm):" VerticalAlignment="Center"/>
+                <TextBox   Grid.Row="8" Grid.Column="1" x:Name="tb_desc" Height="24" Text="7" VerticalContentAlignment="Center" Padding="4,0"/>
             </Grid>
         </Border>
 
-        <CheckBox x:Name="ck_berco" Content="Criar Berço (madeira 4cm) / Sapata metálica (aço 8mm) na base"
-                  IsChecked="True" Margin="0,0,0,8"/>
-
-        <Grid Margin="0,0,0,12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="165"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="Agrupamento (Model Group):" VerticalAlignment="Center"/>
-            <ComboBox  Grid.Column="1" x:Name="cb_grp" Height="24"/>
-        </Grid>
-
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button x:Name="btn_cancel" Content="Cancelar" Width="100" Height="30" Margin="0,0,8,0"/>
-            <Button x:Name="btn_ok" Content="Gerar Pontaletes" Width="140" Height="30"
-                    Background="#0078D4" Foreground="White" FontWeight="SemiBold"/>
-        </StackPanel>
-    </StackPanel>
-</Window>
-"""
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10">
+            <StackPanel>
+                <CheckBox x:Name="ck_berco" Content="Criar Berço (madeira 4cm) / Sapata metálica (aço 8mm) na base" IsChecked="True" Margin="0,0,0,8"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="165"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Agrupamento (Model Group):" VerticalAlignment="Center"/>
+                    <ComboBox  Grid.Column="1" x:Name="cb_grp" Height="25"/>
+                </Grid>
+            </StackPanel>
+        </Border>""",
+    texto_ok=u"Gerar Pontaletes",
+    nome_btn_cancel=u"btn_cancel",
+    badge_header=u"Cobertura",
+    largura=935,
+    altura=650,
+    titulo_preview=u"PRÉVIA DOS PONTALETES (2D / 3D)",
+    com_3d=True,
+)
 
 
 class PontaletesWindow(forms.WPFWindow):
@@ -3237,6 +3260,23 @@ class PontaletesWindow(forms.WPFWindow):
 
         self.FindName("btn_ok").Click     += self.on_ok
         self.FindName("btn_cancel").Click += self.on_cancel
+
+        uit.conectar_preview_2d_3d_ao_vivo(
+            self,
+            lambda: uit.renderizar_pontaletes_png(self._params_previa()),
+            lambda: uit.cena_3d_pontaletes(self._params_previa()),
+            controles_texto=(self._tb_lin, self._tb_h_min),
+            controles_check=(self._rb_mad, self._rb_met, self._ck_tercas, self._ck_berco),
+        )
+
+    def _params_previa(self):
+        return {
+            "metal": bool(self._rb_met.IsChecked),
+            "h_min_cm": uit.parse_float_br(self._tb_h_min.Text, 15.0),
+            "esp_linhas_cm": uit.parse_float_br(self._tb_lin.Text, 150.0),
+            "tercas": bool(self._ck_tercas.IsChecked),
+            "berco": bool(self._ck_berco.IsChecked),
+        }
 
     def _atualizar_ui(self, sender, args):
         is_met = bool(self._rb_met.IsChecked)
@@ -3502,27 +3542,16 @@ def run_pontaletes():
 # =============================================================================
 # COMANDO 5 E 6: ESTRUTURA METÁLICA DE COBERTURA (3D E VIDRAÇA INCLINADA)
 # =============================================================================
-XAML_ESTRUTURA_METALICA = u"""
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Estrutura Metálica de Cobertura (Vigas I + Terças C)"
-        Width="550" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
-        Background="#F3F3F3" FontFamily="Segoe UI" FontSize="12">
-    <StackPanel Margin="18">
-        <Border Background="#E3EEF9" BorderBrush="#0078D4" BorderThickness="0,0,0,2"
-                Padding="10,8" Margin="0,0,0,10">
-            <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#1F3A57"
-                       Text="Gera a estrutura metálica do telhado com Terças horizontais (Perfil C / U / Metalon) apoiadas sobre Vigas Principais no sentido do caimento (Perfil I / W / C)."/>
-        </Border>
-
-        <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,8">
+XAML_ESTRUTURA_METALICA = uit.montar_janela_duas_colunas_xaml(
+    titulo_janela=u"Estrutura Metálica de Cobertura (Vigas I + Terças C)",
+    titulo_header=u"Estrutura Metálica de Cobertura",
+    subtitulo_header=u"Terças horizontais (C/U/Metalon) apoiadas sobre vigas principais no sentido do caimento.",
+    conteudo_esq_xaml=u"""        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
             <StackPanel>
-                <CheckBox x:Name="ck_met_tercas" Content="1. Terças Metálicas (horizontais, paralelas ao beiral/cumeeira)"
-                          FontWeight="SemiBold" IsChecked="True" Margin="0,0,0,6"/>
+                <CheckBox x:Name="ck_met_tercas" Content="1. Terças Metálicas (horizontais)" FontWeight="SemiBold" IsChecked="True" Margin="0,0,0,6"/>
                 <Grid x:Name="pn_met_tercas">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="230"/>
+                        <ColumnDefinition Width="210"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
@@ -3531,36 +3560,31 @@ XAML_ESTRUTURA_METALICA = u"""
                         <RowDefinition Height="28"/>
                         <RowDefinition Height="28"/>
                     </Grid.RowDefinitions>
-
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="Perfil Comercial da Terça:" VerticalAlignment="Center"/>
                     <ComboBox  Grid.Row="0" Grid.Column="1" x:Name="cb_met_t_perfil" Height="24"/>
-
                     <TextBlock Grid.Row="1" Grid.Column="0" Text="Seção b x h (cm) e Chapa (mm):" VerticalAlignment="Center"/>
                     <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBox x:Name="tb_met_tb" Width="46" Height="24" Text="5" VerticalContentAlignment="Center"/>
+                        <TextBox x:Name="tb_met_tb" Width="44" Height="24" Text="5" VerticalContentAlignment="Center" Padding="3,0"/>
                         <TextBlock Text=" x " VerticalAlignment="Center" Margin="2,0"/>
-                        <TextBox x:Name="tb_met_th" Width="46" Height="24" Text="10" VerticalContentAlignment="Center"/>
-                        <TextBlock Text=" cm | e=" VerticalAlignment="Center" Margin="4,0"/>
-                        <TextBox x:Name="tb_met_te" Width="44" Height="24" Text="2.0" VerticalContentAlignment="Center"/>
-                        <TextBlock Text=" mm" VerticalAlignment="Center" Margin="2,0,0,0"/>
+                        <TextBox x:Name="tb_met_th" Width="44" Height="24" Text="10" VerticalContentAlignment="Center" Padding="3,0"/>
+                        <TextBlock Text=" | e=" VerticalAlignment="Center" Margin="3,0"/>
+                        <TextBox x:Name="tb_met_te" Width="42" Height="24" Text="2.0" VerticalContentAlignment="Center" Padding="3,0"/>
+                        <TextBlock Text=" mm" VerticalAlignment="Center"/>
                     </StackPanel>
-
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Espaçamento máx. entre Terças (cm):" VerticalAlignment="Center"/>
-                    <TextBox   Grid.Row="2" Grid.Column="1" x:Name="tb_met_tesp" Height="24" Text="140" VerticalContentAlignment="Center"/>
-
-                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Recuo do Beiral / Frechal (cm):" VerticalAlignment="Center"/>
-                    <TextBox   Grid.Row="3" Grid.Column="1" x:Name="tb_met_trec" Height="24" Text="30" VerticalContentAlignment="Center"/>
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Espaçamento máx. Terças (cm):" VerticalAlignment="Center"/>
+                    <TextBox   Grid.Row="2" Grid.Column="1" x:Name="tb_met_tesp" Height="24" Text="140" VerticalContentAlignment="Center" Padding="4,0"/>
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Recuo Beiral / Frechal (cm):" VerticalAlignment="Center"/>
+                    <TextBox   Grid.Row="3" Grid.Column="1" x:Name="tb_met_trec" Height="24" Text="30" VerticalContentAlignment="Center" Padding="4,0"/>
                 </Grid>
             </StackPanel>
         </Border>
 
-        <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,8">
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
             <StackPanel>
-                <CheckBox x:Name="ck_met_vigas" Content="2. Vigas Principais (inclinadas no caimento, sob as Terças)"
-                          FontWeight="SemiBold" IsChecked="True" Margin="0,0,0,6"/>
+                <CheckBox x:Name="ck_met_vigas" Content="2. Vigas Principais (inclinadas no caimento)" FontWeight="SemiBold" IsChecked="True" Margin="0,0,0,6"/>
                 <Grid x:Name="pn_met_vigas">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="230"/>
+                        <ColumnDefinition Width="210"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
@@ -3569,33 +3593,29 @@ XAML_ESTRUTURA_METALICA = u"""
                         <RowDefinition Height="28"/>
                         <RowDefinition Height="28"/>
                     </Grid.RowDefinitions>
-
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="Perfil Comercial da Viga:" VerticalAlignment="Center"/>
                     <ComboBox  Grid.Row="0" Grid.Column="1" x:Name="cb_met_v_perfil" Height="24"/>
-
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Seção b x h (cm) e Alma/Mesa (mm):" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Seção b x h (cm) e Alma (mm):" VerticalAlignment="Center"/>
                     <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBox x:Name="tb_met_vb" Width="46" Height="24" Text="10" VerticalContentAlignment="Center"/>
+                        <TextBox x:Name="tb_met_vb" Width="44" Height="24" Text="10" VerticalContentAlignment="Center" Padding="3,0"/>
                         <TextBlock Text=" x " VerticalAlignment="Center" Margin="2,0"/>
-                        <TextBox x:Name="tb_met_vh" Width="46" Height="24" Text="15" VerticalContentAlignment="Center"/>
-                        <TextBlock Text=" cm | e=" VerticalAlignment="Center" Margin="4,0"/>
-                        <TextBox x:Name="tb_met_ve" Width="44" Height="24" Text="6.0" VerticalContentAlignment="Center"/>
-                        <TextBlock Text=" mm" VerticalAlignment="Center" Margin="2,0,0,0"/>
+                        <TextBox x:Name="tb_met_vh" Width="44" Height="24" Text="15" VerticalContentAlignment="Center" Padding="3,0"/>
+                        <TextBlock Text=" | e=" VerticalAlignment="Center" Margin="3,0"/>
+                        <TextBox x:Name="tb_met_ve" Width="42" Height="24" Text="6.0" VerticalContentAlignment="Center" Padding="3,0"/>
+                        <TextBlock Text=" mm" VerticalAlignment="Center"/>
                     </StackPanel>
-
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Espaçamento máx. entre Vigas (cm):" VerticalAlignment="Center"/>
-                    <TextBox   Grid.Row="2" Grid.Column="1" x:Name="tb_met_vesp" Height="24" Text="250" VerticalContentAlignment="Center"/>
-
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Espaçamento máx. Vigas (cm):" VerticalAlignment="Center"/>
+                    <TextBox   Grid.Row="2" Grid.Column="1" x:Name="tb_met_vesp" Height="24" Text="250" VerticalContentAlignment="Center" Padding="4,0"/>
                     <TextBlock Grid.Row="3" Grid.Column="0" Text="Recuo das Bordas Laterais (cm):" VerticalAlignment="Center"/>
-                    <TextBox   Grid.Row="3" Grid.Column="1" x:Name="tb_met_vrec" Height="24" Text="15" VerticalContentAlignment="Center"/>
+                    <TextBox   Grid.Row="3" Grid.Column="1" x:Name="tb_met_vrec" Height="24" Text="15" VerticalContentAlignment="Center" Padding="4,0"/>
                 </Grid>
             </StackPanel>
         </Border>
 
-        <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,12">
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="230"/>
+                    <ColumnDefinition Width="210"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
@@ -3603,26 +3623,22 @@ XAML_ESTRUTURA_METALICA = u"""
                     <RowDefinition Height="28"/>
                     <RowDefinition Height="28"/>
                 </Grid.RowDefinitions>
-
                 <TextBlock Grid.Row="0" Grid.Column="0" Text="Referência no Telhado:" VerticalAlignment="Center"/>
                 <ComboBox  Grid.Row="0" Grid.Column="1" x:Name="cb_met_face" Height="24"/>
-
-                <TextBlock Grid.Row="1" Grid.Column="0" Text="Folga / Desconto acima das Terças (cm):" VerticalAlignment="Center"/>
-                <TextBox   Grid.Row="1" Grid.Column="1" x:Name="tb_met_folga" Height="24" Text="0" VerticalContentAlignment="Center"/>
-
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="Folga acima das Terças (cm):" VerticalAlignment="Center"/>
+                <TextBox   Grid.Row="1" Grid.Column="1" x:Name="tb_met_folga" Height="24" Text="0" VerticalContentAlignment="Center" Padding="4,0"/>
                 <TextBlock Grid.Row="2" Grid.Column="0" Text="Agrupamento (Model Group):" VerticalAlignment="Center"/>
                 <ComboBox  Grid.Row="2" Grid.Column="1" x:Name="cb_met_grp" Height="24"/>
             </Grid>
-        </Border>
-
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button x:Name="btn_cancel" Content="Cancelar" Width="100" Height="30" Margin="0,0,8,0"/>
-            <Button x:Name="btn_ok" Content="Gerar Estrutura Metálica" Width="175" Height="30"
-                    Background="#0078D4" Foreground="White" FontWeight="SemiBold"/>
-        </StackPanel>
-    </StackPanel>
-</Window>
-"""
+        </Border>""",
+    texto_ok=u"Gerar Estrutura Metálica",
+    nome_btn_cancel=u"btn_cancel",
+    badge_header=u"Cobertura",
+    largura=940,
+    altura=650,
+    titulo_preview=u"ESTRUTURA METÁLICA (2D / 3D)",
+    com_3d=True,
+)
 
 
 class EstruturaMetalicaWindow(forms.WPFWindow):
@@ -3706,6 +3722,22 @@ class EstruturaMetalicaWindow(forms.WPFWindow):
 
         self.FindName("btn_ok").Click     += self.on_ok
         self.FindName("btn_cancel").Click += self.on_cancel
+
+        uit.conectar_preview_2d_3d_ao_vivo(
+            self,
+            lambda: uit.renderizar_estrutura_metalica_png(self._params_previa()),
+            lambda: uit.cena_3d_estrutura_metalica(self._params_previa()),
+            controles_texto=(self._tb_tesp, self._tb_vesp),
+            controles_check=(self._ck_tercas, self._ck_vigas),
+        )
+
+    def _params_previa(self):
+        return {
+            "tercas": bool(self._ck_tercas.IsChecked),
+            "vigas": bool(self._ck_vigas.IsChecked),
+            "t_esp_cm": uit.parse_float_br(self._tb_tesp.Text, 140.0),
+            "v_esp_cm": uit.parse_float_br(self._tb_vesp.Text, 250.0),
+        }
 
     def _atualizar_ui(self, sender, args):
         self._pn_tercas.IsEnabled = bool(self._ck_tercas.IsChecked)
@@ -4183,161 +4215,142 @@ def run_estrutura_metalica_vidraca():
 # TRELIÇAS METÁLICAS (TRIANGULAR, PARALELA NO CAIMENTO E RETA HORIZONTAL)
 # ==============================================================================
 
-XAML_TRELICAS = u"""
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Estrutura Metálica: Treliças (1 e 2 Águas)" Width="560" SizeToContent="Height" MaxHeight="790"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize" Background="#F7F8FA">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="14">
-            <Border Background="#EBF3FC" BorderBrush="#B8D4F5" BorderThickness="1" CornerRadius="4" Padding="9" Margin="0,0,0,10">
-                <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#1F3A57"
-                           Text="Gera famílias paramétricas de Treliças Metálicas (Triangular, Paralela no Caimento ou Reta Horizontal) em Aço Galvanizado com perfis independentes para Banzos e Montantes/Diagonais."/>
-            </Border>
-
-            <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,8">
-                <StackPanel>
-                    <TextBlock Text="1. Geometria e Malha da Treliça" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="210"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="28"/>
-                            <RowDefinition Height="28"/>
-                            <RowDefinition Height="28"/>
-                            <RowDefinition Height="28"/>
-                        </Grid.RowDefinitions>
-
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Forma da treliça:" VerticalAlignment="Center"/>
-                        <ComboBox  Grid.Row="0" Grid.Column="1" x:Name="cb_forma" Height="24"/>
-
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Tipo de malha / diagonais:" VerticalAlignment="Center"/>
-                        <ComboBox  Grid.Row="1" Grid.Column="1" x:Name="cb_malha" Height="24"/>
-
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Altura útil H (Paralela / Reta) (cm):" VerticalAlignment="Center"/>
-                        <TextBox   Grid.Row="2" Grid.Column="1" x:Name="tb_h_tr" Height="24" Text="35" VerticalContentAlignment="Center"/>
-
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Comprimento máx. do painel (cm):" VerticalAlignment="Center"/>
-                        <TextBox   Grid.Row="3" Grid.Column="1" x:Name="tb_esp_painel" Height="24" Text="75" VerticalContentAlignment="Center"/>
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,8">
-                <StackPanel>
-                    <TextBlock Text="2. Distribuição e Apoios no Telhado" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="265"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="28"/>
-                            <RowDefinition Height="28"/>
-                            <RowDefinition Height="28"/>
-                            <RowDefinition Height="28"/>
-                            <RowDefinition Height="24"/>
-                            <RowDefinition Height="28"/>
-                        </Grid.RowDefinitions>
-
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Espaçamento entre treliças (cm):" VerticalAlignment="Center"/>
-                        <TextBox   Grid.Row="0" Grid.Column="1" x:Name="tb_esp_linhas" Height="24" Text="250" VerticalContentAlignment="Center"/>
-
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Direção do vão das treliças:" VerticalAlignment="Center"/>
-                        <ComboBox  Grid.Row="1" Grid.Column="1" x:Name="cb_dir" Height="24"/>
-
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Recuo dos apoios / bordas (cm):" VerticalAlignment="Center"/>
-                        <TextBox   Grid.Row="2" Grid.Column="1" x:Name="tb_recuo" Height="24" Text="20" VerticalContentAlignment="Center"/>
-
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Avanço banzo inf. além apoio (Triang.) (cm):" VerticalAlignment="Center"/>
-                        <TextBox   Grid.Row="3" Grid.Column="1" x:Name="tb_avanco" Height="24" Text="0" VerticalContentAlignment="Center"/>
-
-                        <StackPanel Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" VerticalAlignment="Center">
-                            <CheckBox x:Name="ck_auto_trama" Content="Sincronizar desconto automático (Trama)" IsChecked="True" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="tb_trama_info" FontSize="11" Foreground="#555555" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                        </StackPanel>
-
-                        <TextBlock Grid.Row="5" Grid.Column="0" Text="Desconto sob a telha (cm):" VerticalAlignment="Center"/>
-                        <TextBox   Grid.Row="5" Grid.Column="1" x:Name="tb_desconto" Height="24" Text="10" VerticalContentAlignment="Center"/>
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,8">
-                <StackPanel>
-                    <TextBlock Text="3. Perfis Metálicos — Largura b (Y) x Altura/Aba h (cm)" FontWeight="SemiBold" Margin="0,0,0,6"/>
-
-                    <TextBlock Text="Banzos (Superior e Inferior):" FontWeight="SemiBold" Foreground="#1F3A57" FontSize="11.5" Margin="0,0,0,3"/>
-                    <Grid Margin="0,0,0,8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="195"/>
-                            <ColumnDefinition Width="6"/>
-                            <ColumnDefinition Width="52"/>
-                            <ColumnDefinition Width="18"/>
-                            <ColumnDefinition Width="52"/>
-                            <ColumnDefinition Width="26"/>
-                            <ColumnDefinition Width="58"/>
-                            <ColumnDefinition Width="48"/>
-                            <ColumnDefinition Width="22"/>
-                        </Grid.ColumnDefinitions>
-                        <ComboBox Grid.Column="0" x:Name="cb_b_perf" Height="24"/>
-                        <TextBox  Grid.Column="2" x:Name="tb_b_b" Height="24" Text="5" VerticalContentAlignment="Center"/>
-                        <TextBlock Grid.Column="3" Text="x" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-                        <TextBox  Grid.Column="4" x:Name="tb_b_h" Height="24" Text="8" VerticalContentAlignment="Center"/>
-                        <TextBlock Grid.Column="5" Text="cm" VerticalAlignment="Center" Margin="3,0,0,0"/>
-                        <TextBlock Grid.Column="6" Text="Chapa:" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,4,0"/>
-                        <TextBox  Grid.Column="7" x:Name="tb_b_chapa" Height="24" Text="2.0" VerticalContentAlignment="Center"/>
-                        <TextBlock Grid.Column="8" Text="mm" VerticalAlignment="Center" Margin="3,0,0,0"/>
-                    </Grid>
-
-                    <TextBlock Text="Montantes e Diagonais (Malha interna):" FontWeight="SemiBold" Foreground="#1F3A57" FontSize="11.5" Margin="0,0,0,3"/>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="195"/>
-                            <ColumnDefinition Width="6"/>
-                            <ColumnDefinition Width="52"/>
-                            <ColumnDefinition Width="18"/>
-                            <ColumnDefinition Width="52"/>
-                            <ColumnDefinition Width="26"/>
-                            <ColumnDefinition Width="58"/>
-                            <ColumnDefinition Width="48"/>
-                            <ColumnDefinition Width="22"/>
-                        </Grid.ColumnDefinitions>
-                        <ComboBox Grid.Column="0" x:Name="cb_m_perf" Height="24"/>
-                        <TextBox  Grid.Column="2" x:Name="tb_m_b" Height="24" Text="3" VerticalContentAlignment="Center"/>
-                        <TextBlock Grid.Column="3" Text="x" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-                        <TextBox  Grid.Column="4" x:Name="tb_m_h" Height="24" Text="4" VerticalContentAlignment="Center"/>
-                        <TextBlock Grid.Column="5" Text="cm" VerticalAlignment="Center" Margin="3,0,0,0"/>
-                        <TextBlock Grid.Column="6" Text="Chapa:" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,4,0"/>
-                        <TextBox  Grid.Column="7" x:Name="tb_m_chapa" Height="24" Text="1.5" VerticalContentAlignment="Center"/>
-                        <TextBlock Grid.Column="8" Text="mm" VerticalAlignment="Center" Margin="3,0,0,0"/>
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <CheckBox x:Name="ck_chapas" Content="Incluir chapas metálicas de apoio nas extremidades / nó central (aço 8 mm)"
-                      IsChecked="True" Margin="0,0,0,8"/>
-
-            <Grid Margin="0,0,0,12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="185"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="Agrupamento (Model Group):" VerticalAlignment="Center"/>
-                <ComboBox  Grid.Column="1" x:Name="cb_grp" Height="24"/>
-            </Grid>
-
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button x:Name="btn_cancel" Content="Cancelar" Width="95" Height="30" Margin="0,0,8,0"/>
-                <Button x:Name="btn_ok" Content="Gerar Treliças Metálicas" Width="185" Height="30"
-                        IsDefault="True" Background="#0078D4" Foreground="White" FontWeight="SemiBold"/>
+XAML_TRELICAS = uit.montar_janela_duas_colunas_xaml(
+    titulo_janela=u"Estrutura Metálica: Treliças (1 e 2 Águas)",
+    titulo_header=u"Treliças Metálicas",
+    subtitulo_header=u"Triangular, Paralela ou Reta em Aço Galvanizado com malhas Warren, Pratt, Howe e Fink.",
+    conteudo_esq_xaml=u"""        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="1. GEOMETRIA E MALHA DA TRELIÇA" Style="{StaticResource SecTitle}"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="205"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="28"/>
+                        <RowDefinition Height="28"/>
+                        <RowDefinition Height="28"/>
+                        <RowDefinition Height="28"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Forma da treliça:" VerticalAlignment="Center"/>
+                    <ComboBox  Grid.Row="0" Grid.Column="1" x:Name="cb_forma" Height="24"/>
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Tipo de malha / diagonais:" VerticalAlignment="Center"/>
+                    <ComboBox  Grid.Row="1" Grid.Column="1" x:Name="cb_malha" Height="24"/>
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Altura útil H (cm):" VerticalAlignment="Center"/>
+                    <TextBox   Grid.Row="2" Grid.Column="1" x:Name="tb_h_tr" Height="24" Text="35" VerticalContentAlignment="Center" Padding="4,0"/>
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Comprimento máx. painel (cm):" VerticalAlignment="Center"/>
+                    <TextBox   Grid.Row="3" Grid.Column="1" x:Name="tb_esp_painel" Height="24" Text="75" VerticalContentAlignment="Center" Padding="4,0"/>
+                </Grid>
             </StackPanel>
-        </StackPanel>
-    </ScrollViewer>
-</Window>
-"""
+        </Border>
+
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="2. DISTRIBUIÇÃO E APOIOS" Style="{StaticResource SecTitle}"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="230"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="28"/>
+                        <RowDefinition Height="28"/>
+                        <RowDefinition Height="28"/>
+                        <RowDefinition Height="28"/>
+                        <RowDefinition Height="24"/>
+                        <RowDefinition Height="28"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Espaçamento entre treliças (cm):" VerticalAlignment="Center"/>
+                    <TextBox   Grid.Row="0" Grid.Column="1" x:Name="tb_esp_linhas" Height="24" Text="250" VerticalContentAlignment="Center" Padding="4,0"/>
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Direção do vão das treliças:" VerticalAlignment="Center"/>
+                    <ComboBox  Grid.Row="1" Grid.Column="1" x:Name="cb_dir" Height="24"/>
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Recuo dos apoios / bordas (cm):" VerticalAlignment="Center"/>
+                    <TextBox   Grid.Row="2" Grid.Column="1" x:Name="tb_recuo" Height="24" Text="20" VerticalContentAlignment="Center" Padding="4,0"/>
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Avanço banzo inf. (cm):" VerticalAlignment="Center"/>
+                    <TextBox   Grid.Row="3" Grid.Column="1" x:Name="tb_avanco" Height="24" Text="0" VerticalContentAlignment="Center" Padding="4,0"/>
+                    <StackPanel Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <CheckBox x:Name="ck_auto_trama" Content="Sincronizar desconto (Trama)" IsChecked="True" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="tb_trama_info" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                    </StackPanel>
+                    <TextBlock Grid.Row="5" Grid.Column="0" Text="Desconto sob a telha (cm):" VerticalAlignment="Center"/>
+                    <TextBox   Grid.Row="5" Grid.Column="1" x:Name="tb_desconto" Height="24" Text="10" VerticalContentAlignment="Center" Padding="4,0"/>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="3. PERFIS METÁLICOS (B × H CM)" Style="{StaticResource SecTitle}"/>
+                <TextBlock Text="Banzos (Superior e Inferior):" Style="{StaticResource FieldLabel}"/>
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="150"/>
+                        <ColumnDefinition Width="6"/>
+                        <ColumnDefinition Width="46"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="46"/>
+                        <ColumnDefinition Width="26"/>
+                        <ColumnDefinition Width="48"/>
+                        <ColumnDefinition Width="44"/>
+                        <ColumnDefinition Width="22"/>
+                    </Grid.ColumnDefinitions>
+                    <ComboBox Grid.Column="0" x:Name="cb_b_perf" Height="24"/>
+                    <TextBox  Grid.Column="2" x:Name="tb_b_b" Height="24" Text="5" VerticalContentAlignment="Center" Padding="3,0"/>
+                    <TextBlock Grid.Column="3" Text="x" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                    <TextBox  Grid.Column="4" x:Name="tb_b_h" Height="24" Text="8" VerticalContentAlignment="Center" Padding="3,0"/>
+                    <TextBlock Grid.Column="5" Text="cm" VerticalAlignment="Center" Margin="3,0,0,0"/>
+                    <TextBlock Grid.Column="6" Text="Chapa:" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,3,0"/>
+                    <TextBox  Grid.Column="7" x:Name="tb_b_chapa" Height="24" Text="2.0" VerticalContentAlignment="Center" Padding="3,0"/>
+                    <TextBlock Grid.Column="8" Text="mm" VerticalAlignment="Center" Margin="2,0,0,0"/>
+                </Grid>
+
+                <TextBlock Text="Montantes e Diagonais (Malha interna):" Style="{StaticResource FieldLabel}"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="150"/>
+                        <ColumnDefinition Width="6"/>
+                        <ColumnDefinition Width="46"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="46"/>
+                        <ColumnDefinition Width="26"/>
+                        <ColumnDefinition Width="48"/>
+                        <ColumnDefinition Width="44"/>
+                        <ColumnDefinition Width="22"/>
+                    </Grid.ColumnDefinitions>
+                    <ComboBox Grid.Column="0" x:Name="cb_m_perf" Height="24"/>
+                    <TextBox  Grid.Column="2" x:Name="tb_m_b" Height="24" Text="3" VerticalContentAlignment="Center" Padding="3,0"/>
+                    <TextBlock Grid.Column="3" Text="x" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                    <TextBox  Grid.Column="4" x:Name="tb_m_h" Height="24" Text="4" VerticalContentAlignment="Center" Padding="3,0"/>
+                    <TextBlock Grid.Column="5" Text="cm" VerticalAlignment="Center" Margin="3,0,0,0"/>
+                    <TextBlock Grid.Column="6" Text="Chapa:" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,3,0"/>
+                    <TextBox  Grid.Column="7" x:Name="tb_m_chapa" Height="24" Text="1.5" VerticalContentAlignment="Center" Padding="3,0"/>
+                    <TextBlock Grid.Column="8" Text="mm" VerticalAlignment="Center" Margin="2,0,0,0"/>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10">
+            <StackPanel>
+                <CheckBox x:Name="ck_chapas" Content="Incluir chapas metálicas de apoio (aço 8 mm)" IsChecked="True" Margin="0,0,0,8"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="185"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Agrupamento (Model Group):" VerticalAlignment="Center"/>
+                    <ComboBox  Grid.Column="1" x:Name="cb_grp" Height="24"/>
+                </Grid>
+            </StackPanel>
+        </Border>""",
+    texto_ok=u"Gerar Treliças Metálicas",
+    nome_btn_cancel=u"btn_cancel",
+    badge_header=u"Cobertura",
+    largura=960,
+    altura=700,
+    titulo_preview=u"PRÉVIA DA TRELIÇA (2D / 3D)",
+    com_3d=True,
+)
 
 _PERFIS_TREL = ("metalon", "u_enrijecido", "u_simples", "perfil_i")
 _NOMES_FORMA_TREL = (u"Triang", u"Paralela", u"Reta")
@@ -4446,6 +4459,24 @@ class TrelicasMetalicasWindow(forms.WPFWindow):
 
         self.FindName("btn_ok").Click     += self.on_ok
         self.FindName("btn_cancel").Click += self.on_cancel
+
+        uit.conectar_preview_2d_3d_ao_vivo(
+            self,
+            lambda: uit.renderizar_trelica_metalica_png(self._params_previa()),
+            lambda: uit.cena_3d_trelica_metalica(self._params_previa()),
+            controles_texto=(self._tb_h_tr, self._tb_painel),
+            controles_combo=(self._cb_forma, self._cb_malha),
+            controles_check=(self._ck_chapas,),
+        )
+
+    def _params_previa(self):
+        return {
+            "forma_idx": max(0, self._cb_forma.SelectedIndex),
+            "malha_idx": max(0, self._cb_malha.SelectedIndex),
+            "h_tr_cm": uit.parse_float_br(self._tb_h_tr.Text, 35.0),
+            "esp_painel_cm": uit.parse_float_br(self._tb_painel.Text, 75.0),
+            "chapas": bool(self._ck_chapas.IsChecked),
+        }
 
     def _atualizar_ui(self, sender, args):
         forma = max(0, self._cb_forma.SelectedIndex)

@@ -1,0 +1,18 @@
+line-length = 120
+exclude = [
+    ".venv",
+    ".git",
+    ".agents",
+    "generated_families",
+    "installer",
+    "logs",
+    "_cache_rfa",
+]
+
+[lint]
+select = ["E", "F", "W"]
+ignore = ["E501", "E402"]
+
+[lint.per-file-ignores]
+"AutoBIM.tab/**/*.py" = ["F821"]
+"lib/**/*.py" = ["F821"]

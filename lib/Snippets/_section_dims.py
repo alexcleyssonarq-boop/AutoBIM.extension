@@ -25,6 +25,11 @@ try:
     reload(uis)
 except Exception:
     pass
+import Snippets._ui_theme as uit
+try:
+    reload(uit)
+except Exception:
+    pass
 
 doc   = None
 uidoc = None
@@ -1214,59 +1219,51 @@ def run_cotar_corte_linha():
 # 2. PE-DIREITO AUTOMATICO POR AMBIENTE NO CORTE
 # ==============================================================================
 
-XAML_PE_DIREITO = u"""
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Pé-Direito Automático no Corte" Width="510" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize" Background="#F7F8FA">
-    <StackPanel Margin="14">
-        <Border Background="#EBF3FC" BorderBrush="#B8D4F5" BorderThickness="1" CornerRadius="4" Padding="9" Margin="0,0,0,10">
-            <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#1F3A57"
-                       Text="Identifica os Ambientes (Rooms) cortados na vista ativa e insere cotas verticais automáticas de pé-direito (Piso acabado → Forro → Laje / Topo)."/>
-        </Border>
-
-        <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,8">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="195"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="28"/>
-                    <RowDefinition Height="28"/>
-                    <RowDefinition Height="28"/>
-                </Grid.RowDefinitions>
-
-                <TextBlock Grid.Row="0" Grid.Column="0" Text="Ambientes a cotar:" VerticalAlignment="Center"/>
-                <ComboBox  Grid.Row="0" Grid.Column="1" x:Name="cb_escopo" Height="24"/>
-
-                <TextBlock Grid.Row="1" Grid.Column="0" Text="Posição horizontal da cota:" VerticalAlignment="Center"/>
-                <ComboBox  Grid.Row="1" Grid.Column="1" x:Name="cb_pos" Height="24"/>
-
-                <TextBlock Grid.Row="2" Grid.Column="0" Text="Tipo de cota linear:" VerticalAlignment="Center"/>
-                <ComboBox  Grid.Row="2" Grid.Column="1" x:Name="cb_tipo" Height="24"/>
-            </Grid>
-        </Border>
-
-        <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,10">
-            <StackPanel>
-                <TextBlock Text="Segmentos e Comportamento:" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                <CheckBox x:Name="ck_piso_forro"  Content="Cota de pé-direito útil (Piso acabado → Forro)" IsChecked="True" Margin="0,0,0,5"/>
-                <CheckBox x:Name="ck_forro_laje"  Content="Incluir trecho Forro → Laje superior (quando houver laje acima)" IsChecked="True" Margin="0,0,0,5"/>
-                <CheckBox x:Name="ck_cota_total"  Content="Adicionar cota paralela de altura total (Piso → Laje superior)" IsChecked="False" Margin="0,0,0,5"/>
-                <CheckBox x:Name="ck_prio_acab"   Content="Priorizar topo do Piso acabado sobre a laje estrutural" IsChecked="True" Margin="0,0,0,5"/>
-                <CheckBox x:Name="ck_usar_level"  Content="Usar Nível (Level) como referência se faltar Piso no ponto" IsChecked="True"/>
-            </StackPanel>
-        </Border>
-
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button x:Name="btn_cancel" Content="Cancelar" Width="95" Height="30" Margin="0,0,8,0"/>
-            <Button x:Name="btn_ok" Content="Cotar Pé-Direito" Width="165" Height="30"
-                    IsDefault="True" Background="#0078D4" Foreground="White" FontWeight="SemiBold"/>
-        </StackPanel>
-    </StackPanel>
-</Window>
-"""
+XAML_PE_DIREITO = uit.montar_janela_duas_colunas_xaml(
+    titulo_janela=u"Pé-Direito Automático no Corte",
+    titulo_header=u"Pé-Direito Automático no Corte",
+    subtitulo_header=u"Identifica os Ambientes cortados na vista ativa e insere cotas verticais automáticas (Piso → Forro → Laje).",
+    badge_header=u"Cotas em Corte",
+    texto_ok=u"Cotar Pé-Direito",
+    nome_btn_cancel=u"btn_cancel",
+    largura=880,
+    altura=560,
+    largura_preview=340,
+    titulo_preview=u"DIAGRAMA DE PÉ-DIREITO",
+    legenda_preview=u"Em azul, os trechos verticais e a posição da linha de cota no corte.",
+    conteudo_esq_xaml=u"""                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="CONFIGURAÇÃO DA COTA" Style="{StaticResource SecTitle}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="180"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="32"/>
+                                    <RowDefinition Height="32"/>
+                                    <RowDefinition Height="32"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Ambientes a cotar:" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox  Grid.Row="0" Grid.Column="1" x:Name="cb_escopo" Height="26" Margin="0,2"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Posição horizontal da cota:" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox  Grid.Row="1" Grid.Column="1" x:Name="cb_pos" Height="26" Margin="0,2"/>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Tipo de cota linear:" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox  Grid.Row="2" Grid.Column="1" x:Name="cb_tipo" Height="26" Margin="0,2"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="SEGMENTOS E COMPORTAMENTO" Style="{StaticResource SecTitle}"/>
+                            <CheckBox x:Name="ck_piso_forro"  Content="Cota de pé-direito útil (Piso acabado → Forro)" IsChecked="True" Margin="0,0,0,7"/>
+                            <CheckBox x:Name="ck_forro_laje"  Content="Incluir trecho Forro → Laje superior (quando houver laje acima)" IsChecked="True" Margin="0,0,0,7"/>
+                            <CheckBox x:Name="ck_cota_total"  Content="Adicionar cota paralela de altura total (Piso → Laje superior)" IsChecked="False" Margin="0,0,0,7"/>
+                            <CheckBox x:Name="ck_prio_acab"   Content="Priorizar topo do Piso acabado sobre a laje estrutural" IsChecked="True" Margin="0,0,0,7"/>
+                            <CheckBox x:Name="ck_usar_level"  Content="Usar Nível (Level) como referência se faltar Piso no ponto" IsChecked="True"/>
+                        </StackPanel>
+                    </Border>""",
+)
 
 
 class CotarPeDireitoWindow(forms.WPFWindow):
@@ -1313,8 +1310,25 @@ class CotarPeDireitoWindow(forms.WPFWindow):
         self._ck_acab.IsChecked = bool(prefs.get("pd_acab", True))
         self._ck_lvl.IsChecked  = bool(prefs.get("pd_lvl", True))
 
+        uit.conectar_preview_ao_vivo(
+            self,
+            self._render_pd,
+            controles_combo=(self._cb_esc, self._cb_pos),
+            controles_check=(self._ck_pf, self._ck_fl, self._ck_tot, self._ck_acab, self._ck_lvl),
+        )
+
         self.FindName("btn_ok").Click     += self.on_ok
         self.FindName("btn_cancel").Click += self.on_cancel
+
+    def _render_pd(self):
+        return uit.renderizar_corte_pe_direito_png({
+            "pd_pf": bool(self._ck_pf.IsChecked),
+            "pd_fl": bool(self._ck_fl.IsChecked),
+            "pd_tot": bool(self._ck_tot.IsChecked),
+            "pd_pos": max(0, self._cb_pos.SelectedIndex),
+            "pd_acab": bool(self._ck_acab.IsChecked),
+            "pd_lvl": bool(self._ck_lvl.IsChecked),
+        })
 
     def on_cancel(self, sender, args):
         self.confirmado = False
@@ -1592,60 +1606,52 @@ def run_cotar_pe_direito(abrir_config=True):
 # 3. COTAS DE ESQUADRIAS NO CORTE / ELEVACAO (PORTAS E JANELAS)
 # ==============================================================================
 
-XAML_ESQUADRIAS_CORTE = u"""
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Cotas de Esquadrias no Corte / Elevação" Width="510" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize" Background="#F7F8FA">
-    <StackPanel Margin="14">
-        <Border Background="#EBF3FC" BorderBrush="#B8D4F5" BorderThickness="1" CornerRadius="4" Padding="9" Margin="0,0,0,10">
-            <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#1F3A57"
-                       Text="Cota automaticamente Peitoril, Altura e Boneca superior (até Forro ou Laje) de Portas e Janelas visíveis em Cortes ou Elevações."/>
-        </Border>
-
-        <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,8">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="195"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="28"/>
-                    <RowDefinition Height="28"/>
-                    <RowDefinition Height="28"/>
-                </Grid.RowDefinitions>
-
-                <TextBlock Grid.Row="0" Grid.Column="0" Text="Escopo:" VerticalAlignment="Center"/>
-                <ComboBox  Grid.Row="0" Grid.Column="1" x:Name="cb_escopo" Height="24"/>
-
-                <TextBlock Grid.Row="1" Grid.Column="0" Text="Posição lateral da cota:" VerticalAlignment="Center"/>
-                <ComboBox  Grid.Row="1" Grid.Column="1" x:Name="cb_lado" Height="24"/>
-
-                <TextBlock Grid.Row="2" Grid.Column="0" Text="Tipo de cota linear:" VerticalAlignment="Center"/>
-                <ComboBox  Grid.Row="2" Grid.Column="1" x:Name="cb_tipo" Height="24"/>
-            </Grid>
-        </Border>
-
-        <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,10">
-            <StackPanel>
-                <TextBlock Text="Categorias e Trechos:" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                <CheckBox x:Name="ck_janelas"   Content="Janelas" IsChecked="True" Margin="0,0,0,5"/>
-                <CheckBox x:Name="ck_portas"    Content="Portas" IsChecked="True" Margin="0,0,0,5"/>
-                <CheckBox x:Name="ck_peitoril"  Content="Incluir cota inferior até Piso / Nível (Peitoril de janelas)" IsChecked="True" Margin="0,0,0,5"/>
-                <CheckBox x:Name="ck_altura"    Content="Incluir altura própria da esquadria" IsChecked="True" Margin="0,0,0,5"/>
-                <CheckBox x:Name="ck_superior"  Content="Incluir cota superior até Forro / Fundo da Laje" IsChecked="True" Margin="0,0,0,5"/>
-                <CheckBox x:Name="ck_largura"   Content="Adicionar cota horizontal de largura (quando vista de frente)" IsChecked="False"/>
-            </StackPanel>
-        </Border>
-
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button x:Name="btn_cancel" Content="Cancelar" Width="95" Height="30" Margin="0,0,8,0"/>
-            <Button x:Name="btn_ok" Content="Cotar Esquadrias" Width="165" Height="30"
-                    IsDefault="True" Background="#0078D4" Foreground="White" FontWeight="SemiBold"/>
-        </StackPanel>
-    </StackPanel>
-</Window>
-"""
+XAML_ESQUADRIAS_CORTE = uit.montar_janela_duas_colunas_xaml(
+    titulo_janela=u"Cotas de Esquadrias no Corte / Elevação",
+    titulo_header=u"Cotas de Esquadrias no Corte / Elevação",
+    subtitulo_header=u"Cota automaticamente Peitoril, Altura e Boneca superior de Portas e Janelas visíveis na vista.",
+    badge_header=u"Cotas em Corte",
+    texto_ok=u"Cotar Esquadrias",
+    nome_btn_cancel=u"btn_cancel",
+    largura=880,
+    altura=560,
+    largura_preview=340,
+    titulo_preview=u"DIAGRAMA DE ESQUADRIAS",
+    legenda_preview=u"Em azul, as cotas ativas aplicadas nas portas e janelas visíveis.",
+    conteudo_esq_xaml=u"""                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="ESCOPO E POSIÇÃO" Style="{StaticResource SecTitle}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="180"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="32"/>
+                                    <RowDefinition Height="32"/>
+                                    <RowDefinition Height="32"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Escopo:" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox  Grid.Row="0" Grid.Column="1" x:Name="cb_escopo" Height="26" Margin="0,2"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Posição lateral da cota:" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox  Grid.Row="1" Grid.Column="1" x:Name="cb_lado" Height="26" Margin="0,2"/>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Tipo de cota linear:" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox  Grid.Row="2" Grid.Column="1" x:Name="cb_tipo" Height="26" Margin="0,2"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="CATEGORIAS E TRECHOS" Style="{StaticResource SecTitle}"/>
+                            <CheckBox x:Name="ck_janelas"   Content="Janelas" IsChecked="True" Margin="0,0,0,6"/>
+                            <CheckBox x:Name="ck_portas"    Content="Portas" IsChecked="True" Margin="0,0,0,6"/>
+                            <CheckBox x:Name="ck_peitoril"  Content="Incluir cota inferior até Piso / Nível (Peitoril de janelas)" IsChecked="True" Margin="0,0,0,6"/>
+                            <CheckBox x:Name="ck_altura"    Content="Incluir altura própria da esquadria" IsChecked="True" Margin="0,0,0,6"/>
+                            <CheckBox x:Name="ck_superior"  Content="Incluir cota superior até Forro / Fundo da Laje" IsChecked="True" Margin="0,0,0,6"/>
+                            <CheckBox x:Name="ck_largura"   Content="Adicionar cota horizontal de largura (quando vista de frente)" IsChecked="False"/>
+                        </StackPanel>
+                    </Border>""",
+)
 
 
 class CotarEsquadriasCorteWindow(forms.WPFWindow):
@@ -1693,8 +1699,26 @@ class CotarEsquadriasCorteWindow(forms.WPFWindow):
         self._ck_sup.IsChecked = bool(prefs.get("eq_sup", True))
         self._ck_lar.IsChecked = bool(prefs.get("eq_lar", False))
 
+        uit.conectar_preview_ao_vivo(
+            self,
+            self._render_eq,
+            controles_combo=(self._cb_esc, self._cb_lado),
+            controles_check=(self._ck_jan, self._ck_por, self._ck_pei, self._ck_alt, self._ck_sup, self._ck_lar),
+        )
+
         self.FindName("btn_ok").Click     += self.on_ok
         self.FindName("btn_cancel").Click += self.on_cancel
+
+    def _render_eq(self):
+        return uit.renderizar_corte_esquadrias_png({
+            "eq_jan": bool(self._ck_jan.IsChecked),
+            "eq_por": bool(self._ck_por.IsChecked),
+            "eq_pei": bool(self._ck_pei.IsChecked),
+            "eq_alt": bool(self._ck_alt.IsChecked),
+            "eq_sup": bool(self._ck_sup.IsChecked),
+            "eq_lar": bool(self._ck_lar.IsChecked),
+            "eq_lado": max(0, self._cb_lado.SelectedIndex),
+        })
 
     def on_cancel(self, sender, args):
         self.confirmado = False
@@ -2192,64 +2216,53 @@ def run_cotar_esquadrias_corte(abrir_config=True):
 # 4. INDICACAO AUTOMATICA DE INCLINACAO DE TELHADO NO CORTE
 # ==============================================================================
 
-XAML_INCLINACAO_TELHADO = u"""
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Inclinação de Telhado no Corte" Width="515" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize" Background="#F7F8FA">
-    <StackPanel Margin="14">
-        <Border Background="#EBF3FC" BorderBrush="#B8D4F5" BorderThickness="1" CornerRadius="4" Padding="9" Margin="0,0,0,10">
-            <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#1F3A57"
-                       Text="Lê automaticamente o caimento de cada água dos Telhados sólidos no Corte/Elevação (ignorando Vidraças Inclinadas de madeiramento) e desenha seta + nota de inclinação."/>
-        </Border>
-
-        <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,8">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="205"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="28"/>
-                    <RowDefinition Height="28"/>
-                    <RowDefinition Height="28"/>
-                    <RowDefinition Height="28"/>
-                    <RowDefinition Height="28"/>
-                    <RowDefinition Height="28"/>
-                    <RowDefinition Height="28"/>
-                </Grid.RowDefinitions>
-
-                <TextBlock Grid.Row="0" Grid.Column="0" Text="Escopo dos Telhados:" VerticalAlignment="Center"/>
-                <ComboBox  Grid.Row="0" Grid.Column="1" x:Name="cb_escopo" Height="24"/>
-
-                <TextBlock Grid.Row="1" Grid.Column="0" Text="Estilo da indicação:" VerticalAlignment="Center"/>
-                <ComboBox  Grid.Row="1" Grid.Column="1" x:Name="cb_estilo" Height="24"/>
-
-                <TextBlock Grid.Row="2" Grid.Column="0" Text="Formato do valor:" VerticalAlignment="Center"/>
-                <ComboBox  Grid.Row="2" Grid.Column="1" x:Name="cb_fmt" Height="24"/>
-
-                <TextBlock Grid.Row="3" Grid.Column="0" Text="Sentido da seta:" VerticalAlignment="Center"/>
-                <ComboBox  Grid.Row="3" Grid.Column="1" x:Name="cb_dir" Height="24"/>
-
-                <TextBlock Grid.Row="4" Grid.Column="0" Text="Tipo de Texto (TextNote):" VerticalAlignment="Center"/>
-                <ComboBox  Grid.Row="4" Grid.Column="1" x:Name="cb_text_type" Height="24"/>
-
-                <TextBlock Grid.Row="5" Grid.Column="0" Text="Distância acima da água (mm):" VerticalAlignment="Center"/>
-                <TextBox   Grid.Row="5" Grid.Column="1" x:Name="tb_off_mm" Height="24" Text="3.5" VerticalContentAlignment="Center"/>
-
-                <TextBlock Grid.Row="6" Grid.Column="0" Text="Comprimento da seta (mm):" VerticalAlignment="Center"/>
-                <TextBox   Grid.Row="6" Grid.Column="1" x:Name="tb_len_mm" Height="24" Text="14.0" VerticalContentAlignment="Center"/>
-            </Grid>
-        </Border>
-
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button x:Name="btn_cancel" Content="Cancelar" Width="95" Height="30" Margin="0,0,8,0"/>
-            <Button x:Name="btn_ok" Content="Aplicar Inclinações" Width="170" Height="30"
-                    IsDefault="True" Background="#0078D4" Foreground="White" FontWeight="SemiBold"/>
-        </StackPanel>
-    </StackPanel>
-</Window>
-"""
+XAML_INCLINACAO_TELHADO = uit.montar_janela_duas_colunas_xaml(
+    titulo_janela=u"Inclinação de Telhado no Corte",
+    titulo_header=u"Inclinação de Telhado no Corte",
+    subtitulo_header=u"Lê o caimento de cada água dos Telhados sólidos no Corte/Elevação e desenha seta + nota de inclinação.",
+    badge_header=u"Cotas em Corte",
+    texto_ok=u"Aplicar Inclinações",
+    nome_btn_cancel=u"btn_cancel",
+    largura=880,
+    altura=560,
+    largura_preview=340,
+    titulo_preview=u"DIAGRAMA DE INCLINAÇÃO",
+    legenda_preview=u"Prévia do estilo, formato do texto e sentido da seta sobre as águas.",
+    conteudo_esq_xaml=u"""                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="PARÂMETROS DA INDICAÇÃO" Style="{StaticResource SecTitle}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="195"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="32"/>
+                                    <RowDefinition Height="32"/>
+                                    <RowDefinition Height="32"/>
+                                    <RowDefinition Height="32"/>
+                                    <RowDefinition Height="32"/>
+                                    <RowDefinition Height="32"/>
+                                    <RowDefinition Height="32"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Escopo dos Telhados:" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox  Grid.Row="0" Grid.Column="1" x:Name="cb_escopo" Height="26" Margin="0,2"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Estilo da indicação:" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox  Grid.Row="1" Grid.Column="1" x:Name="cb_estilo" Height="26" Margin="0,2"/>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Formato do valor:" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox  Grid.Row="2" Grid.Column="1" x:Name="cb_fmt" Height="26" Margin="0,2"/>
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="Sentido da seta:" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox  Grid.Row="3" Grid.Column="1" x:Name="cb_dir" Height="26" Margin="0,2"/>
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="Tipo de Texto (TextNote):" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox  Grid.Row="4" Grid.Column="1" x:Name="cb_text_type" Height="26" Margin="0,2"/>
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="Distância acima da água (mm):" Style="{StaticResource FieldLabel}"/>
+                                <TextBox   Grid.Row="5" Grid.Column="1" x:Name="tb_off_mm" Height="26" Text="3.5" VerticalContentAlignment="Center" Padding="6,0" Margin="0,2"/>
+                                <TextBlock Grid.Row="6" Grid.Column="0" Text="Comprimento da seta (mm):" Style="{StaticResource FieldLabel}"/>
+                                <TextBox   Grid.Row="6" Grid.Column="1" x:Name="tb_len_mm" Height="26" Text="14.0" VerticalContentAlignment="Center" Padding="6,0" Margin="0,2"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>""",
+)
 
 
 class InclinacaoTelhadoWindow(forms.WPFWindow):
@@ -2307,8 +2320,24 @@ class InclinacaoTelhadoWindow(forms.WPFWindow):
         self._tb_off.Text = str(prefs.get("it_off", "3.5"))
         self._tb_len.Text = str(prefs.get("it_len", "14.0"))
 
+        uit.conectar_preview_ao_vivo(
+            self,
+            self._render_it,
+            controles_texto=(self._tb_off, self._tb_len),
+            controles_combo=(self._cb_esc, self._cb_est, self._cb_fmt, self._cb_dir),
+        )
+
         self.FindName("btn_ok").Click     += self.on_ok
         self.FindName("btn_cancel").Click += self.on_cancel
+
+    def _render_it(self):
+        return uit.renderizar_inclinacao_telhado_png({
+            "it_est": max(0, self._cb_est.SelectedIndex),
+            "it_fmt": max(0, self._cb_fmt.SelectedIndex),
+            "it_dir": max(0, self._cb_dir.SelectedIndex),
+            "it_off": self._tb_off.Text,
+            "it_len": self._tb_len.Text,
+        })
 
     def on_cancel(self, sender, args):
         self.confirmado = False
@@ -2577,53 +2606,46 @@ def run_inclinacao_telhado():
 # 5. COTAR CORTE COMPLETO AUTOMATICO (1 CLIQUE — ESTILO PLANTAS)
 # ==============================================================================
 
-XAML_CORTE_AUTO = u"""
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Configurações — Cota Automática no Corte" Width="510" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize" Background="#F7F8FA">
-    <StackPanel Margin="14">
-        <Border Background="#EBF3FC" BorderBrush="#B8D4F5" BorderThickness="1" CornerRadius="4" Padding="9" Margin="0,0,0,10">
-            <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#1F3A57"
-                       Text="Cota todo o Corte na vertical em 1 clique: verticais externas (lajes/forro/cumeeira + altura total), pés-direitos internos e esquadrias."/>
-        </Border>
-
-        <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,8">
-            <StackPanel>
-                <TextBlock Text="Cotas verticais a gerar automaticamente:" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                <CheckBox x:Name="ck_ca_vert"  Content="Cotas Verticais Externas (pisos/lajes/forro/cumeeira + Altura Total)" IsChecked="True" Margin="0,0,0,5"/>
-                <CheckBox x:Name="ck_ca_pd"    Content="Pé-Direitos Internos (Ambientes / vãos até Forro, Laje ou Madeiramento)" IsChecked="True" Margin="0,0,0,5"/>
-                <CheckBox x:Name="ck_ca_esq"   Content="Cotas de Esquadrias visíveis (Peitoril + Altura + Boneca)" IsChecked="True"/>
-            </StackPanel>
-        </Border>
-
-        <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,10">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="195"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="28"/>
-                    <RowDefinition Height="28"/>
-                </Grid.RowDefinitions>
-
-                <TextBlock Grid.Row="0" Grid.Column="0" Text="Lado da cota vertical externa:" VerticalAlignment="Center"/>
-                <ComboBox  Grid.Row="0" Grid.Column="1" x:Name="cb_ca_lado" Height="24"/>
-
-                <TextBlock Grid.Row="1" Grid.Column="0" Text="Tipo de cota linear:" VerticalAlignment="Center"/>
-                <ComboBox  Grid.Row="1" Grid.Column="1" x:Name="cb_ca_tipo" Height="24"/>
-            </Grid>
-        </Border>
-
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button x:Name="btn_cancel" Content="Cancelar" Width="95" Height="30" Margin="0,0,8,0"/>
-            <Button x:Name="btn_ok" Content="Salvar e Cotar Corte" Width="170" Height="30"
-                    IsDefault="True" Background="#0078D4" Foreground="White" FontWeight="SemiBold"/>
-        </StackPanel>
-    </StackPanel>
-</Window>
-"""
+XAML_CORTE_AUTO = uit.montar_janela_duas_colunas_xaml(
+    titulo_janela=u"Configurações — Cota Automática no Corte",
+    titulo_header=u"Cota Automática no Corte",
+    subtitulo_header=u"Cota todo o corte na vertical em 1 clique: lajes/forro/cumeeira, pés-direitos internos e esquadrias.",
+    badge_header=u"Cotas em Corte",
+    texto_ok=u"Salvar e Cotar Corte",
+    nome_btn_cancel=u"btn_cancel",
+    largura=880,
+    altura=540,
+    largura_preview=340,
+    titulo_preview=u"DIAGRAMA DO CORTE",
+    legenda_preview=u"Em azul, os conjuntos de cotas verticais gerados automaticamente.",
+    conteudo_esq_xaml=u"""                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="COTAS VERTICAIS A GERAR" Style="{StaticResource SecTitle}"/>
+                            <CheckBox x:Name="ck_ca_vert"  Content="Cotas Verticais Externas (pisos/lajes/forro/cumeeira + Altura Total)" IsChecked="True" Margin="0,0,0,7"/>
+                            <CheckBox x:Name="ck_ca_pd"    Content="Pé-Direitos Internos (Ambientes / vãos até Forro, Laje ou Madeiramento)" IsChecked="True" Margin="0,0,0,7"/>
+                            <CheckBox x:Name="ck_ca_esq"   Content="Cotas de Esquadrias visíveis (Peitoril + Altura + Boneca)" IsChecked="True"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="POSIÇÃO E ESTILO" Style="{StaticResource SecTitle}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="185"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="32"/>
+                                    <RowDefinition Height="32"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Lado da cota vertical externa:" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox  Grid.Row="0" Grid.Column="1" x:Name="cb_ca_lado" Height="26" Margin="0,2"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Tipo de cota linear:" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox  Grid.Row="1" Grid.Column="1" x:Name="cb_ca_tipo" Height="26" Margin="0,2"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>""",
+)
 
 
 class CotarCorteAutoWindow(forms.WPFWindow):
@@ -2655,8 +2677,24 @@ class CotarCorteAutoWindow(forms.WPFWindow):
         self._ck_pd.IsChecked  = bool(prefs.get("ca_pd", True))
         self._ck_esq.IsChecked = bool(prefs.get("ca_esq", True))
 
+        uit.conectar_preview_ao_vivo(
+            self,
+            self._render_ca,
+            controles_combo=(self._cb_lado,),
+            controles_check=(self._ck_v, self._ck_pd, self._ck_esq),
+        )
+
         self.FindName("btn_ok").Click     += self.on_ok
         self.FindName("btn_cancel").Click += self.on_cancel
+
+    def _render_ca(self):
+        return uit.renderizar_corte_auto_png({
+            "modo": u"auto",
+            "ca_vert": bool(self._ck_v.IsChecked),
+            "ca_pd": bool(self._ck_pd.IsChecked),
+            "ca_esq": bool(self._ck_esq.IsChecked),
+            "ca_lado": max(0, self._cb_lado.SelectedIndex),
+        })
 
     def on_cancel(self, sender, args):
         self.confirmado = False
@@ -2862,53 +2900,46 @@ def run_cotar_corte_auto(abrir_config=False):
 # 6. COTAR ELEMENTOS SELECIONADOS NO CORTE (ESTILO COTAR PAREDES)
 # ==============================================================================
 
-XAML_SELECAO_CORTE = u"""
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Configurações — Cotar Seleção no Corte" Width="530" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize" Background="#F7F8FA">
-    <StackPanel Margin="14">
-        <Border Background="#EBF3FC" BorderBrush="#B8D4F5" BorderThickness="1" CornerRadius="4" Padding="9" Margin="0,0,0,10">
-            <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#1F3A57"
-                       Text="Selecione (ou pré-selecione com caixa) pisos, forros, telhados, vigas ou paredes no corte e leve a cadeia vertical + altura total automaticamente para fora do desenho."/>
-        </Border>
-
-        <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,8">
-            <StackPanel>
-                <TextBlock Text="Comportamento da cadeia vertical:" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                <CheckBox x:Name="ck_sc_tot"          Content="Adicionar linha paralela de Altura Total externa" IsChecked="True" Margin="0,0,0,5"/>
-                <CheckBox x:Name="ck_sc_mesclar_piso" Content="Agrupar camadas contíguas de Piso acabado + Laje (espessura única)" IsChecked="True" Margin="0,0,0,5"/>
-                <CheckBox x:Name="ck_sc_esq"          Content="Incluir Portas e Janelas selecionadas na caixa de seleção" IsChecked="False"/>
-            </StackPanel>
-        </Border>
-
-        <Border Background="White" BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,10">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="200"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="28"/>
-                    <RowDefinition Height="28"/>
-                </Grid.RowDefinitions>
-
-                <TextBlock Grid.Row="0" Grid.Column="0" Text="Lado da cota vertical:" VerticalAlignment="Center"/>
-                <ComboBox  Grid.Row="0" Grid.Column="1" x:Name="cb_sc_lado_v" Height="24"/>
-
-                <TextBlock Grid.Row="1" Grid.Column="0" Text="Tipo de cota linear:" VerticalAlignment="Center"/>
-                <ComboBox  Grid.Row="1" Grid.Column="1" x:Name="cb_sc_tipo" Height="24"/>
-            </Grid>
-        </Border>
-
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button x:Name="btn_cancel" Content="Cancelar" Width="95" Height="30" Margin="0,0,8,0"/>
-            <Button x:Name="btn_ok" Content="Salvar e Selecionar" Width="170" Height="30"
-                    IsDefault="True" Background="#0078D4" Foreground="White" FontWeight="SemiBold"/>
-        </StackPanel>
-    </StackPanel>
-</Window>
-"""
+XAML_SELECAO_CORTE = uit.montar_janela_duas_colunas_xaml(
+    titulo_janela=u"Configurações — Cotar Seleção no Corte",
+    titulo_header=u"Cotar Seleção no Corte",
+    subtitulo_header=u"Selecione pisos, forros, telhados, vigas ou paredes e gere a cadeia vertical + altura total fora do desenho.",
+    badge_header=u"Cotas em Corte",
+    texto_ok=u"Salvar e Selecionar",
+    nome_btn_cancel=u"btn_cancel",
+    largura=880,
+    altura=540,
+    largura_preview=340,
+    titulo_preview=u"DIAGRAMA DA SELEÇÃO",
+    legenda_preview=u"Elementos destacados em azul mostram o comportamento da cadeia vertical.",
+    conteudo_esq_xaml=u"""                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="COMPORTAMENTO DA CADEIA VERTICAL" Style="{StaticResource SecTitle}"/>
+                            <CheckBox x:Name="ck_sc_tot"          Content="Adicionar linha paralela de Altura Total externa" IsChecked="True" Margin="0,0,0,7"/>
+                            <CheckBox x:Name="ck_sc_mesclar_piso" Content="Agrupar camadas contíguas de Piso acabado + Laje (espessura única)" IsChecked="True" Margin="0,0,0,7"/>
+                            <CheckBox x:Name="ck_sc_esq"          Content="Incluir Portas e Janelas selecionadas na caixa de seleção" IsChecked="False"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="POSIÇÃO E ESTILO" Style="{StaticResource SecTitle}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="185"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="32"/>
+                                    <RowDefinition Height="32"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Lado da cota vertical:" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox  Grid.Row="0" Grid.Column="1" x:Name="cb_sc_lado_v" Height="26" Margin="0,2"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Tipo de cota linear:" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox  Grid.Row="1" Grid.Column="1" x:Name="cb_sc_tipo" Height="26" Margin="0,2"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>""",
+)
 
 
 class CotarSelecaoCorteWindow(forms.WPFWindow):
@@ -2940,8 +2971,24 @@ class CotarSelecaoCorteWindow(forms.WPFWindow):
         self._ck_mp.IsChecked  = bool(prefs.get("sc_mesclar_piso", True))
         self._ck_esq.IsChecked = bool(prefs.get("sc_esq", False))
 
+        uit.conectar_preview_ao_vivo(
+            self,
+            self._render_sc,
+            controles_combo=(self._cb_lv,),
+            controles_check=(self._ck_tot, self._ck_mp, self._ck_esq),
+        )
+
         self.FindName("btn_ok").Click     += self.on_ok
         self.FindName("btn_cancel").Click += self.on_cancel
+
+    def _render_sc(self):
+        return uit.renderizar_corte_auto_png({
+            "modo": u"selecao",
+            "sc_tot": bool(self._ck_tot.IsChecked),
+            "sc_mesclar_piso": bool(self._ck_mp.IsChecked),
+            "sc_esq": bool(self._ck_esq.IsChecked),
+            "sc_lado_v": max(0, self._cb_lv.SelectedIndex),
+        })
 
     def on_cancel(self, sender, args):
         self.confirmado = False

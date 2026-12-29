@@ -23,6 +23,11 @@ from System.Windows.Media import Color as WpfColor, SolidColorBrush
 from Autodesk.Revit.DB import *
 from Autodesk.Revit.UI.Selection import ObjectType
 from pyrevit import forms, script
+import Snippets._ui_theme as uit
+try:
+    reload(uit)
+except Exception:
+    pass
 
 
 doc = None
@@ -50,6 +55,22 @@ PALETA_RGB = [
     (17, 119, 51),    # Floresta
     (136, 204, 238),  # Azul claro
     (221, 204, 119),  # Areia
+]
+
+PALETAS_COLORIR = [
+    (u"AutoBIM (Alto Contraste)", PALETA_RGB),
+    (u"Pastel Arquitetura", [
+        (147, 197, 253), (253, 186, 116), (134, 239, 172), (252, 165, 165), (216, 180, 254),
+        (103, 232, 249), (249, 168, 212), (253, 224, 71), (196, 181, 253), (153, 246, 228),
+    ]),
+    (u"Térmica / Auditoria", [
+        (37, 99, 235), (6, 182, 212), (16, 185, 129), (132, 204, 22),
+        (234, 179, 8), (249, 115, 22), (239, 68, 68), (185, 28, 28),
+    ]),
+    (u"Monocromática Azul", [
+        (15, 23, 42), (30, 58, 138), (3, 105, 161), (2, 132, 199),
+        (14, 165, 233), (56, 189, 248), (125, 211, 252), (186, 230, 253),
+    ]),
 ]
 
 
@@ -106,6 +127,13 @@ def _salvar_prefs(dados):
 def _paleta_cor(idx):
     """Retorna tupla (r, g, b) de alto contraste para o indice informado."""
     return PALETA_RGB[int(idx) % len(PALETA_RGB)]
+
+
+def _paleta_cor_idx(idx, paleta_idx=0):
+    """Retorna tupla (r, g, b) da paleta selecionada."""
+    p_idx = max(0, min(len(PALETAS_COLORIR) - 1, int(paleta_idx or 0)))
+    cores = PALETAS_COLORIR[p_idx][1]
+    return cores[int(idx) % len(cores)]
 
 
 def _expandir_bbox_coords(min_xyz, max_xyz, margem_ft):
@@ -429,69 +457,92 @@ def _extrair_solido_principal(el):
 # COMANDO 1 — COLORIR ELEMENTOS POR PARAMETRO / TIPO + RESET
 # ==============================================================================
 
-XAML_COLORIR = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="AutoBIM - Colorir Elementos (Filtro Visual)"
-        Width="540" Height="590" ResizeMode="CanResize"
-        WindowStartupLocation="CenterScreen" Background="#F5F6F8">
-    <Grid Margin="14">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
+def _montar_botoes_paletas_xaml():
+    partes = []
+    for idx, (nome, cores) in enumerate(PALETAS_COLORIR):
+        swatches = []
+        for r, g, b in cores[:5]:
+            hex_c = u"#{:02X}{:02X}{:02X}".format(r, g, b)
+            swatches.append(
+                u'<Border Width="20" Height="11" CornerRadius="2" Margin="0,0,3,0" Background="{}"/>'.format(hex_c)
+            )
+        margin_btn = u"0,0,6,6" if (idx % 2 == 0) else u"0,0,0,6"
+        partes.append(
+            u'''                        <Button x:Name="btn_pal_{idx}" Margin="{mg}" Padding="8,7" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" Cursor="Hand" HorizontalContentAlignment="Left">
+                            <StackPanel>
+                                <TextBlock Text="{nome}" FontSize="11" FontWeight="SemiBold" Foreground="#0F172A" Margin="0,0,0,5"/>
+                                <StackPanel Orientation="Horizontal">{sw}</StackPanel>
+                            </StackPanel>
+                        </Button>'''.format(
+                idx=idx,
+                mg=margin_btn,
+                nome=uit._esc_xml(nome),
+                sw=u"".join(swatches),
+            )
+        )
+    return u"\n".join(partes)
 
-        <StackPanel Grid.Row="0" Margin="0,0,0,10">
-            <TextBlock Text="Colorir Elementos por Parâmetro / Tipo" FontSize="15" FontWeight="Bold" Foreground="#1E2D41"/>
-            <TextBlock Text="Pinta temporariamente os elementos na vista ativa para conferência visual rápida." FontSize="11.5" Foreground="#5A6878"/>
-        </StackPanel>
 
-        <GroupBox Grid.Row="1" Header="1. Categoria e Critério" Padding="8" Margin="0,0,0,8" Background="White">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="120"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-
-                <TextBlock Grid.Row="0" Grid.Column="0" Text="Categoria:" VerticalAlignment="Center" Margin="0,0,6,6"/>
-                <ComboBox x:Name="cb_cat" Grid.Row="0" Grid.Column="1" Height="25" Margin="0,0,0,6"/>
-
-                <TextBlock Grid.Row="1" Grid.Column="0" Text="Agrupar por:" VerticalAlignment="Center" Margin="0,0,6,6"/>
-                <ComboBox x:Name="cb_crit" Grid.Row="1" Grid.Column="1" Height="25" Margin="0,0,0,6"/>
-
-                <TextBlock Grid.Row="2" Grid.Column="0" Text="Transparência (%):" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <TextBox x:Name="tb_transp" Grid.Row="2" Grid.Column="1" Text="0" Width="70" Height="24" HorizontalAlignment="Left" VerticalContentAlignment="Center" Padding="4,0"/>
-            </Grid>
-        </GroupBox>
-
-        <GroupBox Grid.Row="2" Header="2. Legenda de Cores (Prévia na Vista Ativa)" Padding="6" Margin="0,0,0,10" Background="White">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <StackPanel x:Name="sp_legenda"/>
-            </ScrollViewer>
-        </GroupBox>
-
-        <Grid Grid.Row="4">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <Button x:Name="btn_reset" Grid.Column="0" Content="Resetar Cores da Vista" Padding="12,5" Height="30" Background="#FFF1F0" Foreground="#B42318" BorderBrush="#F5C2C7"/>
-            <StackPanel Grid.Column="2" Orientation="Horizontal">
-                <Button x:Name="btn_cancel" Content="Fechar" Width="85" Height="30" Margin="0,0,8,0"/>
-                <Button x:Name="btn_ok" Content="Aplicar Cores" Width="130" Height="30" Background="#0072C6" Foreground="White" FontWeight="SemiBold"/>
-            </StackPanel>
-        </Grid>
-    </Grid>
-</Window>
-"""
+XAML_COLORIR = uit.montar_janela_duas_colunas_xaml(
+    titulo_janela=u"AutoBIM - Colorir Elementos (Filtro Visual)",
+    titulo_header=u"Colorir Elementos por Parâmetro / Tipo",
+    subtitulo_header=u"Pinta temporariamente os elementos na vista ativa com paletas clicáveis e legenda ao vivo.",
+    badge_header=u"Auditoria e Visualização",
+    texto_ok=u"Aplicar Cores",
+    nome_btn_cancel=u"btn_cancel",
+    largura=900,
+    altura=650,
+    largura_preview=345,
+    titulo_preview=u"PRÉVIA DE COLORAÇÃO NA VISTA",
+    legenda_preview=u"Simulação esquemática da paleta e transparência sobre os elementos da vista.",
+    conteudo_esq_xaml=u"""                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="CATEGORIA E CRITÉRIO" Style="{StaticResource SecTitle}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="130"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Categoria:" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox x:Name="cb_cat" Grid.Row="0" Grid.Column="1" Height="27" Margin="0,0,0,6"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Agrupar por:" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox x:Name="cb_crit" Grid.Row="1" Grid.Column="1" Height="27" Margin="0,0,0,6"/>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Transparência (%):" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="tb_transp" Grid.Row="2" Grid.Column="1" Text="0" Width="76" Height="26" HorizontalAlignment="Left" VerticalContentAlignment="Center" Padding="6,0"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="PALETA DE CORES (CLIQUE PARA ALTERNAR)" Style="{StaticResource SecTitle}"/>
+                            <UniformGrid Columns="2">
+""" + _montar_botoes_paletas_xaml() + u"""
+                            </UniformGrid>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="LEGENDA DE CORES NA VISTA" Style="{StaticResource SecTitle}" Margin="0" VerticalAlignment="Center"/>
+                                <Button x:Name="btn_reset" Grid.Column="1" Content="Resetar Cores da Vista" Padding="11,5" Background="#FEF2F2" Foreground="#DC2626" BorderBrush="#FECACA" BorderThickness="1" FontSize="11" FontWeight="SemiBold" Cursor="Hand"/>
+                            </Grid>
+                            <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="6">
+                                <ScrollViewer MaxHeight="165" VerticalScrollBarVisibility="Auto">
+                                    <StackPanel x:Name="sp_legenda"/>
+                                </ScrollViewer>
+                            </Border>
+                        </StackPanel>
+                    </Border>""",
+)
 
 
 class ColorirElementosWindow(forms.WPFWindow):
@@ -502,6 +553,8 @@ class ColorirElementosWindow(forms.WPFWindow):
         self._todos = _elementos_modelo_na_vista(documento, vista)
         self._grupos = []
         self.acao = None
+        prefs = _carregar_prefs()
+        self._paleta_idx = max(0, min(len(PALETAS_COLORIR) - 1, int(prefs.get("colorir_paleta", 0) or 0)))
 
         cats_map = {}
         for el in self._todos:
@@ -526,6 +579,27 @@ class ColorirElementosWindow(forms.WPFWindow):
             self.cb_crit.Items.Add(c)
         self.cb_crit.SelectedIndex = 0
 
+        self._btns_paleta = []
+        for idx in range(len(PALETAS_COLORIR)):
+            btn = self.FindName("btn_pal_{}".format(idx))
+            self._btns_paleta.append(btn)
+            if btn is not None:
+                def _make_handler(p_i):
+                    def _handler(s, e):
+                        self._paleta_idx = p_i
+                        _salvar_prefs({"colorir_paleta": p_i})
+                        self._destacar_paleta_ativa()
+                        self._atualizar_legenda()
+                    return _handler
+                btn.Click += _make_handler(idx)
+
+        self._destacar_paleta_ativa()
+        self._atualizar_previa = uit.conectar_preview_ao_vivo(
+            self,
+            self._render_colorir,
+            controles_texto=(self.tb_transp,),
+            controles_combo=(self.cb_cat, self.cb_crit),
+        )
         self._atualizar_legenda()
 
         self.cb_cat.SelectionChanged += self._on_changed
@@ -533,6 +607,37 @@ class ColorirElementosWindow(forms.WPFWindow):
         self.btn_reset.Click += self._on_reset
         self.btn_cancel.Click += self._on_cancel
         self.btn_ok.Click += self._on_ok
+
+    def _destacar_paleta_ativa(self):
+        for idx, btn in enumerate(self._btns_paleta):
+            if btn is None:
+                continue
+            ativo = (idx == self._paleta_idx)
+            try:
+                if ativo:
+                    btn.BorderBrush = SolidColorBrush(WpfColor.FromRgb(2, 132, 199))
+                    btn.Background = SolidColorBrush(WpfColor.FromRgb(240, 249, 255))
+                    btn.BorderThickness = Thickness(2)
+                else:
+                    btn.BorderBrush = SolidColorBrush(WpfColor.FromRgb(203, 213, 225))
+                    btn.Background = SolidColorBrush(WpfColor.FromRgb(255, 255, 255))
+                    btn.BorderThickness = Thickness(1)
+            except Exception:
+                pass
+
+    def _render_colorir(self):
+        nome, cores = PALETAS_COLORIR[self._paleta_idx]
+        transp = max(0, min(95, int(_parse_float_br(self.tb_transp.Text, 0))))
+        crit = self._criterios[max(0, self.cb_crit.SelectedIndex)] if self._criterios else u""
+        total_el = sum([len(itens) for _, _, itens in self._grupos])
+        return uit.renderizar_colorir_elementos_png({
+            "paleta_nome": nome,
+            "cores": cores,
+            "transparencia": transp,
+            "criterio": crit,
+            "qtd_grupos": len(self._grupos),
+            "qtd_elems": total_el,
+        })
 
     def _elementos_filtrados(self):
         idx = self.cb_cat.SelectedIndex
@@ -553,7 +658,7 @@ class ColorirElementosWindow(forms.WPFWindow):
         chaves_ord = sorted(grupos_map.keys(), key=lambda k: (-len(grupos_map[k]), k.lower()))
         self._grupos = []
         for idx, ch in enumerate(chaves_ord):
-            rgb = _paleta_cor(idx)
+            rgb = _paleta_cor_idx(idx, self._paleta_idx)
             itens = grupos_map[ch]
             self._grupos.append((ch, rgb, itens))
 
@@ -574,6 +679,8 @@ class ColorirElementosWindow(forms.WPFWindow):
             tb.VerticalAlignment = VerticalAlignment.Center
             row.Children.Add(tb)
             self.sp_legenda.Children.Add(row)
+        if hasattr(self, "_atualizar_previa") and self._atualizar_previa is not None:
+            self._atualizar_previa()
 
     def _on_changed(self, s, e):
         self._atualizar_legenda()
@@ -586,6 +693,7 @@ class ColorirElementosWindow(forms.WPFWindow):
         self.Close()
 
     def _on_ok(self, s, e):
+        _salvar_prefs({"colorir_paleta": self._paleta_idx})
         self.transp = max(0, min(95, int(_parse_float_br(self.tb_transp.Text, 0))))
         self.acao = "apply"
         self.Close()

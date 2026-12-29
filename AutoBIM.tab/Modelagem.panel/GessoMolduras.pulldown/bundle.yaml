@@ -1,5 +1,5 @@
 title: "Gesso e\nMolduras"
-tooltip: "Detalhamento automático de forros e paredes: Tabicas para forro solto, Cortineiros em janelas/portas, Sancas por ambiente e Rodameios/Boiserie."
+tooltip: "Detalhamento automático de forros e paredes: Tabicas (Pé Solto), Cortineiros em janelas/portas, Sancas por ambiente e Rodameios/Boiserie."
 layout:
   - Tabicas
   - Cortineiros

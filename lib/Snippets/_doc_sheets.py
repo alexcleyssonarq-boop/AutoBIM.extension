@@ -29,8 +29,10 @@ from Autodesk.Revit.DB import *
 from pyrevit import forms, script
 
 import Snippets._ui_search as uis
+import Snippets._ui_theme as uit
 try:
     reload(uis)
+    reload(uit)
 except Exception:
     pass
 
@@ -340,88 +342,75 @@ def _listar_params_texto_carimbo(documento, sheets):
 # COMANDO 1 — ALINHAR VISTAS E TITULOS NAS PRANCHAS (VIEWPORTS)
 # ==============================================================================
 
-XAML_ALINHAR_VP = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="AutoBIM - Alinhar Vistas e Títulos nas Pranchas"
-        Width="560" Height="620" ResizeMode="CanResize"
-        WindowStartupLocation="CenterScreen" Background="#F5F6F8">
-    <Grid Margin="14">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-
-        <StackPanel Grid.Row="0" Margin="0,0,0,10">
-            <TextBlock Text="Alinhar Vistas e Títulos (Viewports)" FontSize="15" FontWeight="Bold" Foreground="#1E2D41"/>
-            <TextBlock Text="Alinha plantas e vistas entre pranchas diferentes na mesma posição exata." FontSize="11.5" Foreground="#5A6878"/>
-        </StackPanel>
-
-        <GroupBox Grid.Row="1" Header="1. Viewport de Referência (Modelo)" Padding="8" Margin="0,0,0,8" Background="White">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="125"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Grid.Row="0" Grid.Column="0" Text="Prancha origem:" VerticalAlignment="Center" Margin="0,0,6,6"/>
-                <ComboBox x:Name="cb_ref_sheet" Grid.Row="0" Grid.Column="1" Margin="0,0,0,6" Height="26"/>
-
-                <TextBlock Grid.Row="1" Grid.Column="0" Text="Viewport origem:" VerticalAlignment="Center" Margin="0,0,6,6"/>
-                <ComboBox x:Name="cb_ref_vp" Grid.Row="1" Grid.Column="1" Margin="0,0,0,6" Height="26"/>
-
-                <TextBlock Grid.Row="2" Grid.Column="0" Text="Critério de alinhamento:" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <ComboBox x:Name="cb_modo" Grid.Row="2" Grid.Column="1" Height="26">
-                    <ComboBoxItem Content="Origem do Modelo (precisão exata entre plantas)"/>
-                    <ComboBoxItem Content="Centro do Viewport (CropBox)"/>
-                    <ComboBoxItem Content="Canto Superior Esquerdo do Viewport"/>
-                </ComboBox>
-            </Grid>
-        </GroupBox>
-
-        <Grid Grid.Row="2" Margin="0,0,0,6">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <TextBox x:Name="tb_busca" Grid.Column="0" Height="26" VerticalContentAlignment="Center" Padding="6,0" ToolTip="Filtrar pranchas ou vistas..."/>
-            <Button x:Name="btn_all" Grid.Column="1" Content="Todas" Margin="6,0,0,0" Padding="10,3"/>
-            <Button x:Name="btn_none" Grid.Column="2" Content="Nenhuma" Margin="4,0,0,0" Padding="10,3"/>
-            <Button x:Name="btn_plans" Grid.Column="3" Content="Só Plantas" Margin="4,0,0,0" Padding="10,3"/>
-        </Grid>
-
-        <GroupBox Grid.Row="3" Header="2. Viewports de Destino a Alinhar" Padding="6" Margin="0,0,0,8" Background="White">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <StackPanel x:Name="sp_destinos"/>
-            </ScrollViewer>
-        </GroupBox>
-
-        <GroupBox Grid.Row="4" Header="3. Título da Vista (Viewport Label)" Padding="8" Margin="0,0,0,10" Background="White">
+XAML_ALINHAR_VP = uit.montar_janela_duas_colunas_xaml(
+    titulo_janela=u"AutoBIM - Alinhar Vistas e Títulos nas Pranchas",
+    titulo_header=u"Alinhar Vistas e Títulos",
+    subtitulo_header=u"Alinha plantas e vistas entre pranchas diferentes na mesma posição exata.",
+    conteudo_esq_xaml=u"""        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
             <StackPanel>
-                <CheckBox x:Name="ck_titulo" Content="Padronizar posição do Título da Vista (copiar deslocamento do viewport origem)" IsChecked="True" Margin="0,0,0,6"/>
+                <TextBlock Text="1. VIEWPORT DE REFERÊNCIA (MODELO)" Style="{StaticResource SecTitle}"/>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="125"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Prancha origem:" VerticalAlignment="Center" Margin="0,0,6,6"/>
+                    <ComboBox x:Name="cb_ref_sheet" Grid.Row="0" Grid.Column="1" Margin="0,0,0,6" Height="26"/>
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Viewport origem:" VerticalAlignment="Center" Margin="0,0,6,6"/>
+                    <ComboBox x:Name="cb_ref_vp" Grid.Row="1" Grid.Column="1" Margin="0,0,0,6" Height="26"/>
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Critério:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox x:Name="cb_modo" Grid.Row="2" Grid.Column="1" Height="26">
+                        <ComboBoxItem Content="Origem do Modelo (precisão exata entre plantas)"/>
+                        <ComboBoxItem Content="Centro do Viewport (CropBox)"/>
+                        <ComboBoxItem Content="Canto Superior Esquerdo do Viewport"/>
+                    </ComboBox>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="2. VIEWPORTS DE DESTINO" Style="{StaticResource SecTitle}"/>
+                <Grid Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="tb_busca" Grid.Column="0" Height="26" VerticalContentAlignment="Center" Padding="6,0" ToolTip="Filtrar pranchas ou vistas..."/>
+                    <Button x:Name="btn_all" Grid.Column="1" Content="Todas" Style="{StaticResource SecondaryCta}" Margin="6,0,0,0" Padding="10,3" FontSize="11"/>
+                    <Button x:Name="btn_none" Grid.Column="2" Content="Nenhuma" Style="{StaticResource SecondaryCta}" Margin="4,0,0,0" Padding="10,3" FontSize="11"/>
+                    <Button x:Name="btn_plans" Grid.Column="3" Content="Só Plantas" Style="{StaticResource SecondaryCta}" Margin="4,0,0,0" Padding="10,3" FontSize="11"/>
+                </Grid>
+                <ScrollViewer Height="185" VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="sp_destinos"/>
+                </ScrollViewer>
+            </StackPanel>
+        </Border>
+
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10">
+            <StackPanel>
+                <TextBlock Text="3. TÍTULO DA VISTA (VIEWPORT LABEL)" Style="{StaticResource SecTitle}"/>
+                <CheckBox x:Name="ck_titulo" Content="Padronizar posição do Título da Vista (copiar deslocamento)" IsChecked="True" Margin="0,0,0,6"/>
                 <StackPanel Orientation="Horizontal">
-                    <CheckBox x:Name="ck_len_fixo" Content="Aplicar comprimento fixo da linha do título (mm):" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <CheckBox x:Name="ck_len_fixo" Content="Comprimento fixo da linha do título (mm):" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <TextBox x:Name="tb_len_mm" Text="80" Width="60" Height="24" VerticalContentAlignment="Center" Padding="4,0"/>
                 </StackPanel>
             </StackPanel>
-        </GroupBox>
-
-        <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button x:Name="btn_cancel" Content="Cancelar" Width="95" Height="30" Margin="0,0,8,0"/>
-            <Button x:Name="btn_ok" Content="Alinhar Selecionados" Width="155" Height="30" Background="#0072C6" Foreground="White" FontWeight="SemiBold"/>
-        </StackPanel>
-    </Grid>
-</Window>
-"""
+        </Border>""",
+    texto_ok=u"Alinhar Selecionados",
+    nome_btn_cancel=u"btn_cancel",
+    badge_header=u"Pranchas",
+    largura=930,
+    altura=650,
+    titulo_preview=u"PRÉVIA DO ALINHAMENTO",
+)
 
 
 class AlinharViewportsWindow(forms.WPFWindow):
@@ -459,6 +448,22 @@ class AlinharViewportsWindow(forms.WPFWindow):
         self.btn_plans.Click += self._on_plans
         self.btn_cancel.Click += self._on_cancel
         self.btn_ok.Click += self._on_ok
+
+        def _render_av():
+            return uit.renderizar_miniatura_alinhar_vp_png({
+                "modo_idx": max(0, int(self.cb_modo.SelectedIndex)),
+                "ck_titulo": bool(self.ck_titulo.IsChecked),
+                "ck_len_fixo": bool(self.ck_len_fixo.IsChecked),
+                "len_mm": uit.parse_float_br(self.tb_len_mm.Text, 80.0),
+            })
+
+        uit.conectar_preview_ao_vivo(
+            self,
+            _render_av,
+            controles_texto=(self.tb_len_mm,),
+            controles_combo=(self.cb_modo, self.cb_ref_sheet, self.cb_ref_vp),
+            controles_check=(self.ck_titulo, self.ck_len_fixo),
+        )
 
     def _ref_sheet_atual(self):
         idx = self.cb_ref_sheet.SelectedIndex

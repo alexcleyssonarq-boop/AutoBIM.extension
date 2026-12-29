@@ -1,0 +1,109 @@
+# AutoBIM.extension — Guia para agentes
+
+Extensão **pyRevit** (Revit 2021–2027) com identidade visual própria **AutoBIM**. Idioma de trabalho com o usuário: **português (PT-BR), conciso**.
+
+## Estrutura
+
+- `AutoBIM.tab/` — ribbon, com 6 painéis: `AutoBIM.panel`, `Modelagem.panel`, `Criação e Biblioteca.panel`, `Cotas Automáticas.panel`, `Documentação.panel`, `Auditoria e Visualização.panel`. Cada botão é uma pasta `*.pushbutton` com `script.py`, `icon.png`, `icon.dark.png`.
+- `lib/Snippets/` — motores reutilizáveis (`_materiais_gen.py`, `_esquadrias_gen.py`, `_esquadrias_preview.py`, `_conversor_blocos.py`, `_biblioteca_autobim.py`, `_viewport3d_wpf.py`, `_section_dims.py`, `_doc_*.py`, `_audit_viz.py`, `_walls.py`, `_floors_by_room.py`, `_finishes_ceilings.py`, `_roof_*.py` etc.).
+- `tests/integration/` — suíte automatizada (CPython, com stubs do Revit).
+- `startup.py`, `extension.json`, `version.json`, `scripts/bump_version.py`, `.github/workflows/release.yml`.
+
+## Regras obrigatórias de código
+
+- **IronPython 2.7 e CPython 3 (testes)**: sem BOM UTF-8, **sem f-strings**, **sem type annotations**. Use `u"..."` para texto com acento/símbolo e `unicode` (os testes definem `unicode = str`).
+- **Sem marcas externas**: nunca escrever `OC_`, `MAPA` (marca) ou `Oficina Criativa` em arquivos do plugin (um teste verifica isso; "Mapa de Cor" em português é permitido).
+- **WPF/XAML no pyRevit**: nunca usar `FontWeight`, `FontSize`, `Foreground` ou `FontFamily` direto em `StackPanel`, `WrapPanel`, `Grid`, `Border` ou `ScrollViewer` (causa erro em runtime). Use `TextElement.*` ou aplique em `TextBlock`/`Button`. Os testes validam isso.
+- Identidade visual AutoBIM: cabeçalho `#0F172A`, destaque `#0284C7`, cards `#FFFFFF` com borda `#E2E8F0`.
+- **Windows PowerShell 5.1**: encadear com `;` (nunca `&&`).
+
+## Verificação
+
+```powershell
+python -m py_compile "G:\Downloads\AutoBIM.extension\lib\Snippets\_materiais_gen.py" "G:\Downloads\AutoBIM.extension\lib\Snippets\_esquadrias_gen.py" "G:\Downloads\AutoBIM.extension\lib\Snippets\_conversor_blocos.py" "G:\Downloads\AutoBIM.extension\lib\Snippets\_biblioteca_autobim.py"
+python -m unittest discover -s "G:\Downloads\AutoBIM.extension\tests\integration" -p "test_*.py" -v
+```
+
+Estado da última execução (**v1.1.0**): **132 testes, OK** (com validação ao vivo no Revit 2026.5 de `Maxim-ar`, `Basculante`, `Giro 2F` e `Correr 2F`).
+
+Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `pyrevit-stubs-26`, `langextract` (`scripts/langextract_bim.py`, skill `langextract-bim`), servidor MCP `autobim-revit` via pyRevit Routes (`lib/Snippets/_routes_api.py`, `scripts/autobim_mcp_server.py`, `docs/routes-mcp.md`) e bridge MCP `codex` (`scripts/codex_mcp_server.py`).
+
+## Estado dos módulos (v1.1.0)
+
+### Criador de Materiais — `lib/Snippets/_materiais_gen.py` (concluído)
+- 34 paginações, 4 bordas de peça (reta, bisotada, quebrada, natural), 10 texturas procedurais de parede/monolítico, paleta de 20 cores de microcimento.
+- Hachura `.pat` exata (motor Bezout), texturas PBR seamless (cor, relevo, normal), receita JSON salva no material, UI em 2 colunas com galeria visual de padrões.
+- **Pintar à mão**: supercélula 1×1 a 6×6, pincel com até 8 cores, clique/arraste, desfazer/limpar; hachura 2D na célula base e PBR na supercélula.
+- Coluna direita rolável: Prévia + **Fonte da Cor** (Cor sólida/Misturar, Imagens, Pintar à mão) + Repetição da peça + Cor do rejunte. **Ajustes Finos** (Borda, Relevo, Correção PBR, Se não fechar, Hachura 2D, camada do elemento) ficam na coluna esquerda.
+- Modal **"Pronto! E agora?"** após criar: Aplicar numa face (`PostableCommand.Paint`), Ver no navegador de materiais (`PostableCommand.Materials`), Criar outro.
+- Observação pendente para investigar com print/erro: usuário relatou erro pontual ao trocar o estilo de paginação no Revit (não reproduzido nos testes CPython).
+
+### Gerador de Esquadrias — `lib/Snippets/_esquadrias_gen.py` e `_esquadrias_preview.py` (concluído v1.1.0)
+- **10 portas** (giro lisa/frisada/visor, pivotante, correr 1F/2F, camarão 2F/4F, balcão giro 2F, balcão correr 2F) e **21 janelas** (Correr 2F/2F Veneziana/3F/3F 2 vias laterais/4F 2 vias/4F Veneziana 2 vias/5F; Maxim-ar 1F/2F/3F/4F/Bandeira Inferior 1F; Giro 2F/Bandeira Superior 2F Veneziana/3F/4F Veneziana; Fixa 1F; Guilhotina 2F; Pivotante 1F; Oscilobatente 1F; Basculante 1F).
+- Subfamílias 3D compartilhadas (`_marcar_familia_compartilhada` / `FAMILY_SHARED = 1` + `source.Value = FamilySource.Family` em `_FamLoadOpts.OnSharedFamilyFound`), respeitando o plano de corte real da planta do projeto em todas as 7 subfamílias 3D de janela.
+- `OpeningCut` transparente em 3D e Elevação (`IsTransparentIn3D = True`, `IsTransparentInElevation = True`), `Recuo Interno` de instância, pingadeira na face externa, guarnição sobrepondo a moldura, parâmetros BIM (Vão Luz, Iluminação/Ventilação) e molduras **100% monolíticas sem emendas** (`_criar_extrusao_xz_com_furo` em Marco/Correr/Guilhotina/Fixa; sólido + vazio via `sdoc.CombineElements` + proteção `CutExistsBetweenElements` em `FolhaRot` e `FolhaTilt`, sem `FilledRegion`/`MaskingRegion` em subfamílias aninhadas).
+- **Aberturas de instância nos 3 lotes (validados no Revit 2026.5)**:
+  - **Lote 1** (*Giro, Pivotante, Oscilobatente*): `Ângulo de Abertura 3D` e `Ângulo de Abertura 2D` com arco tracejado geométrico curto (7 traços / 6 espaços).
+  - **Lote 2** (*Correr, Guilhotina*): `Porcentagem de Abertura` (`Integer`, `0..100`) movendo folhas e puxadores em X ou Z.
+  - **Lote 3** (*Maxim-ar, Basculante*): `Ângulo de Abertura 3D` inclinando no plano YZ, folha fechada 2D + vidro fino `ex_vidro_planta` (`2 mm`) + projeção tracejada em V em Planta e arco tracejado curto em Corte Lateral YZ (`_definir_visibilidade_apenas_corte_yz`).
+- Projeções de abertura em Elevação 100% travadas via `mapa_x_win`/`mapa_z_win` (incluindo planos internos do vão luz `rp_in_e_h`/`rp_in_d_h`/`rp_in_b_h`/`rp_in_t_h`, bandeiras `rp_zf0_h`/`rp_zf1_h`, centros/dobradiças e `PMX_*` para múltiplas folhas).
+- Layout 2 colunas AutoBIM com galeria visual de miniaturas, campos contextuais por modelo, amostras de acabamento, card "Vai ser criado" e prévia ao vivo (**Elevação**, **Planta 2D** e **3D Interativo** via `_viewport3d_wpf.py`) alinhada à face interna da parede com `malha_caixa_com_furo_xz_3d` (alisar fora da parede, pingadeira externa, sem linhas de emenda nos cantos).
+
+### Conversor de Blocos 3D e Furar Bancada — `lib/Snippets/_conversor_blocos.py` (Fases 1 e 2 concluídas)
+- Leitura de `.SKP`, `.OBJ/.MTL`, `.STL`, `.3DM` e `.GLB` (seleção, drag-and-drop e lote), prévia 3D + Planta + Frente (`_viewport3d_wpf.py`), estilos (*Sombreado*, *Cores consistentes*, *Texturas*, *Arestas*), rotação nos 3 eixos (`Z`/`X`/`Y`), edição de partes/materiais, ajuste PBR (50–240) e simplificação de malha (*Alto/Médio/Leve*).
+- Hospedagem em `.rft` real: Livre, Em tampo/piso, Na parede, No forro e Na face; reparo de furos na malha.
+- Exportação `.OBJ` + `.MTL` com vértices soldados + clusters transitivos de normais (`angulo_suave_deg=50.0`) promovidos para `DirectShape` sem teia de polígonos em 3D, planta 2D limpa (tracejado aéreo opcional, arcos de porta 2D), vazio de corte + comando **Furar Bancada**, conectores hidráulicos e sincronização de `Color`/`AppearanceAsset` no projeto ao recarregar.
+
+### Biblioteca AutoBIM — `lib/Snippets/_biblioteca_autobim.py` (concluído)
+- Catálogo visual unificado com miniaturas, filtros por origem/categoria, favoritos, inserção rápida e edição das famílias geradas pelo Conversor de Blocos e Gerador de Esquadrias.
+
+### Overhaul Visual e Produtividade — `lib/Snippets/_ui_theme.py` e `_produtividade_v110.py` (concluído v1.1.0)
+- **Tema compartilhado (`_ui_theme.py`)**: estilos, cards, pílulas, cabeçalho `#0F172A`, destaque `#0284C7` e barra de busca aplicados em todos os 3 lotes:
+  - **Lote 1**: **Gesso e Molduras** (`Tabicas (Pé Solto)`, `Cortineiros`, `Sancas`, `Rodameios`), **Revestimento, Rodapés e Soleiras/Peitoris**, **Piso por Ambiente** e **Paginação de Piso** (com cortes/plantas esquemáticos ao vivo e unidades padronizadas).
+  - **Lote 2**: **Estrutura de Cobertura** (corte/treliça + 3D em `_viewport3d_wpf.py`), **Pranchas Auto / Alinhar Viewports / Vistas por Ambiente** (miniatura da folha/layout).
+  - **Lote 3**: **Colorir Elementos** (paletas clicáveis com amostras), **Cotas em Corte** (diagrama visual de cotas ativas) e **Sobre e Atualizações** (`_updater.py`).
+- **Novas automações (`_produtividade_v110.py`)**: **Luminárias por Ambiente** (grade uniforme com prévia 2D usando famílias do projeto), **Cotar Luminárias** (eixos X/Y referenciados às paredes), **Planta de Forro Automática** (em `ForrosPorAmbiente`, ajustando `View Range` pela altura do forro), **Afastador de Bolhas de Nível** (ajuste automático de *elbow* em Cortes e Elevações) e **Modo "Corte Pronto"** (corte integrado com *View Template*, cotas, níveis, tags e bolhas).
+
+### Outros
+Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), auditoria/visualização (colorir, conflitos, modo fantasma, section box 3D), paredes, pisos por ambiente, forros e telhados. Painéis e pulldowns padronizados sem `&` (usando `e`). Total: **60 ferramentas** em 6 painéis.
+
+## Roadmap acordado (v1.2.0 / futuro)
+
+1. **Gerador de Escadas e Guarda-Corpos / Corrimões (v1.2.0, painel *Criação e Biblioteca*)**:
+   - **Fase 1 (100% API + `.rfa`)**: criador de tipos de escada (`StairsType` / `StairsRunType` / `StairsLandingType`, calculadora de Blondel / NBR 9077, perfis `.rfa` de degrau/nariz/espelho, materiais) e criador de corrimãos/guarda-corpos horizontais e padrão NBR 9050 (`TopRailType`, `HandRailType`, `NonContinuousRailStructure`, perfis `.rfa`, extensões e prévia 2D/3D em `_viewport3d_wpf.py`).
+   - **Fase 2**: presets de guarda-corpos com montantes verticais e vidro modular via `.rvt` auxiliar embutido (`ElementTransformUtils.CopyElements` + parametrização de altura/perfis/materiais) e modelagem direta de escadas entre níveis (`StairsEditScope`).
+2. **Futuro (pós-v1.1.0)**: expor motores do AutoBIM (esquadrias, materiais, cotas, auditoria) como ações/skills MCP para automação assistida por IA.
+
+## Agent skills
+
+As skills de engenharia e produtividade do Matt Pocock e as skills de UI/animação do Emil Kowalski estão instaladas em `.agents/skills/` (50 skills; a skill `prototype` do Emil foi renomeada para `emil-prototype` para não colidir com `prototype` do Matt).
+
+### Issue tracker
+
+GitHub Issues no repositório `alexcleyssonarq-boop/AutoBIM.extension` via `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+5 rótulos canônicos padrão (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Layout `single-context` (`GLOSSARY.md` + `docs/adr/` na raiz do repositório). See `docs/agents/domain.md`.
+
+### Fluxo automático por etapa (Matt Pocock)
+
+Acionar automaticamente a skill correspondente à etapa atual do trabalho (em caso de dúvida, consultar `ask-matt`):
+
+1. **Descoberta e alinhamento**: `grill-with-docs` (código/arquitetura com glossário e ADRs) ou `grill-me` (planos gerais), apoiadas por `grilling` e `domain-modeling`. Para pesquisas profundas em fontes primárias, usar `research`; para explorar alternativas de design, usar `prototype`.
+2. **Especificação**: `to-spec` para consolidar o alinhamento em uma spec publicada no GitHub Issues (aplicando `codebase-design` para módulos profundos). Para iniciativas grandes multi-sessão, usar `wayfinder`.
+3. **Quebra em tarefas**: `to-tickets` para decompor a spec em tickets tracer-bullet com dependências (`blocked-by`) no GitHub Issues; usar `triage` para classificar issues existentes.
+4. **Implementação e validação**: `implement` (feature/tickets na branch atual) ou `implement-spec` (spec inteira em paralelo), conduzindo `tdd` (red-green-refactor) nos pontos de teste, `diagnosing-bugs` para depuração disciplinada, `code-review` antes de commitar e `pr` para descrição de PRs.
+5. **Manutenção e continuidade**: `improve-codebase-architecture` (auditoria periódica de módulos), `retro` (melhorias do ambiente do agente) e `handoff` (passagem de contexto entre sessões).
+
+### Design, UI e Animações (Emil Kowalski)
+
+Sempre que projetar, revisar ou polir interfaces (WPF/XAML, previews HTML/web, componentes interativos ou animações), carregar proativamente as skills do Emil Kowalski em `.agents/skills/` (consultar `ask-emil` se houver dúvida):
+
+- **Design e engenharia de interface**: `emil-design-eng` (base obrigatória), `ui-research` (pesquisa de referências antes de construir), `emil-prototype` (gerar variações de UI comparáveis), `apple-design`, `pick-ui-library`, `mobile-native`.
+- **Animações e movimento**: `animate`, `choreograph`, `gestures`, `animation-performance`, `animation-vocabulary`, `find-animation-opportunities`, `remove-animations`.
+- **Revisão, polimento e robustez**: `review-animations`, `improve-animations`, `break-ui` (dados extremos), `fix-layout-shift`, `interrupt-ui`, `learn-taste` (registrar preferências em `DESIGN.md`).
