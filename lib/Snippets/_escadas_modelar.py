@@ -7,13 +7,15 @@ from Snippets._escadas_perfis import CM, transacao
 
 def dimensionar(dados, tipo):
     op = dict(dados)
-    limite = tipo.MaxRiserHeight / CM
-    minimo = tipo.MinTreadDepth / CM
+    # Remova resíduos da conversão de pés antes de comparar as faixas em cm.
+    op["desnivel"] = round(motor.numero(op.get("desnivel", 300)), 8)
+    limite = round(tipo.MaxRiserHeight / CM, 8)
+    minimo = round(tipo.MinTreadDepth / CM, 8)
     if limite <= 0:
         raise ValueError(u"Altura máxima do espelho inválida.")
     if op.get("n") is None:
         piso = None if op.get("piso") is None else motor.numero(op["piso"])
-        op["n"] = motor.sugerir_espelhos(motor.numero(op.get("desnivel", 300)), piso, limite, minimo)
+        op["n"] = motor.sugerir_espelhos(op["desnivel"], piso, limite, minimo)
     if op.get("piso") is None:
         op["piso"] = max(minimo, motor.escada(**op)["piso"])
     plano = motor.escada(**op)

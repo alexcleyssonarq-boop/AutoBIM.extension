@@ -75,7 +75,7 @@ def janela(modo):
         opcoes = (_grade([("secao", u"Seção das barras")] + list(GUARDA[6:]), 4) +
                   _dica(u"A seção vale para todas as barras. Travessas substituem a base; montantes seguem o tipo."))
         mat_corpo = _campo("mat_barra", u"Topo, corrimãos e travessas", margem=u"0,0,0,2")
-        legenda = (u"Trecho de 180 cm • cotas em cm. NBR 9050:2020. Verifique continuidade, "
+        legenda = (u"Cotas em cm. NBR 9050:2020. Verifique continuidade, "
                    u"retornos, ancoragem e proteção contra quedas no projeto.")
     conteudo = (_card(u"TIPO DO PROJETO", geral) +
                 _card(u"DIMENSIONAMENTO  ·  cm", medidas) +
@@ -245,6 +245,9 @@ def executar(modo):
         try:
             plano = ler()
             resultado = preview.imagem(plano)
+            if not esc:
+                win.FindName("lbl_previa_legenda").Text = (
+                    u"Trecho de {:g} cm • ".format(plano.get("comprimento", 180)) + legenda_inicial)
         except ValueError as erro:
             ok.IsEnabled = False
             win.FindName("img_previa").Source = None

@@ -23,11 +23,17 @@ def _perfil(uso, pontos, raio=None):
     return dict(uso=uso, pontos=pontos, raio=raio)
 
 
+def _piso_automatico(espelho):
+    return min(32, max(28, 64 - 2 * espelho))
+
+
 def sugerir_espelhos(h, piso, limite=None, minimo=0.):
+    h = float(h)
+
     # Prioriza soluções admissíveis, depois o espelho mais próximo de 17 cm.
     def custo(n):
         e = h / n
-        p = piso if piso is not None else max(minimo, min(32, max(28, 64 - 2 * e)))
+        p = piso if piso is not None else max(minimo, _piso_automatico(e))
         return (not 16 <= e <= 18, not 63 <= p + 2 * e <= 65, abs(e - 17))
     inicio = max(2, int(h / 18))
     if limite is not None:
@@ -45,7 +51,7 @@ def escada(desnivel=300, n=None, piso=None, largura=120, esp_piso=3, esp_espelho
         piso = numero(piso)
     n = sugerir_espelhos(h, piso) if n is None else numero(n, 2, 1000, True)
     e = h / n
-    p = min(32, max(28, 64 - 2 * e)) if piso is None else piso
+    p = _piso_automatico(e) if piso is None else piso
     largura = numero(largura)
     t = numero(esp_piso)
     r = numero(esp_espelho)

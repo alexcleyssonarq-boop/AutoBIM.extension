@@ -23,6 +23,13 @@ class Escadas(unittest.TestCase):
         with self.assertRaises(ValueError):
             modelo.dimensionar(dict(desnivel=288, piso=31), tipo)
 
+    def test_conversao_de_niveis(self):
+        cm = modelo.CM
+        tipo = Obj(MaxRiserHeight=18 * cm, MinTreadDepth=32 * cm, MinRunWidth=100 * cm)
+        for h in ((888 * cm - 600 * cm) / cm, 287.99999999999994):
+            p = modelo.dimensionar(dict(desnivel=h), tipo)
+            self.assertEqual((p["n"], p["avisos"]), (18, []))
+
     def test_lances(self):
         for forma in ("Reta", "L", "U"):
             p = modelo.planejar(motor.escada(desnivel=289, n=17, piso=30), forma, 1)
