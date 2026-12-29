@@ -67,9 +67,10 @@ Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `p
 ### Outros
 Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), auditoria/visualização (colorir, conflitos, modo fantasma, section box 3D), paredes, pisos por ambiente, forros e telhados. Painéis e pulldowns padronizados sem `&` (usando `e`). Total: **62 ferramentas** em 6 painéis.
 
-## Roadmap acordado (v1.2.0 / futuro)
+## Roadmap acordado (v1.1.5 / v1.2.0)
 
-1. **Gerador de Escadas e Guarda-Corpos / Corrimões (v1.2.0, painel *Criação e Biblioteca*)**:
+1. **Fechamento da v1.1.5 — melhorias atuais e validação**:
+   - **Gerador de Escadas e Guarda-Corpos / Corrimões (painel *Criação e Biblioteca*)**:
    - **Fase 1 (concluída — commit `fe359fc`, 100% API + `.rfa`)**: `lib/Snippets/_escadas*.py` com `GeradorEscadas` e `GeradorGuardaCorpos` (`StairsType` / `StairsRunType` / `StairsLandingType`, calculadora de Blondel / NBR 9077:2025, `TopRailType`, `HandRailType`, `NonContinuousRailStructure`, NBR 9050:2020, perfis `.rfa` e prévia 2D/3D em `_viewport3d_wpf.py`).
    - **Fase 2 concluída e revisada** nos commits `cbcf896` e `620462e`. Ao alterar esses fluxos, mantenha a cobertura de `tests/integration/test_escadas_fase2.py` e execute a suíte completa antes da validação no Revit.
      - **Escadas** — `_escadas_modelar.py` usa `StairsEditScope` entre níveis para reta, L e U. Normalize a conversão de pés para cm antes de calcular Blondel. Considere o espelho máximo e o piso mínimo do tipo ao sugerir a quantidade de espelhos. Mostre esses limites separadamente das dimensões calculadas. Para 288 cm de desnível e limites de 18/32 cm, espere 18 espelhos de 16 cm e piso de 32 cm.

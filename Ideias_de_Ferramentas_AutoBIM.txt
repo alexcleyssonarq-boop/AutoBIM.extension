@@ -152,7 +152,7 @@ FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (62 ferramentas / 6 paineis):
 [x] Integracao local langextract-bim + servidor MCP autobim-revit (Beta)
 
 
-2. MELHORIAS RAPIDAS NOS MODULOS ATUAIS
+2. MELHORIAS RAPIDAS NOS MODULOS ATUAIS (ALVO: v1.1.5)
 ---------------------------------------------------------------------------
 [x] Expandir SearchableCombo para outros comandos densos
     - Levar a barra de pesquisa individual acima de cada ComboBox para
@@ -167,11 +167,11 @@ FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (62 ferramentas / 6 paineis):
     - Completar a validacao da Fase 2 e testar a renderizacao da fonte
       Geist em telas 1080p sem escala HiDPI.
 [x] Enxugar Excludes do instalador (installer/AutoBIM_Setup.iss)
-    - Antes do lancamento v1.2.0, adicionar tests\*, docs\*, .venv\*,
+    - Antes do lancamento v1.1.5, adicionar tests\*, docs\*, .venv\*,
       .agents\* e .vscode\* em Excludes para manter o .exe mais leve.
 
 
-3. NOVOS COMANDOS E EVOLUCOES (PROXIMAS VERSOES)
+3. NOVOS COMANDOS E EVOLUCOES (ALVO: v1.2.0)
 ---------------------------------------------------------------------------
 [ ] Gerador de Rampas (NBR 9050:2020)
     - Reaproveitar a base de _escadas*.py: calculadora de inclinacao
