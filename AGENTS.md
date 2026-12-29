@@ -24,7 +24,7 @@ python -m py_compile "G:\Downloads\AutoBIM.extension\lib\Snippets\_materiais_gen
 python -m unittest discover -s "G:\Downloads\AutoBIM.extension\tests\integration" -p "test_*.py" -v
 ```
 
-Estado da última execução (**v1.1.0 + Fases 1 e 2 Escadas/Guarda-Corpos**): **167 de 167 testes aprovados** (com validação ao vivo no Revit 2026.5 de `Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`, tipos de escada/guarda-corpo, modelagem `Reta`/`L`/`U` e importação de presets de `GuardaCorpos2021.rvt`).
+Última execução com **Aplicar à seleção** em Guarda-Corpos e Corrimãos. **172 de 172 testes aprovados**. A validação no Revit 2026.5 inclui esquadrias (`Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`), tipos de circulação, escadas `Reta`/`L`/`U`, importação de presets e aplicação à seleção.
 
 Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `pyrevit-stubs-26`, `langextract` (`scripts/langextract_bim.py`, skill `langextract-bim`), servidor MCP `autobim-revit` via pyRevit Routes (`lib/Snippets/_routes_api.py`, `scripts/autobim_mcp_server.py`, `docs/routes-mcp.md`) e bridge MCP `codex` (`scripts/codex_mcp_server.py`).
 
@@ -76,6 +76,7 @@ Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), audit
      - **Importação** — `_escadas_presets.py` copia `AutoBIM_Vertical_01` ou `AutoBIM_Vidro_01` de `lib/Snippets/GuardaCorpos2021.rvt` via `ElementTransformUtils.CopyElements`. Verifique os nomes auxiliar e final antes da cópia. Aborte conflitos de definição e preserve os tipos existentes. Confira os retornos de `Start`, `Commit` e `Assimilate`, reverta o grupo ativo em caso de falha e feche o auxiliar sem salvar.
      - **Prévias** — ao mudar o RVT, confira os passos em `_escadas_presets.py`, a geometria 2D/3D em `_escadas_preview.py` e a legenda em `_escadas_ui.py`. A amostra metálica tem 6 módulos de 27,5 cm. A de vidro tem 2 módulos de 80 cm com montantes, painéis de 5 mm e afastamentos inferior e superior de 10 cm.
      - **Validação prática** — projetos temporários no Revit 2026.5 cobriram os cinco traçados (reta, L e U com ambos os giros), prévias, importações repetidas, conflitos e reversão após a cópia. As demais versões ainda precisam de validação prática da Fase 2.
+   - **Aplicar à seleção** — selecione os guarda-corpos no Revit antes de abrir **Guarda-Corpos e Corrimãos**. Escolha a operação, revise os IDs e tipos atuais na prévia e confirme. Em `_escadas_ui.py`, mantenha a prévia 2D/3D disponível mesmo com o botão desativado por falta de alvos. Em `_escadas_selecao.py`, aplique somente aos guarda-corpos listados e agrupe a criação do tipo e a troca das instâncias para reverter todo o lote em caso de falha. Ao alterar esse fluxo, rode `tests/integration/test_escadas_selecao.py` na suíte completa e valide confirmação, cancelamento e reversão em um projeto temporário.
 2. **Futuro (pós-v1.1.0)**: expor motores do AutoBIM (esquadrias, materiais, cotas, auditoria) como ações/skills MCP para automação assistida por IA.
 
 ## Agent skills

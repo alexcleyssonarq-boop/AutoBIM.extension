@@ -36,9 +36,16 @@ Em **Guarda-Corpos e Corrimãos**, as prévias 2D e 3D seguem o arquivo auxiliar
 
 A importação verifica o nome do tipo auxiliar e o nome escolhido para o novo tipo. Se houver definições incompatíveis, o comando cancela a cópia e preserva os tipos existentes. Se uma etapa falhar, o comando reverte a operação. A mensagem de sucesso só aparece após a confirmação do Revit.
 
+### Aplicar à seleção
+
+1. Selecione no Revit os guarda-corpos já modelados que receberão o novo tipo.
+2. Abra **Criação e Biblioteca → Guarda-Corpos e Corrimãos**, escolha **Aplicar à seleção** no campo **Operação** e configure o novo tipo.
+3. Revise a lista de guarda-corpos afetados, com o ID e o tipo atual de cada instância. A prévia também informa quantos outros elementos da seleção foram ignorados.
+4. Clique em **Aplicar à seleção** e confirme. O Revit cria o tipo e o aplica aos guarda-corpos listados. Se alguma troca falhar, o comando reverte todo o lote, incluindo a criação do tipo.
+
 ### Validação
 
-**167 de 167 testes automatizados aprovados** na suíte de integração com CPython e simulações da API do Revit. Em projetos temporários no **Revit 2026.5**, foram verificados os traçados e giros, as prévias, as importações repetidas, os conflitos de tipos e a reversão após falha. A validação prática da Fase 2 nas demais versões ainda está pendente.
+**172 de 172 testes automatizados aprovados** na suíte de integração com CPython e simulações da API do Revit. Em projetos temporários no **Revit 2026.5**, foram verificados os traçados e giros, as prévias, as importações repetidas, os conflitos de tipos e a reversão após falha. A validação também cobriu o cancelamento na confirmação e a troca de tipo apenas nos guarda-corpos listados. A validação prática da Fase 2 nas demais versões ainda está pendente.
 
 ## Requisitos
 
