@@ -154,7 +154,7 @@ FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (62 ferramentas / 6 paineis):
 
 2. MELHORIAS RAPIDAS NOS MODULOS ATUAIS
 ---------------------------------------------------------------------------
-[ ] Expandir SearchableCombo para outros comandos densos
+[x] Expandir SearchableCombo para outros comandos densos
     - Levar a barra de pesquisa individual acima de cada ComboBox para
       todos os seletores de tipos/materiais que ainda nao tem busca.
 [ ] Investigar erro pontual ao trocar estilo de paginacao no Criador de

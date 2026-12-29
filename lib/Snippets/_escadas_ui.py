@@ -128,7 +128,12 @@ def executar(modo):
         if caixa.Items.Count:
             caixa.SelectedIndex = min(indice, caixa.Items.Count - 1)
 
-    preencher("base", [nome(b) for b in bases])
+    busca_base = uis.SearchableCombo.attach_auto(
+        ctrl("base"),
+        [nome(b) for b in bases],
+        placeholder=u"Pesquisar tipo base...",
+        initial_index=0,
+    )
     preencher("acao", [u"Duplicar tipo", u"Editar selecionado"] +
               ([u"Modelar entre níveis"] if esc else [u"Aplicar à seleção"]))
     itens_mat = [u"Manter material da base"] + [nome(m) for m in materiais]
@@ -160,12 +165,13 @@ def executar(modo):
     ok = win.FindName("btn_ok")
 
     def base():
-        return bases[ctrl("base").SelectedIndex]
+        idx = busca_base.selected_index()
+        return bases[idx if 0 <= idx < len(bases) else 0]
 
     rascunho = {}
 
     def ler_tipo(sender, evento):
-        if ctrl("base").SelectedIndex < 0:
+        if busca_base.selected_index() < 0:
             return
         if ctrl("acao").SelectedIndex != 1:
             if rascunho:

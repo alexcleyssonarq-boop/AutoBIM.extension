@@ -28,6 +28,11 @@ import struct
 import zlib
 
 try:
+    import Snippets._ui_search as uis
+except Exception:
+    uis = None
+
+try:
     unicode
 except NameError:
     unicode = str
@@ -6352,12 +6357,18 @@ class CriadorMateriaisWindow(_BaseWPFWindow):
         self._aplicar_estilo_pilula(self.btn_fonte_pintar, self._modo_superficie == 3)
 
     def _popular_combos_iniciais(self):
-        self.cmb_receita_existente.Items.Clear()
-        self.cmb_receita_existente.Items.Add(u"[Criar novo material]")
         self._receitas_lista = listar_materiais_com_receita(self.doc_alvo)
-        for nm_m, _, _ in self._receitas_lista:
-            self.cmb_receita_existente.Items.Add(nm_m)
-        self.cmb_receita_existente.SelectedIndex = 0
+        itens_rec = [u"[Criar novo material]"] + [nm_m for nm_m, _, _ in self._receitas_lista]
+        if uis is not None:
+            self._sc_receita = uis.SearchableCombo.attach_auto(
+                self.cmb_receita_existente, itens_rec, placeholder=u"Pesquisar material salvo...", initial_index=0
+            )
+        else:
+            self._sc_receita = None
+            self.cmb_receita_existente.Items.Clear()
+            for nm_it in itens_rec:
+                self.cmb_receita_existente.Items.Add(nm_it)
+            self.cmb_receita_existente.SelectedIndex = 0
 
         for nm_f, _, _ in FAMILIAS_MATERIAL:
             self.cmb_familia.Items.Add(nm_f)
@@ -6415,15 +6426,28 @@ class CriadorMateriaisWindow(_BaseWPFWindow):
         self._recarregar_combo_hachuras_existentes()
 
     def _recarregar_combo_hachuras_existentes(self, selecionar_id=None):
-        self.cmb_hachura_existente.Items.Clear()
         self._hachuras_existentes = listar_hachuras_modelo_projeto(self.doc_alvo)
         idx_sel = 0
+        nomes_h = []
         for idx_h, (nm_h, id_h, _) in enumerate(self._hachuras_existentes):
-            self.cmb_hachura_existente.Items.Add(nm_h)
+            nomes_h.append(nm_h)
             if selecionar_id is not None and id_h == int(selecionar_id):
                 idx_sel = idx_h
-        if self._hachuras_existentes:
-            self.cmb_hachura_existente.SelectedIndex = idx_sel
+        if uis is not None:
+            sc_h = getattr(self, "_sc_hachura", None)
+            if sc_h is None:
+                self._sc_hachura = uis.SearchableCombo.attach_auto(
+                    self.cmb_hachura_existente, nomes_h, placeholder=u"Pesquisar hachura do projeto...", initial_index=idx_sel
+                )
+            else:
+                sc_h.set_items(nomes_h, initial_index=idx_sel)
+        else:
+            self._sc_hachura = None
+            self.cmb_hachura_existente.Items.Clear()
+            for nm_h in nomes_h:
+                self.cmb_hachura_existente.Items.Add(nm_h)
+            if self._hachuras_existentes:
+                self.cmb_hachura_existente.SelectedIndex = idx_sel
 
     def _carregar_preferencias_iniciais(self):
         pasta = unicode(self.prefs.get("pasta_saida") or _pasta_padrao_texturas())
@@ -6940,7 +6964,9 @@ class CriadorMateriaisWindow(_BaseWPFWindow):
             fonte_hach = "gerar" if idx_f_hach == 0 else ("existente" if idx_f_hach == 1 else "nenhuma")
         id_hach_ex = -1
         if fonte_hach == "existente" and self._hachuras_existentes:
-            i_he = max(0, min(len(self._hachuras_existentes) - 1, int(self.cmb_hachura_existente.SelectedIndex)))
+            sc_h = getattr(self, "_sc_hachura", None)
+            raw_he = sc_h.selected_index() if sc_h is not None else int(self.cmb_hachura_existente.SelectedIndex)
+            i_he = max(0, min(len(self._hachuras_existentes) - 1, int(raw_he)))
             id_hach_ex = self._hachuras_existentes[i_he][1]
 
         cfg = {
@@ -7348,7 +7374,8 @@ class CriadorMateriaisWindow(_BaseWPFWindow):
     def _on_receita_existente_changed(self, sender, args):
         if self._suspend_events:
             return
-        idx = int(self.cmb_receita_existente.SelectedIndex)
+        sc_r = getattr(self, "_sc_receita", None)
+        idx = int(sc_r.selected_index()) if sc_r is not None else int(self.cmb_receita_existente.SelectedIndex)
         if idx <= 0:
             self._material_editar_id = None
             self.chk_nome_auto.IsChecked = True
@@ -7858,12 +7885,16 @@ class CriadorMateriaisWindow(_BaseWPFWindow):
     def _recarregar_combo_receitas_apos_criacao(self, nome_mat_sel):
         self._suspend_events = True
         try:
-            self.cmb_receita_existente.Items.Clear()
-            self.cmb_receita_existente.Items.Add(u"[Criar novo material]")
             self._receitas_lista = listar_materiais_com_receita(self.doc_alvo)
-            for nm_m, _, _ in self._receitas_lista:
-                self.cmb_receita_existente.Items.Add(nm_m)
-            self.cmb_receita_existente.SelectedIndex = 0
+            itens_rec = [u"[Criar novo material]"] + [nm_m for nm_m, _, _ in self._receitas_lista]
+            sc_r = getattr(self, "_sc_receita", None)
+            if sc_r is not None:
+                sc_r.set_items(itens_rec, initial_index=0)
+            else:
+                self.cmb_receita_existente.Items.Clear()
+                for nm_it in itens_rec:
+                    self.cmb_receita_existente.Items.Add(nm_it)
+                self.cmb_receita_existente.SelectedIndex = 0
             self._material_editar_id = None
             self.chk_nome_auto.IsChecked = True
         finally:

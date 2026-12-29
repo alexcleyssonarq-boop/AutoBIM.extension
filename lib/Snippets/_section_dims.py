@@ -2669,9 +2669,11 @@ class CotarCorteAutoWindow(forms.WPFWindow):
             self._cb_lado.Items.Add(item)
         self._cb_lado.SelectedIndex = max(0, min(2, int(prefs.get("ca_lado", 0) or 0)))
 
-        for dt in dim_types:
-            self._cb_tipo.Items.Add(de._elem_name(dt))
-        self._cb_tipo.SelectedIndex = max(0, min(max(0, len(dim_types) - 1), int(prefs.get("ca_tipo", 0) or 0)))
+        idx_t0 = max(0, min(max(0, len(dim_types) - 1), int(prefs.get("ca_tipo", 0) or 0)))
+        self._sc_tipo = uis.SearchableCombo.attach_auto(
+            self._cb_tipo, [de._elem_name(dt) for dt in dim_types],
+            placeholder=u"Pesquisar estilo de cota...", initial_index=idx_t0,
+        )
 
         self._ck_v.IsChecked   = bool(prefs.get("ca_vert", True))
         self._ck_pd.IsChecked  = bool(prefs.get("ca_pd", True))
@@ -2704,7 +2706,7 @@ class CotarCorteAutoWindow(forms.WPFWindow):
         if not (self._ck_v.IsChecked or self._ck_pd.IsChecked or self._ck_esq.IsChecked):
             forms.alert("Marque ao menos uma opção de cota.", title="Aviso")
             return
-        idx_t = max(0, self._cb_tipo.SelectedIndex)
+        idx_t = max(0, self._sc_tipo.selected_index())
         self.resultado = {
             "ca_vert":  bool(self._ck_v.IsChecked),
             "ca_pd":    bool(self._ck_pd.IsChecked),
@@ -2963,9 +2965,11 @@ class CotarSelecaoCorteWindow(forms.WPFWindow):
             self._cb_lv.Items.Add(it)
         self._cb_lv.SelectedIndex = max(0, min(2, int(prefs.get("sc_lado_v", 0) or 0)))
 
-        for dt in dim_types:
-            self._cb_tp.Items.Add(de._elem_name(dt))
-        self._cb_tp.SelectedIndex = max(0, min(max(0, len(dim_types) - 1), int(prefs.get("sc_tipo", 0) or 0)))
+        idx_t0 = max(0, min(max(0, len(dim_types) - 1), int(prefs.get("sc_tipo", 0) or 0)))
+        self._sc_tipo = uis.SearchableCombo.attach_auto(
+            self._cb_tp, [de._elem_name(dt) for dt in dim_types],
+            placeholder=u"Pesquisar estilo de cota...", initial_index=idx_t0,
+        )
 
         self._ck_tot.IsChecked = bool(prefs.get("sc_tot", True))
         self._ck_mp.IsChecked  = bool(prefs.get("sc_mesclar_piso", True))
@@ -2995,7 +2999,7 @@ class CotarSelecaoCorteWindow(forms.WPFWindow):
         self.Close()
 
     def on_ok(self, sender, args):
-        idx_t = max(0, self._cb_tp.SelectedIndex)
+        idx_t = max(0, self._sc_tipo.selected_index())
         self.resultado = {
             "sc_tot":          bool(self._ck_tot.IsChecked),
             "sc_mesclar_piso": bool(self._ck_mp.IsChecked),

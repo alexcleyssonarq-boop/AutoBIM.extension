@@ -1454,9 +1454,10 @@ if HAS_REVIT:
                 self._cb_fil.Items.Add(it)
             self._cb_fil.SelectedIndex = max(0, min(1, int(prefs.get("cl_todas", 0) or 0)))
 
-            for n in nomes_dim:
-                self._cb_dt.Items.Add(n)
-            self._cb_dt.SelectedIndex = max(0, min(max(0, len(nomes_dim) - 1), int(prefs.get("cl_dt", 0) or 0)))
+            idx_dt = max(0, min(max(0, len(nomes_dim) - 1), int(prefs.get("cl_dt", 0) or 0)))
+            self._sc_dt = uis.SearchableCombo.attach_auto(
+                self._cb_dt, nomes_dim, placeholder=u"Pesquisar estilo de cota...", initial_index=idx_dt
+            )
 
             self._ck_x.IsChecked = bool(prefs.get("cl_x", True))
             self._ck_y.IsChecked = bool(prefs.get("cl_y", True))
@@ -1497,7 +1498,7 @@ if HAS_REVIT:
                 "eixo_y": bool(self._ck_y.IsChecked),
                 "todas_fileiras": (self._cb_fil.SelectedIndex == 1),
                 "offset_cm": max(5.0, uit.parse_float_br(self._tb_off.Text, 35.0)),
-                "dt_idx": max(0, self._cb_dt.SelectedIndex),
+                "dt_idx": max(0, self._sc_dt.selected_index()),
                 "inserir_tags": bool(self._ck_tags.IsChecked),
             }
             self.confirmado = True
@@ -1771,15 +1772,15 @@ if HAS_REVIT:
             self._ck_te = self.FindName("ck_cp_tag_esq")
             self._ck_bl = self.FindName("ck_cp_bolhas")
 
-            for n in nomes_tpl:
-                self._cb_tpl.Items.Add(n)
-            self._cb_tpl.SelectedIndex = 0
-            for n in nomes_dim:
-                self._cb_dt.Items.Add(n)
-            self._cb_dt.SelectedIndex = 0
-            for n in nomes_spot:
-                self._cb_st.Items.Add(n)
-            self._cb_st.SelectedIndex = 0
+            self._sc_tpl = uis.SearchableCombo.attach_auto(
+                self._cb_tpl, nomes_tpl, placeholder=u"Pesquisar template de vista...", initial_index=0
+            )
+            self._sc_dt = uis.SearchableCombo.attach_auto(
+                self._cb_dt, nomes_dim, placeholder=u"Pesquisar estilo de cota...", initial_index=0
+            )
+            self._sc_st = uis.SearchableCombo.attach_auto(
+                self._cb_st, nomes_spot, placeholder=u"Pesquisar cota de nível...", initial_index=0
+            )
 
             self._ck_ext.IsChecked = bool(prefs.get("cp_ext", True))
             self._ck_pd.IsChecked = bool(prefs.get("cp_pd", True))
@@ -1801,7 +1802,7 @@ if HAS_REVIT:
 
         def _render(self):
             return uit.renderizar_corte_pronto_png({
-                "usar_template": (self._cb_tpl.SelectedIndex > 0),
+                "usar_template": (self._sc_tpl.selected_index() > 0),
                 "cotas_ext": bool(self._ck_ext.IsChecked),
                 "pe_direito": bool(self._ck_pd.IsChecked),
                 "esquadrias": bool(self._ck_esq.IsChecked),
@@ -1817,13 +1818,13 @@ if HAS_REVIT:
 
         def on_ok(self, sender, args):
             self.resultado = {
-                "tpl_idx": max(0, self._cb_tpl.SelectedIndex),
+                "tpl_idx": max(0, self._sc_tpl.selected_index()),
                 "cotas_ext": bool(self._ck_ext.IsChecked),
                 "pe_direito": bool(self._ck_pd.IsChecked),
                 "esquadrias": bool(self._ck_esq.IsChecked),
-                "dt_idx": max(0, self._cb_dt.SelectedIndex),
+                "dt_idx": max(0, self._sc_dt.selected_index()),
                 "spot_nivel": bool(self._ck_sp.IsChecked),
-                "st_idx": max(0, self._cb_st.SelectedIndex),
+                "st_idx": max(0, self._sc_st.selected_index()),
                 "tag_amb": bool(self._ck_ta.IsChecked),
                 "tag_esq": bool(self._ck_te.IsChecked),
                 "bolhas": bool(self._ck_bl.IsChecked),

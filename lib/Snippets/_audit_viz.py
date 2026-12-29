@@ -24,6 +24,7 @@ from Autodesk.Revit.DB import *
 from Autodesk.Revit.UI.Selection import ObjectType
 from pyrevit import forms, script
 import Snippets._ui_theme as uit
+import Snippets._ui_search as uis
 try:
     reload(uit)
 except Exception:
@@ -799,12 +800,14 @@ class SectionBox3DWindow(forms.WPFWindow):
         self._levels = levels
         self.acao = None
 
+        nomes_rooms = []
         for r in rooms:
             pnum = r.get_Parameter(BuiltInParameter.ROOM_NUMBER)
             num = unicode(pnum.AsString()) if (pnum and pnum.AsString()) else u""
-            self.cb_room.Items.Add(u"{} - {}".format(num, _elem_name(r)) if num else _elem_name(r))
-        if rooms:
-            self.cb_room.SelectedIndex = 0
+            nomes_rooms.append(u"{} - {}".format(num, _elem_name(r)) if num else _elem_name(r))
+        self._sc_room = uis.SearchableCombo.attach_auto(
+            self.cb_room, nomes_rooms, placeholder=u"Pesquisar ambiente...", initial_index=0
+        )
 
         for lv in levels:
             self.cb_level.Items.Add(u"{} ({:.2f} m)".format(_elem_name(lv), float(lv.Elevation) * 0.3048))
@@ -836,7 +839,8 @@ class SectionBox3DWindow(forms.WPFWindow):
             self.modo = "sel"
         elif bool(self.rb_room.IsChecked):
             self.modo = "room"
-            self.room_sel = self._rooms[self.cb_room.SelectedIndex] if 0 <= self.cb_room.SelectedIndex < len(self._rooms) else None
+            idx_r = self._sc_room.selected_index()
+            self.room_sel = self._rooms[idx_r] if 0 <= idx_r < len(self._rooms) else None
         else:
             self.modo = "level"
             self.level_idx = self.cb_level.SelectedIndex
@@ -1004,20 +1008,15 @@ class ModoFantasmaWindow(forms.WPFWindow):
         self._lvls = sorted(set(_valor_criterio_elemento(documento, el, u"Nível") for el in self._todos), key=lambda s: s.lower())
         self._tipos = sorted(set(_valor_criterio_elemento(documento, el, u"Tipo / Família") for el in self._todos), key=lambda s: s.lower())
 
-        for c in self._cats:
-            self.cb_cat.Items.Add(c)
-        if self._cats:
-            self.cb_cat.SelectedIndex = 0
-
-        for l in self._lvls:
-            self.cb_lvl.Items.Add(l)
-        if self._lvls:
-            self.cb_lvl.SelectedIndex = 0
-
-        for t in self._tipos:
-            self.cb_tipo.Items.Add(t)
-        if self._tipos:
-            self.cb_tipo.SelectedIndex = 0
+        self._sc_cat = uis.SearchableCombo.attach_auto(
+            self.cb_cat, self._cats, placeholder=u"Pesquisar categoria...", initial_index=0
+        )
+        self._sc_lvl = uis.SearchableCombo.attach_auto(
+            self.cb_lvl, self._lvls, placeholder=u"Pesquisar nível...", initial_index=0
+        )
+        self._sc_tipo = uis.SearchableCombo.attach_auto(
+            self.cb_tipo, self._tipos, placeholder=u"Pesquisar tipo / família...", initial_index=0
+        )
 
         if pre_ids:
             self.rb_sel.IsChecked = True
@@ -1041,13 +1040,16 @@ class ModoFantasmaWindow(forms.WPFWindow):
             self.modo = "sel"
         elif bool(self.rb_cat.IsChecked):
             self.modo = "cat"
-            self.alvo = self._cats[self.cb_cat.SelectedIndex] if 0 <= self.cb_cat.SelectedIndex < len(self._cats) else u""
+            ic = self._sc_cat.selected_index()
+            self.alvo = self._cats[ic] if 0 <= ic < len(self._cats) else u""
         elif bool(self.rb_lvl.IsChecked):
             self.modo = "lvl"
-            self.alvo = self._lvls[self.cb_lvl.SelectedIndex] if 0 <= self.cb_lvl.SelectedIndex < len(self._lvls) else u""
+            il = self._sc_lvl.selected_index()
+            self.alvo = self._lvls[il] if 0 <= il < len(self._lvls) else u""
         else:
             self.modo = "tipo"
-            self.alvo = self._tipos[self.cb_tipo.SelectedIndex] if 0 <= self.cb_tipo.SelectedIndex < len(self._tipos) else u""
+            it = self._sc_tipo.selected_index()
+            self.alvo = self._tipos[it] if 0 <= it < len(self._tipos) else u""
         self.acao = "apply"
         self.Close()
 

@@ -138,7 +138,7 @@ class SearchableCombo(object):
                     self.count_el.Foreground = SolidColorBrush(Color.FromRgb(196, 43, 28))
                 else:
                     self.count_el.Text = u"{}/{} filtrado(s)".format(visiveis, total)
-                    self.count_el.Foreground = SolidColorBrush(Color.FromRgb(0, 120, 212))
+                    self.count_el.Foreground = SolidColorBrush(Color.FromRgb(2, 132, 199))
             else:
                 self.count_el.Text = u"{} itens".format(total) if total > 0 else u""
                 self.count_el.Foreground = SolidColorBrush(Color.FromRgb(102, 112, 133))
@@ -264,7 +264,7 @@ class SearchableCombo(object):
 
         b_border = Border()
         b_border.Background = Brushes.White
-        b_border.BorderBrush = SolidColorBrush(Color.FromRgb(200, 209, 220))
+        b_border.BorderBrush = SolidColorBrush(Color.FromRgb(203, 213, 225))
         b_border.BorderThickness = Thickness(1)
         b_border.CornerRadius = CornerRadius(4, 4, 0, 0)
         b_border.Padding = Thickness(6, 2, 4, 2)
