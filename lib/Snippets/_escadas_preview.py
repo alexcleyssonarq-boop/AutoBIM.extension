@@ -9,39 +9,44 @@ CLARO = (163, 187, 206)
 
 
 def _pecas(p):
+    lista = []
     if p["modo"] == "escada":
         for i in range(min(5, p["n"] - 1)):
             for nome, perfil in p["perfis"].items():
                 nivel = (i + 1) * p["espelho"] - (p["esp_piso"] if nome == "espelho" else 0)
                 pts = [(x + i * p["piso"], z + nivel) for x, z in perfil["pontos"]]
-                yield pts, AZUL if nome == "nariz" else CINZA if nome == "piso" else CLARO, 0, 0
+                lista.append((pts, AZUL if nome == "nariz" else CINZA if nome == "piso" else CLARO, 0, 0))
         x = min(5, p["n"] - 1) * p["piso"]
         z = (min(5, p["n"] - 1) + 1) * p["espelho"]
-        yield [(x, z), (x + 44, z), (x + 44, z - p["patamar"]), (x, z - p["patamar"])], CLARO, 0, 0
-        yield [(x, z), (x, z - p["espelho"]), (x + p["esp_espelho"], z - p["espelho"]),
-               (x + p["esp_espelho"], z)], CINZA, 0, 0
+        lista.append(([(x, z), (x + 44, z), (x + 44, z - p["patamar"]), (x, z - p["patamar"])], CLARO, 0, 0))
+        lista.append(([(x, z), (x, z - p["espelho"]), (x + p["esp_espelho"], z - p["espelho"]),
+                       (x + p["esp_espelho"], z)], CINZA, 0, 0))
     else:
         for x0, x1, z0, z1, cor in _preenchimento(p):
-            yield [(x0, z0), (x1, z0), (x1, z1), (x0, z1)], cor, 0, None
+            lista.append(([(x0, z0), (x1, z0), (x1, z1), (x0, z1)], cor, 0, None))
         barras = [(z, False) for z in [p["topo"]] + p["alturas"]]
         for z, apoio in barras + [(p["alto"], True), (p["baixo"], True)]:
             x0, x1 = (-p["inicio"], 180 + p["fim"]) if apoio else (0, 180)
             h = p["altura_secao"]
-            yield [(x0, z), (x1, z), (x1, z - h), (x0, z - h)], AZUL if apoio else CINZA, (
-                p["folga"] + p["diametro"] if apoio else 0), z
+            lista.append(([(x0, z), (x1, z), (x1, z - h), (x0, z - h)], AZUL if apoio else CINZA, (
+                p["folga"] + p["diametro"] if apoio else 0), z))
+    return lista
 
 
 def _preenchimento(p):
+    lista = []
     h = p["topo"] - p["altura_secao"]
     if p.get("preset") == "metal":
         for x in range(0, 181, 12):
-            yield x - 1.25, x + 1.25, 0, h, CINZA
+            lista.append((x - 1.25, x + 1.25, 0, h, CINZA))
     elif p.get("preset") == "vidro":
         for x in (0, 90):
-            yield x + 1, x + 89, 4, h, (132, 199, 223)
+            lista.append((x + 1, x + 89, 4, h, (132, 199, 223)))
+    return lista
 
 
 def _volumes(p):
+    lista = []
     z = 0.
     meio = p["largura"] / 2.
     for indice, (inicio, fim, n) in enumerate(p["lances"]):
@@ -51,13 +56,15 @@ def _volumes(p):
         for i in range(n - 1):
             z += p["espelho"]
             a, b = (0, meio) if dx else (meio, 0)
-            yield (min(x, x + dx) - a, max(x, x + dx) + a,
-                   min(y, y + dy) - b, max(y, y + dy) + b, z - p["espelho"], z, CINZA if i % 2 else CLARO)
+            lista.append((min(x, x + dx) - a, max(x, x + dx) + a,
+                          min(y, y + dy) - b, max(y, y + dy) + b, z - p["espelho"], z,
+                          CINZA if i % 2 else CLARO))
             x, y = x + dx, y + dy
         z += p["espelho"]
         if not indice and p["plataforma"]:
             x0, x1, y0, y1 = p["plataforma"]
-            yield x0, x1, min(y0, y1), max(y0, y1), z - p["patamar"], z, AZUL
+            lista.append((x0, x1, min(y0, y1), max(y0, y1), z - p["patamar"], z, AZUL))
+    return lista
 
 
 def cena(p):
@@ -105,12 +112,58 @@ def imagem(p):
         volumes = list(_volumes(p))
         xmin, xmax = min(v[0] for v in volumes), max(v[1] for v in volumes)
         ymin, ymax = min(v[2] for v in volumes), max(v[3] for v in volumes)
-        escala = min(360. / (xmax - xmin), 258. / (ymax - ymin))
-        buf = tema._fallback_buf(w, h)
-        for x0, x1, y0, y1, _, _, cor in volumes:
-            tema._px_rect(buf, w, h, 20 + (x0 - xmin) * escala, 20 + (ymax - y1) * escala,
-                          20 + (x1 - xmin) * escala, 20 + (ymax - y0) * escala, cor)
-        return tema._codificar_png_rgb(w, h, buf), p["layout"] + u"  ·  " + resumo(p)
+        dx = max(xmax - xmin, 1.e-6)
+        dy = max(ymax - ymin, 1.e-6)
+        escala = min(340. / dx, 238. / dy)
+        ox = (w - dx * escala) / 2.
+        oy = (h - dy * escala) / 2.
+        legenda = p["layout"] + u"  ·  " + resumo(p)
+        if not tema.HAS_SYSTEM_DRAWING:
+            buf = tema._fallback_buf(w, h)
+            for x0, x1, y0, y1, _, _, cor in volumes:
+                tema._px_rect(buf, w, h, ox + (x0 - xmin) * escala, oy + (ymax - y1) * escala,
+                              ox + (x1 - xmin) * escala, oy + (ymax - y0) * escala, cor)
+            return tema._codificar_png_rgb(w, h, buf), legenda
+        sd = tema.SD
+        bmp = sd.Bitmap(w, h)
+        g = sd.Graphics.FromImage(bmp)
+        pen_borda = sd.Pen(tema._sd_cor((51, 65, 85)), 0.8)
+        pen_eixo = sd.Pen(tema._sd_cor((15, 23, 42)), 1.6)
+        try:
+            g.Clear(tema._sd_cor((248, 250, 252)))
+            g.SmoothingMode = tema.SD2D.SmoothingMode.AntiAlias
+            for x0, x1, y0, y1, _, _, cor in volumes:
+                rx = float(ox + (x0 - xmin) * escala)
+                ry = float(oy + (ymax - y1) * escala)
+                rw = float(max((x1 - x0) * escala, 1.0))
+                rh = float(max((y1 - y0) * escala, 1.0))
+                brush = sd.SolidBrush(tema._sd_cor(cor))
+                try:
+                    g.FillRectangle(brush, rx, ry, rw, rh)
+                    g.DrawRectangle(pen_borda, rx, ry, rw, rh)
+                finally:
+                    brush.Dispose()
+            for inicio, fim, _ in p["lances"]:
+                px0 = float(ox + (inicio[0] - xmin) * escala)
+                py0 = float(oy + (ymax - inicio[1]) * escala)
+                px1 = float(ox + (fim[0] - xmin) * escala)
+                py1 = float(oy + (ymax - fim[1]) * escala)
+                g.DrawLine(pen_eixo, px0, py0, px1, py1)
+                vx, vy = px1 - px0, py1 - py0
+                comp = (vx * vx + vy * vy) ** 0.5
+                if comp > 1.0:
+                    ux, uy = vx / comp, vy / comp
+                    tam = min(8.0, comp * 0.25)
+                    p_esq = (px1 - ux * tam - uy * tam * 0.55, py1 - uy * tam + ux * tam * 0.55)
+                    p_dir = (px1 - ux * tam + uy * tam * 0.55, py1 - uy * tam - ux * tam * 0.55)
+                    g.DrawLine(pen_eixo, px1, py1, float(p_esq[0]), float(p_esq[1]))
+                    g.DrawLine(pen_eixo, px1, py1, float(p_dir[0]), float(p_dir[1]))
+            return tema._sd_bitmap_para_png_bytes(bmp), legenda
+        finally:
+            pen_eixo.Dispose()
+            pen_borda.Dispose()
+            g.Dispose()
+            bmp.Dispose()
     formas = list(_pecas(p))
     xmin = min(x for pts, _, _, _ in formas for x, z in pts)
     xmax = max(x for pts, _, _, _ in formas for x, z in pts)

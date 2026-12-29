@@ -5,74 +5,85 @@ from Snippets import _escadas_api as api
 from Snippets import _escadas_preview as preview
 from Snippets import _escadas_modelar as modelar
 from Snippets import _escadas_presets as presets
+from Snippets import _ui_search as uis
 from Snippets import _ui_theme as tema
 
 
 ESCADA = (
-    ("desnivel", u"Desnível", "300"), ("largura", u"Largura mínima", "120"),
-    ("n", u"Espelhos • quantidade", ""), ("piso", u"Piso útil", ""),
-    ("esp_piso", u"Espessura do piso", "3"), ("esp_espelho", u"Espessura do espelho", "2"),
-    ("nariz", u"Nariz • 0 para remover", "1,5"), ("patamar", u"Patamar • espessura", "15"))
+    ("desnivel", u"Desnível", "300"), ("largura", u"Largura mín.", "120"),
+    ("n", u"Espelhos (qtd.)", ""), ("piso", u"Piso útil", ""),
+    ("esp_piso", u"Esp. piso", "3"), ("esp_espelho", u"Esp. espelho", "2"),
+    ("nariz", u"Nariz (0=sem)", "1,5"), ("patamar", u"Patamar", "15"))
 GUARDA = (
-    ("topo", u"Altura do topo", "110"), ("travessas", u"Travessas • quantidade", "0"),
-    ("alto", u"Corrimão superior", "92"), ("baixo", u"Corrimão inferior", "70"),
-    ("inicio", u"Extensão inicial", "30"), ("fim", u"Extensão final", "30"),
-    ("diametro", u"Diâmetro ou largura", "4"), ("altura_secao", u"Altura da seção", "4"),
+    ("topo", u"Alt. topo", "110"), ("travessas", u"Travessas", "0"),
+    ("alto", u"Corrimão sup.", "92"), ("baixo", u"Corrimão inf.", "70"),
+    ("inicio", u"Ext. inicial", "30"), ("fim", u"Ext. final", "30"),
+    ("diametro", u"Diâm. / larg.", "4"), ("altura_secao", u"Alt. seção", "4"),
     ("folga", u"Folga livre", "4"))
 MATERIAIS = {"escada": (("piso", u"Piso e nariz"), ("espelho", u"Espelho"), ("patamar", u"Patamar")),
              "guarda": (("barra", u"Topo, corrimãos e travessas"),)}
 
 
-def _card(titulo, corpo):
-    return (u'<Border Style="{StaticResource Card}"><StackPanel>'
-            u'<TextBlock Style="{StaticResource SecTitle}" Text="' + titulo + u'"/>' +
+def _card(titulo, corpo, ultimo=False):
+    margem = u"0,0,0,0" if ultimo else u"0,0,0,6"
+    return (u'<Border Style="{StaticResource Card}" Padding="10,7" Margin="' + margem + u'"><StackPanel>'
+            u'<TextBlock Style="{StaticResource SecTitle}" Margin="0,0,0,4" Text="' + titulo + u'"/>' +
             corpo + u'</StackPanel></Border>')
 
 
-def _campo(chave, rotulo, valor=None):
-    tag = u'ComboBox' if valor is None else u'TextBox Text="{}"'.format(valor)
-    return (u'<StackPanel Margin="0,2,8,6"><TextBlock Style="{StaticResource FieldLabel}" Text="' +
-            rotulo + u'"/><' + tag + u' x:Name="ab_' + chave +
-            u'" Padding="6,4" MinHeight="28" VerticalContentAlignment="Center"/></StackPanel>')
+def _campo(chave, rotulo, valor=None, margem=u"0,0,6,4"):
+    if valor is None:
+        ctrl_xml = u'<ComboBox x:Name="ab_' + chave + u'" Height="24" Padding="5,1" VerticalContentAlignment="Center"/>'
+    else:
+        ctrl_xml = (u'<TextBox Text="' + valor + u'" x:Name="ab_' + chave +
+                    u'" Height="24" Padding="5,0" VerticalContentAlignment="Center"/>')
+    return (u'<StackPanel Margin="' + margem + u'"><TextBlock Style="{StaticResource FieldLabel}" FontSize="11" '
+            u'Margin="0,0,0,2" Text="' + rotulo + u'"/>' + ctrl_xml + u'</StackPanel>')
 
 
-def _grade(campos):
-    return u'<UniformGrid Columns="2">' + u"".join(_campo(*c) for c in campos) + u'</UniformGrid>'
+def _grade(campos, colunas=2):
+    return (u'<UniformGrid Columns="{}" Margin="0,0,-6,0">'.format(colunas) +
+            u"".join(_campo(*c) for c in campos) + u'</UniformGrid>')
 
 
 def _dica(texto):
-    return u'<TextBlock Style="{StaticResource HintLabel}" Text="' + texto + u'"/>'
+    return u'<TextBlock Style="{StaticResource HintLabel}" FontSize="10" Margin="0,1,0,0" Text="' + texto + u'"/>'
 
 
 def janela(modo):
     esc = modo == "escada"
     titulo = u"Tipos de escada" if esc else u"Guarda-corpos e corrimãos"
-    geral = _campo("base", u"Tipo de origem") + _grade([
-        ("acao", u"Operação"), ("nome", u"Nome do novo tipo", u"AutoBIM - Escada" if esc else u"AutoBIM - Guarda-corpo")])
+    geral = (_grade([("base", u"Tipo de origem"), ("acao", u"Operação")], 2) +
+             _campo("nome", u"Nome do novo tipo",
+                    u"AutoBIM - Escada" if esc else u"AutoBIM - Guarda-corpo", margem=u"0,0,0,2"))
     if esc:
-        medidas = (_grade([("layout", u"Traçado em planta"), ("giro", u"Giro do segundo lance")]) +
-                   _campo("fonte", u"Origem do desnível") +
-                   _grade([("de", u"Nível inferior"), ("ate", u"Nível superior")]) +
-                   _grade(ESCADA[:4]) +
-                   _dica(u"Deixe quantidade e piso em branco para calcular automaticamente. O desnível orienta a prévia."))
-        opcoes = _grade(ESCADA[4:]) + _dica(u"A espessura e o material do patamar valem para bases monolíticas.")
+        medidas = (_grade([("layout", u"Traçado em planta"), ("giro", u"Giro 2º lance"),
+                           ("fonte", u"Origem do desnível")], 3) +
+                   _grade([("de", u"Nível inferior"), ("ate", u"Nível superior"), ESCADA[0]], 3) +
+                   _grade(ESCADA[1:4], 3) +
+                   _dica(u"Deixe espelhos e piso em branco para calcular automaticamente."))
+        opcoes = (_grade(ESCADA[4:], 4) +
+                  _dica(u"Espessura e material do patamar valem para bases monolíticas."))
+        mat_corpo = (_grade([("mat_piso", u"Piso e nariz"), ("mat_espelho", u"Espelho")], 2) +
+                     _campo("mat_patamar", u"Patamar", margem=u"0,0,0,2"))
         legenda = (u"Amostra de até 5 pisos e patamar • cm. NBR 9077:2025 e 9050:2020. "
                    u"Confira a rota, a largura de saída e os patamares no projeto.")
     else:
-        medidas = _campo("preset", u"Preenchimento") + _grade(GUARDA[:6]) + _dica(
-            u"Corrimãos dos dois lados. Extensões com retorno ao poste.")
-        opcoes = _campo("secao", u"Seção das barras") + _grade(GUARDA[6:]) + _dica(
-            u"A seção escolhida vale para todas as barras. As travessas substituem a distribuição da base. "
-            u"Montantes seguem o tipo de origem.")
+        medidas = (_grade([("preset", u"Preenchimento"), GUARDA[0], GUARDA[1]], 3) +
+                   _grade(GUARDA[2:6], 4) +
+                   _dica(u"Corrimãos dos dois lados. Extensões com retorno ao poste."))
+        opcoes = (_grade([("secao", u"Seção das barras")] + list(GUARDA[6:]), 4) +
+                  _dica(u"A seção vale para todas as barras. Travessas substituem a base; montantes seguem o tipo."))
+        mat_corpo = _campo("mat_barra", u"Topo, corrimãos e travessas", margem=u"0,0,0,2")
         legenda = (u"Trecho de 180 cm • cotas em cm. NBR 9050:2020. Verifique continuidade, "
                    u"retornos, ancoragem e proteção contra quedas no projeto.")
     conteudo = (_card(u"TIPO DO PROJETO", geral) +
                 _card(u"DIMENSIONAMENTO  ·  cm", medidas) +
                 _card(u"PERFIS  ·  cm", opcoes) +
-                _card(u"MATERIAIS", u"".join(_campo("mat_" + k, rotulo) for k, rotulo in MATERIAIS[modo])))
+                _card(u"MATERIAIS", mat_corpo, ultimo=True))
     return tema.montar_janela_duas_colunas_xaml(
         titulo, titulo, u"Configure um tipo para usar nas ferramentas nativas do Revit.",
-        conteudo, u"Criar tipo", largura=1000, altura=760, largura_preview=417,
+        conteudo, u"Criar tipo", largura=900, altura=600, largura_preview=360,
         legenda_preview=legenda, com_3d=True)
 
 
@@ -110,8 +121,15 @@ def executar(modo):
     preencher("base", [nome(b) for b in bases])
     preencher("acao", [u"Duplicar tipo", u"Editar selecionado"] +
               ([u"Modelar entre níveis"] if esc else []))
+    itens_mat = [u"Manter material da base"] + [nome(m) for m in materiais]
+    buscas_mat = {}
     for k, _ in MATERIAIS[modo]:
-        preencher("mat_" + k, [u"Manter material da base"] + [nome(m) for m in materiais])
+        buscas_mat[k] = uis.SearchableCombo.attach_auto(
+            ctrl("mat_" + k),
+            itens_mat,
+            placeholder=u"Pesquisar material...",
+            initial_index=0,
+        )
     if esc:
         preencher("layout", [u"Reta", u"L", u"U"])
         preencher("giro", [u"Esquerda", u"Direita"])
@@ -136,13 +154,19 @@ def executar(modo):
                 for chave, texto in rascunho["campos"].items():
                     ctrl(chave).Text = texto
                 for chave, indice in rascunho["listas"].items():
-                    ctrl(chave).SelectedIndex = indice
+                    if chave.startswith("mat_"):
+                        buscas_mat[chave[4:]].set_index(indice)
+                    else:
+                        ctrl(chave).SelectedIndex = indice
                 rascunho.clear()
             return
         if not rascunho:
             listas = ["mat_" + k for k, _ in MATERIAIS[modo]]
             listas += ["fonte", "de", "ate"] if esc else ["secao"]
-            rascunho["listas"] = {k: ctrl(k).SelectedIndex for k in listas}
+            rascunho["listas"] = {
+                k: (buscas_mat[k[4:]].selected_index() if k.startswith("mat_") else ctrl(k).SelectedIndex)
+                for k in listas
+            }
             rascunho["campos"] = {k: ctrl(k).Text for k, _, _ in campos}
         valores = api.dimensoes(doc, base(), modo)
         if not esc:
@@ -153,7 +177,7 @@ def executar(modo):
                 ctrl(chave).Text = (u"{:.8g}".format(valor) if isinstance(valor, float)
                                     else unicode(valor)).replace(".", ",")
         for chave, _ in MATERIAIS[modo]:
-            ctrl("mat_" + chave).SelectedIndex = 0
+            buscas_mat[chave].set_index(0)
 
     def habilitar(sender=None, evento=None):
         editar = ctrl("acao").SelectedIndex == 1
@@ -260,8 +284,9 @@ def executar(modo):
             ids = {}
             for chave, _ in MATERIAIS[modo]:
                 campo = ctrl("mat_" + chave)
-                if campo.IsEnabled and campo.SelectedIndex > 0:
-                    ids[chave] = materiais[campo.SelectedIndex - 1].Id
+                idx = buscas_mat[chave].selected_index()
+                if campo.IsEnabled and idx > 0:
+                    ids[chave] = materiais[idx - 1].Id
             if "preset" in plano:
                 origem = presets.abrir(doc)
                 grupo = DB.TransactionGroup(doc, u"AutoBIM - Guarda-corpo")
