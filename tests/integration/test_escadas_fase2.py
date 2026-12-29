@@ -2,7 +2,7 @@
 import os
 import sys
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from types import SimpleNamespace as Obj
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../lib")))
@@ -11,6 +11,18 @@ from Snippets import _escadas_modelar as modelo, _escadas_presets as presets
 
 
 class Escadas(unittest.TestCase):
+    def test_limites_e_blondel(self):
+        cm = modelo.CM
+        tipo = Obj(MaxRiserHeight=18 * cm, MinTreadDepth=32 * cm, MinRunWidth=100 * cm)
+        p = modelo.dimensionar(dict(desnivel=288), tipo)
+        self.assertEqual((p["n"], p["passo"], p["avisos"]), (18, 64, []))
+        manual = modelo.dimensionar(dict(desnivel=288, n=17, piso=33), tipo)
+        self.assertEqual(manual["n"], 17)
+        self.assertIn(u"e ≤ 18,00  ·  p ≥ 32,00", preview.resumo(manual))
+        self.assertIn(u"Piso 33,00", preview.resumo(manual))
+        with self.assertRaises(ValueError):
+            modelo.dimensionar(dict(desnivel=288, piso=31), tipo)
+
     def test_lances(self):
         for forma in ("Reta", "L", "U"):
             p = modelo.planejar(motor.escada(desnivel=289, n=17, piso=30), forma, 1)
@@ -57,8 +69,53 @@ class Presets(unittest.TestCase):
 
     def test_conflitos(self):
         db = Mock()
-        self.assertEqual(presets.duplicados(db, ["base"]), db.DuplicateTypeAction.UseDestinationTypes)
+        self.assertEqual(presets.duplicados(db, ["base"]), db.DuplicateTypeAction.Abort)
         self.assertEqual(presets.duplicados(db, []), db.DuplicateTypeAction.UseDestinationTypes)
+
+    def test_nomes_reservados(self):
+        nome = presets.CATALOGO["metal"]
+        for nomes, final in (([nome.lower()], "Novo"), (["Novo"], "novo"), ([], nome)):
+            with self.assertRaises(ValueError):
+                presets.validar_nomes(nomes, "metal", final)
+
+    def test_modulos(self):
+        for chave, passo in (("metal", 27.5), ("vidro", 80)):
+            plano = presets.configurar(motor.guarda(), chave)
+            solidos = preview.cena(plano)["solidos_3d"]
+            pilares = [s for s in solidos if min(z for _, _, z in s["posicoes"]) == 0
+                       and s.get("alpha", 255) == 255]
+            xs = sorted(min(x for x, _, _ in s["posicoes"]) for s in pilares)
+            self.assertGreaterEqual(len(xs), 3)
+            self.assertAlmostEqual((xs[1] - xs[0]) * 100, passo)
+            if chave == "vidro":
+                paineis = [s for s in solidos if s.get("alpha") == 115]
+                self.assertEqual(len(paineis), 2)
+                xs, ys, zs = zip(*paineis[0]["posicoes"])
+                self.assertAlmostEqual(max(xs) - min(xs), 0.8)
+                self.assertAlmostEqual(max(ys) - min(ys), 0.005)
+                self.assertAlmostEqual(min(zs), 0.1)
+                self.assertAlmostEqual(max(zs), 0.96)
+
+    def test_cancelamentos(self):
+        for etapa in ("Start", "Commit", "Assimilate"):
+            db, doc, origem, aplicar = Mock(), Mock(), Mock(), Mock()
+            status = db.TransactionStatus
+            grupo = db.TransactionGroup.return_value
+            tx = db.Transaction.return_value
+            grupo.Start.return_value = status.Started
+            grupo.GetStatus.return_value = status.Started
+            tx.Start.return_value = status.Started
+            tx.Commit.return_value = status.Committed
+            grupo.Assimilate.return_value = status.Committed
+            getattr(tx if etapa == "Commit" else grupo, etapa).return_value = status.RolledBack
+            with patch.object(presets, "abrir", return_value=origem), patch.object(presets, "importar"):
+                with self.assertRaises(ValueError):
+                    presets.aplicar_preset(db, doc, "Novo", dict(preset="metal"), {}, aplicar)
+            origem.Close.assert_called_once_with(False)
+            if etapa != "Assimilate":
+                aplicar.assert_not_called()
+            if etapa == "Commit":
+                grupo.RollBack.assert_called_once()
 
     def test_selecao(self):
         nome = presets.CATALOGO["metal"]
@@ -67,6 +124,22 @@ class Presets(unittest.TestCase):
         for itens in ([], [origem, origem]):
             with self.assertRaises(ValueError):
                 presets.selecionar(itens, "metal", lambda t: t.Name)
+
+    def test_copia_incompativel(self):
+        db = Mock()
+        db.IDuplicateTypeNamesHandler = object
+        opcoes = db.CopyPasteOptions.return_value
+
+        def conflito(*args):
+            handler = opcoes.SetDuplicateTypeNamesHandler.call_args[0][0]
+            acao = handler.OnDuplicateTypeNamesFound(Obj(GetTypeIds=lambda: [42]))
+            self.assertEqual(acao, db.DuplicateTypeAction.Abort)
+            raise RuntimeError("cancelado")
+
+        db.ElementTransformUtils.CopyElements.side_effect = conflito
+        with self.assertRaisesRegex(ValueError, "mesmo nome"):
+            presets.copiar(db, Mock(), Mock(), [1])
+        opcoes.Dispose.assert_called_once()
 
     def test_copia(self):
         db, origem, destino = Mock(), Mock(), Mock()

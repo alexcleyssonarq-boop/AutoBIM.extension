@@ -5,6 +5,7 @@ from Snippets import _viewport3d_wpf as vp
 
 AZUL = (2, 132, 199)
 CINZA = (100, 116, 139)
+VIDRO = (132, 199, 223)
 CLARO = (163, 187, 206)
 
 
@@ -22,11 +23,12 @@ def _pecas(p):
         lista.append(([(x, z), (x, z - p["espelho"]), (x + p["esp_espelho"], z - p["espelho"]),
                        (x + p["esp_espelho"], z)], CINZA, 0, 0))
     else:
-        for x0, x1, z0, z1, cor in _preenchimento(p):
-            lista.append(([(x0, z0), (x1, z0), (x1, z1), (x0, z1)], cor, 0, None))
+        for x0, x1, z0, z1, cor, profundidade in _preenchimento(p):
+            lista.append(([(x0, z0), (x1, z0), (x1, z1), (x0, z1)], cor, profundidade, None))
+        comprimento = p.get("comprimento", 180)
         barras = [(z, False) for z in [p["topo"]] + p["alturas"]]
         for z, apoio in barras + [(p["alto"], True), (p["baixo"], True)]:
-            x0, x1 = (-p["inicio"], 180 + p["fim"]) if apoio else (0, 180)
+            x0, x1 = (-p["inicio"], comprimento + p["fim"]) if apoio else (0, comprimento)
             h = p["altura_secao"]
             lista.append(([(x0, z), (x1, z), (x1, z - h), (x0, z - h)], AZUL if apoio else CINZA, (
                 p["folga"] + p["diametro"] if apoio else 0), z))
@@ -35,13 +37,16 @@ def _pecas(p):
 
 def _preenchimento(p):
     lista = []
+    if "preset" not in p:
+        return lista
     h = p["topo"] - p["altura_secao"]
-    if p.get("preset") == "metal":
-        for x in range(0, 181, 12):
-            lista.append((x - 1.25, x + 1.25, 0, h, CINZA))
-    elif p.get("preset") == "vidro":
-        for x in (0, 90):
-            lista.append((x + 1, x + 89, 4, h, (132, 199, 223)))
+    vidro = p["preset"] == "vidro"
+    largura, profundidade = (1.2, 5.) if vidro else (2.5, 2.5)
+    for i in range(p["modulos"] + 1):
+        x = i * p["passo_modulo"]
+        if i and vidro:
+            lista.append((x - p["passo_modulo"], x, 10, h - 10, VIDRO, 0.5))
+        lista.append((x - largura / 2, x + largura / 2, 0, h, CINZA, profundidade))
     return lista
 
 
@@ -74,10 +79,10 @@ def cena(p):
             tema._add_caixa_3d(solidos, x0 / 100., x1 / 100., y0 / 100., y1 / 100., z0 / 100., z1 / 100., cor)
     for pts, cor, offset, z in (() if "lances" in p else _pecas(p)):
         if z is None:
-            t = 0.006 if p["preset"] == "vidro" else 0.0125
+            t = offset / 200.  # Meia profundidade em metros.
             tema._add_caixa_3d(solidos, pts[0][0] / 100., pts[1][0] / 100., -t, t,
                                pts[0][1] / 100., pts[2][1] / 100., cor)
-            if p["preset"] == "vidro":
+            if cor == VIDRO:
                 solidos[-1]["alpha"] = 115
             continue
         if p["modo"] == "escada":
@@ -96,9 +101,11 @@ def cena(p):
 
 def resumo(p):
     if p["modo"] == "escada":
+        limites = dict(p, limite_espelho=p.get("limite_espelho", p["espelho"]),
+                       minimo_piso=p.get("minimo_piso", p["piso"]))
         texto = (u"{n} espelhos de {espelho:.2f} cm  ·  Piso {piso:.2f} cm\n"
                  u"Blondel   2e + p = {passo:.2f} cm\n"
-                 u"Limites do tipo   e ≤ {espelho:.2f}  ·  p ≥ {piso:.2f} cm").format(**p)
+                 u"Limites do tipo   e ≤ {limite_espelho:.2f}  ·  p ≥ {minimo_piso:.2f} cm").format(**limites)
     else:
         texto = (u"Topo {topo:g} cm  ·  {travessas} travessas\n"
                  u"Corrimãos {alto:g} e {baixo:g} cm\nExtensões {inicio:g} / {fim:g} cm").format(**p)

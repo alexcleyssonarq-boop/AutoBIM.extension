@@ -288,27 +288,7 @@ def executar(modo):
                 if campo.IsEnabled and idx > 0:
                     ids[chave] = materiais[idx - 1].Id
             if "preset" in plano:
-                origem = presets.abrir(doc)
-                grupo = DB.TransactionGroup(doc, u"AutoBIM - Guarda-corpo")
-                try:
-                    grupo.Start()
-                    tx = DB.Transaction(doc, u"AutoBIM - Importar preenchimento")
-                    tx.Start()
-                    try:
-                        novo = presets.importar(DB, doc, origem, plano["preset"], destino)
-                        tx.Commit()
-                    except Exception:
-                        if tx.HasStarted():
-                            tx.RollBack()
-                        raise
-                    api.aplicar(DB, doc, novo, destino, plano, ids, True)
-                    grupo.Assimilate()
-                except Exception:
-                    if grupo.HasStarted():
-                        grupo.RollBack()
-                    raise
-                finally:
-                    origem.Close(False)
+                presets.aplicar_preset(DB, doc, destino, plano, ids, api.aplicar)
             else:
                 api.aplicar(DB, doc, base(), destino, plano, ids, editar)
         except Exception as erro:

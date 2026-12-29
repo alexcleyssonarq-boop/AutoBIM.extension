@@ -23,13 +23,19 @@ def _perfil(uso, pontos, raio=None):
     return dict(uso=uso, pontos=pontos, raio=raio)
 
 
-def _sugestao(h, piso):
+def sugerir_espelhos(h, piso, limite=None, minimo=0.):
     # Prioriza soluções admissíveis, depois o espelho mais próximo de 17 cm.
     def custo(n):
         e = h / n
-        p = piso if piso is not None else min(32, max(28, 64 - 2 * e))
+        p = piso if piso is not None else max(minimo, min(32, max(28, 64 - 2 * e)))
         return (not 16 <= e <= 18, not 63 <= p + 2 * e <= 65, abs(e - 17))
-    return min(range(max(2, int(h / 18)), min(1000, int(math.ceil(h / 16))) + 1), key=custo)
+    inicio = max(2, int(h / 18))
+    if limite is not None:
+        inicio = max(inicio, int(math.ceil(h / limite - 1.e-8)))
+    if inicio > 1000:
+        raise ValueError(u"O limite do tipo exigiria mais de 1000 espelhos.")
+    fim = max(inicio, int(math.ceil(h / 16)))
+    return min(range(inicio, min(1000, fim) + 1), key=custo)
 
 
 def escada(desnivel=300, n=None, piso=None, largura=120, esp_piso=3, esp_espelho=2,
@@ -37,7 +43,7 @@ def escada(desnivel=300, n=None, piso=None, largura=120, esp_piso=3, esp_espelho
     h = numero(desnivel)
     if piso is not None:
         piso = numero(piso)
-    n = _sugestao(h, piso) if n is None else numero(n, 2, 1000, True)
+    n = sugerir_espelhos(h, piso) if n is None else numero(n, 2, 1000, True)
     e = h / n
     p = min(32, max(28, 64 - 2 * e)) if piso is None else piso
     largura = numero(largura)

@@ -9,9 +9,11 @@ def dimensionar(dados, tipo):
     op = dict(dados)
     limite = tipo.MaxRiserHeight / CM
     minimo = tipo.MinTreadDepth / CM
-    previa = motor.escada(**op)
+    if limite <= 0:
+        raise ValueError(u"Altura máxima do espelho inválida.")
     if op.get("n") is None:
-        op["n"] = max(previa["n"], int(math.ceil(previa["desnivel"] / limite - 1.e-8)))
+        piso = None if op.get("piso") is None else motor.numero(op["piso"])
+        op["n"] = motor.sugerir_espelhos(motor.numero(op.get("desnivel", 300)), piso, limite, minimo)
     if op.get("piso") is None:
         op["piso"] = max(minimo, motor.escada(**op)["piso"])
     plano = motor.escada(**op)
@@ -19,7 +21,7 @@ def dimensionar(dados, tipo):
             or plano["largura"] < tipo.MinRunWidth / CM - 1.e-6):
         raise ValueError(u"Limites do tipo em cm: espelho ≤ {:.2f}, piso ≥ {:.2f}, largura ≥ {:.2f}.".format(
             limite, minimo, tipo.MinRunWidth / CM))
-    return plano
+    return dict(plano, limite_espelho=limite, minimo_piso=minimo)
 
 
 def planejar(dados, forma, giro):
