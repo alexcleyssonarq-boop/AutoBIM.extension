@@ -4,6 +4,10 @@ __pycache__/
 *$py.class
 .venv/
 
+# Ambiente local / editor / skills de agentes
+.agents/
+.vscode/
+
 # Logs e arquivos temporarios
 *.bak
 *.log
