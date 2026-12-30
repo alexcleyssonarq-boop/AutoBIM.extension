@@ -1,6 +1,6 @@
 ===========================================================================
               AUTOBIM (pyRevit) — ROTEIRO E IDEIAS DE FERRAMENTAS
-        Atualizado para a v1.1.6, com roadmap revisado da v1.2.0
+        Atualizado para a v1.1.7, com roadmap revisado da v1.2.0
 ===========================================================================
 
 RESUMO ATUAL:
@@ -10,7 +10,7 @@ RESUMO ATUAL:
     ao vivo em WPF (_ui_theme.py / _viewport3d_wpf.py).
   - Suporte local a ruff, pyrevit-stubs-26, RevitLookup, langextract-bim
     e servidor MCP autobim-revit via pyRevit Routes.
-  - 181 de 181 testes automatizados de integracao aprovados na v1.1.6.
+  - 183 de 183 testes automatizados de integracao aprovados na v1.1.7.
 
 
 FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (62 ferramentas / 6 paineis):
@@ -152,7 +152,7 @@ FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (62 ferramentas / 6 paineis):
 [x] Integracao local langextract-bim + servidor MCP autobim-revit (Beta)
 
 
-2. MELHORIAS RAPIDAS NOS MODULOS ATUAIS (v1.1.5 e v1.1.6)
+2. MELHORIAS RAPIDAS NOS MODULOS ATUAIS (v1.1.5 a v1.1.7)
 ---------------------------------------------------------------------------
 [x] Expansao e correcoes do SearchableCombo
     - Busca individual de material da tabeira e de material metalico em
@@ -205,6 +205,18 @@ FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (62 ferramentas / 6 paineis):
       salvar e modelo ativo preservado.
     - 181 testes aprovados. Release publicada no GitHub com instalador
       e confirmacao de que o atualizador da v1.1.5 detecta a v1.1.6.
+[x] Buscas e posicionamento no Modo Corte Pronto (v1.1.7)
+    - Busca independente para tipos de tag de ambiente, porta e janela.
+      Os seletores de cota linear e de nivel continuam disponiveis.
+    - Tag nova de ambiente centralizada no trecho visivel, com cota de
+      nivel abaixo. Quando possivel, a cota fica alinhada a tag existente.
+      Tags novas de porta e janela acima das esquadrias. Pisos visiveis
+      sem ambiente associado continuam recebendo cotas de nivel.
+    - No Revit 2021.2 e 2026.5.10, foram verificados os tipos escolhidos
+      e o posicionamento em cortes. A segunda execucao criou zero tags
+      e cotas de nivel. Projetos temporarios fechados sem salvar.
+    - 183 testes aprovados. Release publicada com instalador e deteccao
+      confirmada pelo atualizador da v1.1.6.
 
 
 3. ROADMAP REVISADO DA v1.2.0
