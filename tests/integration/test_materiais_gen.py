@@ -1086,6 +1086,28 @@ class TestMateriaisGen(unittest.TestCase):
                     delattr(mg, k)
             shutil.rmtree(tmpdir, ignore_errors=True)
 
+    def test_cacos_e_sem_expressao_geradora_em_sum_para_ironpython(self):
+        import re
+        mg = self.mg
+        # 1) Padrao cacos gera pecas e juntas validas (e todos os 34 padroes constroem sem erro)
+        cel_cacos = mg.construir_paginacao("cacos", 300.0, 300.0, junta_h_mm=5.0)
+        self.assertGreater(len(cel_cacos["pecas"]), 0)
+        self.assertGreater(len(cel_cacos["juntas_1linha"]), 0)
+
+        for chave, _, _ in mg.CATALOGO_PAGINACOES:
+            w_cm, h_cm, j_mm = mg.PRESETS_MEDIDA_PAGINACAO[chave]
+            cel = mg.construir_paginacao(chave, w_cm * 10.0, h_cm * 10.0, junta_h_mm=j_mm, junta_v_mm=j_mm)
+            self.assertGreater(len(cel["pecas"]), 0, "Sem pecas em: " + chave)
+
+        # 2) Garante ausencia de sum(... for ...) que falha no IronPython 2.7
+        src_path = os.path.join(LIB_DIR, "Snippets", "_materiais_gen.py")
+        with open(src_path, "r", encoding="utf-8") as f:
+            src = f.read()
+        self.assertIsNone(
+            re.search(r"\bsum\s*\([^)]*\bfor\b", src),
+            "Encontrada expressao geradora dentro de sum() em _materiais_gen.py",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

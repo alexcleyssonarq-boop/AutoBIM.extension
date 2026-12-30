@@ -357,7 +357,6 @@ def montar_janela_duas_colunas_xaml(
 </Window>""".format(
         titulo_janela=_esc_xml(titulo_janela),
         largura=int(largura),
-        altura=int(altura),
         resources=XAML_RESOURCES_AUTOBIM,
         titulo_header=_esc_xml(titulo_header),
         subtitulo_header=_esc_xml(subtitulo_header),

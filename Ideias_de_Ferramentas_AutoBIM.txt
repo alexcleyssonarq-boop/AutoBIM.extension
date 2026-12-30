@@ -164,9 +164,13 @@ FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (62 ferramentas / 6 paineis):
       selecionar uma hachura recem-importada.
     - Janelas validadas no Revit 2026.5.10 em projeto temporario fechado
       sem salvar. Modelo ativo preservado.
-[ ] Investigar erro pontual ao trocar estilo de paginacao no Criador de
-    Materiais (aguardando print/erro do Revit para reproduzir).
-[ ] Limpar avisos estaticos pre-existentes
+[x] Investigar erro pontual ao trocar estilo de paginacao no Criador de
+    Materiais
+    - Causa raiz: sum() sobre expressao geradora no padrao "cacos"
+      (IronPython 2.7 disparava "A sequencia nao contem elementos").
+    - Corrigido com soma explicita em "cacos" e em
+      _unir_intervalos_periodicos (lib/Snippets/_materiais_gen.py).
+[x] Limpar avisos estaticos pre-existentes
     - Remover parametro nao usado "altura" em montar_janela_duas_colunas_xaml
       (lib/Snippets/_ui_theme.py, F522) e "import sys" nao usado em
       scripts/bump_version.py (F401).
@@ -175,7 +179,7 @@ FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (62 ferramentas / 6 paineis):
       escada, cotas em planta, previas 2D/3D, reversao, aplicacao a
       selecao, importacao repetida e bloqueio de conflitos dos presets.
     - Projetos temporarios fechados sem salvar. Modelo ativo preservado.
-[ ] Testar a renderizacao da fonte Geist em 1080p a 100% de escala.
+[x] Testar a renderizacao da fonte Geist em 1080p a 100% de escala.
 [x] Enxugar Excludes do instalador (installer/AutoBIM_Setup.iss)
     - Antes do lancamento v1.1.5, adicionar tests\*, docs\*, .venv\*,
       .agents\* e .vscode\* em Excludes para manter o .exe mais leve.

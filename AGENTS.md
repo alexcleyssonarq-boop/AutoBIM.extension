@@ -24,7 +24,7 @@ python -m py_compile "G:\Downloads\AutoBIM.extension\lib\Snippets\_materiais_gen
 python -m unittest discover -s "G:\Downloads\AutoBIM.extension\tests\integration" -p "test_*.py" -v
 ```
 
-**179 de 179 testes automatizados aprovados**. A validação prática da Fase 2 de Escadas e Guarda-Corpos no Revit 2021, 2023 e 2025 está concluída. Os 10 cenários passaram em cada versão. No Revit 2026.5, a validação inclui as janelas com as correções do SearchableCombo, esquadrias (`Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`), tipos de circulação, escadas `Reta`/`L`/`U`, importação de presets e aplicação à seleção.
+**180 de 180 testes automatizados aprovados**. A validação prática da Fase 2 de Escadas e Guarda-Corpos no Revit 2021, 2023 e 2025 está concluída. Os 10 cenários passaram em cada versão. No Revit 2026.5, a validação inclui as janelas com as correções do SearchableCombo, esquadrias (`Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`), tipos de circulação, escadas `Reta`/`L`/`U`, importação de presets e aplicação à seleção.
 
 Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `pyrevit-stubs-26`, `langextract` (`scripts/langextract_bim.py`, skill `langextract-bim`), servidor MCP `autobim-revit` via pyRevit Routes (`lib/Snippets/_routes_api.py`, `scripts/autobim_mcp_server.py`, `docs/routes-mcp.md`) e bridge MCP `codex` (`scripts/codex_mcp_server.py`).
 
@@ -36,7 +36,7 @@ Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `p
 - **Pintar à mão**: supercélula 1×1 a 6×6, pincel com até 8 cores, clique/arraste, desfazer/limpar; hachura 2D na célula base e PBR na supercélula.
 - Coluna direita rolável: Prévia + **Fonte da Cor** (Cor sólida/Misturar, Imagens, Pintar à mão) + Repetição da peça + Cor do rejunte. **Ajustes Finos** (Borda, Relevo, Correção PBR, Se não fechar, Hachura 2D, camada do elemento) ficam na coluna esquerda.
 - Modal **"Pronto! E agora?"** após criar: Aplicar numa face (`PostableCommand.Paint`), Ver no navegador de materiais (`PostableCommand.Materials`), Criar outro.
-- Observação pendente para investigar com print/erro: usuário relatou erro pontual ao trocar o estilo de paginação no Revit (não reproduzido nos testes CPython).
+- Corrigido o erro *"A sequência não contém elementos"* ao abrir a galeria/trocar paginação no IronPython 2.7 (`sum()` com expressão geradora no padrão `cacos` e em `_unir_intervalos_periodicos`, trocados por somas explícitas).
 
 ### Gerador de Esquadrias — `lib/Snippets/_esquadrias_gen.py` e `_esquadrias_preview.py` (concluído v1.1.0)
 - **10 portas** (giro lisa/frisada/visor, pivotante, correr 1F/2F, camarão 2F/4F, balcão giro 2F, balcão correr 2F) e **21 janelas** (Correr 2F/2F Veneziana/3F/3F 2 vias laterais/4F 2 vias/4F Veneziana 2 vias/5F; Maxim-ar 1F/2F/3F/4F/Bandeira Inferior 1F; Giro 2F/Bandeira Superior 2F Veneziana/3F/4F Veneziana; Fixa 1F; Guilhotina 2F; Pivotante 1F; Oscilobatente 1F; Basculante 1F).

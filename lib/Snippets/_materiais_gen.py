@@ -2278,11 +2278,13 @@ def construir_paginacao(
                     min_area = 0.015 * cw * ch
                     ok_areas = True
                     for cand_p in (p_pos, p_neg):
-                        a2 = abs(sum(
-                            cand_p[i][0] * cand_p[(i + 1) % len(cand_p)][1]
-                            - cand_p[(i + 1) % len(cand_p)][0] * cand_p[i][1]
-                            for i in range(len(cand_p))
-                        )) * 0.5
+                        soma_area = 0.0
+                        n_pts = len(cand_p)
+                        for i in range(n_pts):
+                            x_i, y_i = cand_p[i]
+                            x_j, y_j = cand_p[(i + 1) % n_pts]
+                            soma_area += (x_i * y_j) - (x_j * y_i)
+                        a2 = abs(soma_area) * 0.5
                         if a2 < min_area:
                             ok_areas = False
                             break
@@ -2410,7 +2412,9 @@ def _fundir_intervalos_periodicos(intervalos, periodo, tol=1e-2):
         meio.append([novo_ini, novo_fim])
         unidos = meio
 
-    total = sum(iv[1] - iv[0] for iv in unidos)
+    total = 0.0
+    for iv in unidos:
+        total += iv[1] - iv[0]
     if total >= periodo - tol:
         return [(0.0, float(periodo))]
     return [(iv[0], iv[1]) for iv in unidos if (iv[1] - iv[0]) > tol]
