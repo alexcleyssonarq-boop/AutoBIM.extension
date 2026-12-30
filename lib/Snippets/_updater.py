@@ -406,6 +406,11 @@ def _copiar_arvore_mesclando(src, dst):
         else:
             if name.endswith("_settings.json") or name == "_AutoBIM_PeDireito_SP.txt":
                 continue
+            if name.lower().endswith((".ttf", ".otf", ".ttc", ".otc")) and os.path.isfile(d):
+                # O WPF pode manter a fonte embutida mapeada enquanto o Revit estiver aberto.
+                with open(s, "rb") as origem, open(d, "rb") as instalada:
+                    if origem.read() == instalada.read():
+                        continue
             shutil.copy2(s, d)
 
 

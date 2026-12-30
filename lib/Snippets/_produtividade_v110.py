@@ -780,7 +780,11 @@ def _listar_tipos_spot_elevation(doc):
     out = []
     for st in FilteredElementCollector(doc).OfClass(SpotDimensionType).ToElements():
         try:
-            if _eid_int(st.Category.Id) == int(BuiltInCategory.OST_SpotElevations):
+            style_type = getattr(st, "StyleType", None)
+            if style_type is not None:
+                if style_type == DimensionStyleType.SpotElevation:
+                    out.append(st)
+            elif st.Category is not None and _eid_int(st.Category.Id) == int(BuiltInCategory.OST_SpotElevations):
                 out.append(st)
         except Exception:
             pass

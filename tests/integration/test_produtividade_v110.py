@@ -391,6 +391,40 @@ class TestProdutividadeV110(unittest.TestCase):
                     break
             self.assertTrue(achou_inclinada, "Esperada secao inclinada na cena 3D")
 
+    def test_listar_tipos_spot_elevation_usa_style_type(self):
+        est = types.SimpleNamespace(SpotElevation=4, SpotCoordinate=5, SpotSlope=8)
+        SpotDimensionType = type("SpotDimensionType", (), {})
+        tipos = [
+            types.SimpleNamespace(Name=u"Nível Planta", StyleType=est.SpotElevation, Category=None),
+            types.SimpleNamespace(Name=u"Coordenada", StyleType=est.SpotCoordinate, Category=None),
+            types.SimpleNamespace(Name=u"Inclinação", StyleType=est.SpotSlope, Category=None),
+            types.SimpleNamespace(Name=u"Alvo (Projeto)", StyleType=est.SpotElevation, Category=None),
+        ]
+
+        class Collector:
+            def __init__(self, doc):
+                self.cls = None
+
+            def OfClass(self, cls):
+                self.cls = cls
+                return self
+
+            def ToElements(self):
+                if self.cls is SpotDimensionType:
+                    return list(tipos)
+                return []
+
+        with patch.multiple(
+            self.pv, create=True,
+            FilteredElementCollector=Collector,
+            SpotDimensionType=SpotDimensionType,
+            DimensionStyleType=est,
+            BuiltInCategory=types.SimpleNamespace(OST_SpotElevations=-2000263),
+        ):
+            resultado = self.pv._listar_tipos_spot_elevation(object())
+
+        self.assertEqual([self.pv._elem_name(st) for st in resultado], [u"Alvo (Projeto)", u"Nível Planta"])
+
 
 if __name__ == "__main__":
     unittest.main()
