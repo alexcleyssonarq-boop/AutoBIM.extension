@@ -59,7 +59,9 @@ A janela com as cotas em planta foi validada no **Revit 2026** em escadas retas,
 
 No **Revit 2021 e 2026**, importamos duas vezes os presets de montantes metálicos e vidro modular em projetos temporários que já continham tipos com os nomes originais e dimensões diferentes. O comando preservou as dimensões existentes e bloqueou a cópia quando encontrou um tipo prefixado com `AutoBIM_` e definição incompatível.
 
-Em projetos temporários no **Revit 2026.5**, também foram verificados os traçados e giros, as prévias, as importações repetidas, os conflitos de tipos e a reversão após falha. A validação cobriu o cancelamento na confirmação e a troca de tipo apenas nos guarda-corpos listados. A validação completa da Fase 2 nas demais versões segue pendente.
+A validação da **Fase 2 de Escadas e Guarda-Corpos** está concluída no **Revit 2021.2, 2023.1.90 e 2025.5.10**, com 10 cenários aprovados em cada versão. Foram verificados os traçados reto, em L e em U, ambos os giros de L e U, as cotas em planta, as prévias 2D e 3D e a reversão de uma criação inválida. Os testes de guarda-corpos cobriram a aplicação seletiva dos tipos horizontal, metálico e de vidro, a importação repetida dos presets e o bloqueio de conflitos. Os projetos temporários foram fechados sem salvar e o modelo ativo foi preservado.
+
+Em projetos temporários no **Revit 2026.5**, também foram verificados os traçados e giros, as prévias, as importações repetidas, os conflitos de tipos e a reversão após falha. A validação cobriu o cancelamento na confirmação e a troca de tipo apenas nos guarda-corpos listados.
 
 ## Requisitos
 

@@ -170,9 +170,12 @@ FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (62 ferramentas / 6 paineis):
     - Remover parametro nao usado "altura" em montar_janela_duas_colunas_xaml
       (lib/Snippets/_ui_theme.py, F522) e "import sys" nao usado em
       scripts/bump_version.py (F401).
-[ ] Validacao pratica nas demais versoes do Revit (2021, 2023 e 2025)
-    - Completar a validacao da Fase 2 e testar a renderizacao da fonte
-      Geist em telas 1080p sem escala HiDPI.
+[x] Validacao pratica da Fase 2 no Revit 2021, 2023 e 2025
+    - 10 cenarios aprovados por versao, incluindo os cinco tracados de
+      escada, cotas em planta, previas 2D/3D, reversao, aplicacao a
+      selecao, importacao repetida e bloqueio de conflitos dos presets.
+    - Projetos temporarios fechados sem salvar. Modelo ativo preservado.
+[ ] Testar a renderizacao da fonte Geist em 1080p a 100% de escala.
 [x] Enxugar Excludes do instalador (installer/AutoBIM_Setup.iss)
     - Antes do lancamento v1.1.5, adicionar tests\*, docs\*, .venv\*,
       .agents\* e .vscode\* em Excludes para manter o .exe mais leve.
