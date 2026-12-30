@@ -24,7 +24,8 @@ try:
     clr.AddReference("PresentationCore")
     from System.Collections.Generic import List
     from Autodesk.Revit.DB import *
-    from Autodesk.Revit.DB.Architecture import Room, RoomTag
+    from Autodesk.Revit.DB import BuiltInCategory
+    from Autodesk.Revit.DB.Architecture import Room
     from Autodesk.Revit.DB.Structure import StructuralType
     from pyrevit import forms, revit, script
     HAS_REVIT = True
@@ -1923,7 +1924,11 @@ def run_corte_pronto():
         t.Start()
         if op["tag_amb"]:
             rooms_tagged = set()
-            for rt in FilteredElementCollector(doc, view.Id).OfClass(RoomTag).ToElements():
+            # RoomTag is not supported by the Revit class filter.
+            room_tags = (FilteredElementCollector(doc, view.Id)
+                         .OfCategory(BuiltInCategory.OST_RoomTags)
+                         .WhereElementIsNotElementType().ToElements())
+            for rt in room_tags:
                 try:
                     rooms_tagged.add(_eid_int(rt.TaggedLocalRoomId))
                 except Exception:

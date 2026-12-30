@@ -9,6 +9,7 @@ import sys
 import types
 import unittest
 import xml.etree.ElementTree as ET
+from unittest.mock import MagicMock, Mock, patch
 
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -50,6 +51,73 @@ class TestProdutividadeV110(unittest.TestCase):
 
         cls.uit = uit
         cls.pv = pv
+
+    def test_corte_pronto_cria_tag_apenas_para_ambiente_sem_tag_na_vista(self):
+        class ViewSection:
+            Id = 10
+
+        class Room:
+            Area = 12.0
+            Location = types.SimpleNamespace(Point=types.SimpleNamespace(X=2, Y=3))
+
+            def __init__(self, room_id):
+                self.Id = types.SimpleNamespace(IntegerValue=room_id)
+
+        class RoomTag:
+            def __init__(self, room):
+                self.TaggedLocalRoomId = room.Id
+
+        existente, sem_tag = Room(21), Room(22)
+        tags = {10: [RoomTag(existente)], 11: [RoomTag(sem_tag)]}
+        categorias = types.SimpleNamespace(OST_RoomTags=-2000480, OST_Rooms=-2000160)
+
+        class Collector:
+            def __init__(self, doc, view_id=None):
+                self.view_id = view_id
+                self.category = None
+
+            def OfClass(self, cls):
+                if cls is RoomTag:
+                    raise ValueError("RoomTag is not supported by ElementClassFilter")
+                return self
+
+            def OfCategory(self, category):
+                self.category = category
+                return self
+
+            def WhereElementIsNotElementType(self):
+                return self
+
+            def ToElements(self):
+                if self.category == categorias.OST_RoomTags:
+                    return tags[self.view_id]
+                if self.category == categorias.OST_Rooms:
+                    return [existente, sem_tag]
+                return []
+
+        doc = types.SimpleNamespace(ActiveView=ViewSection(), Create=Mock())
+        win = Mock(confirmado=True, resultado={
+            "tpl_idx": 0, "cotas_ext": False, "pe_direito": False, "esquadrias": False,
+            "spot_nivel": False, "tag_amb": True, "tag_esq": False, "bolhas": False,
+        })
+        alertas = Mock()
+        section_dims = types.SimpleNamespace(_listar_tipos_cota_linear=Mock(return_value=[]))
+        with patch.multiple(
+            self.pv, create=True,
+            __revit__=types.SimpleNamespace(ActiveUIDocument=types.SimpleNamespace(Document=doc)),
+            ViewSection=ViewSection, View=object, Room=Room, RoomTag=RoomTag,
+            FilteredElementCollector=Collector, BuiltInCategory=categorias,
+            Transaction=Mock(return_value=MagicMock()),
+            CorteProntoWindow=Mock(return_value=win), forms=alertas,
+            _carregar_prefs=dict, _salvar_prefs=Mock(), _listar_tipos_spot_elevation=Mock(return_value=[]),
+            LinkElementId=lambda eid: eid, UV=lambda x, y: (x, y),
+        ), patch.dict(sys.modules, {"Snippets._section_dims": section_dims}), patch(
+            "Snippets._section_dims", section_dims, create=True,
+        ):
+            self.pv.run_corte_pronto()
+
+        doc.Create.NewRoomTag.assert_called_once_with(sem_tag.Id, (2, 3), doc.ActiveView.Id)
+        self.assertIn("Room Tags criadas: 1", alertas.alert.call_args.args[0])
 
     def test_arquivos_ironpython_e_sem_marcas_externas(self):
         caminhos = [
