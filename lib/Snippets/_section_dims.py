@@ -190,9 +190,11 @@ def _garantir_sketch_plane_secao(v):
     return sp
 
 
-def _listar_tipos_cota_linear():
+def _listar_tipos_cota_linear(documento=None):
+    if documento is None:
+        documento = doc
     res = []
-    for dt in FilteredElementCollector(doc).OfClass(DimensionType).ToElements():
+    for dt in FilteredElementCollector(documento).OfClass(DimensionType).ToElements():
         try:
             if dt.StyleType == DimensionStyleType.Linear:
                 res.append(dt)
@@ -1338,6 +1340,9 @@ class CotarPeDireitoWindow(forms.WPFWindow):
         if not (self._ck_pf.IsChecked or self._ck_fl.IsChecked or self._ck_tot.IsChecked):
             forms.alert("Marque ao menos uma opção de cota vertical.", title="Aviso")
             return
+        if self._sc_tipo.sem_selecao():
+            forms.alert(u"Selecione um estilo de cota. Ajuste ou limpe a pesquisa.")
+            return
         idx_t = max(0, self._sc_tipo.selected_index())
         self.resultado = {
             "pd_escopo": max(0, self._cb_esc.SelectedIndex),
@@ -1727,6 +1732,9 @@ class CotarEsquadriasCorteWindow(forms.WPFWindow):
     def on_ok(self, sender, args):
         if not (self._ck_jan.IsChecked or self._ck_por.IsChecked):
             forms.alert("Marque ao menos Janelas ou Portas.", title="Aviso")
+            return
+        if self._sc_tipo.sem_selecao():
+            forms.alert(u"Selecione um estilo de cota. Ajuste ou limpe a pesquisa.")
             return
         idx_t = max(0, self._sc_tipo.selected_index())
         self.resultado = {
@@ -2706,6 +2714,9 @@ class CotarCorteAutoWindow(forms.WPFWindow):
         if not (self._ck_v.IsChecked or self._ck_pd.IsChecked or self._ck_esq.IsChecked):
             forms.alert("Marque ao menos uma opção de cota.", title="Aviso")
             return
+        if self._sc_tipo.sem_selecao():
+            forms.alert(u"Selecione um estilo de cota. Ajuste ou limpe a pesquisa.")
+            return
         idx_t = max(0, self._sc_tipo.selected_index())
         self.resultado = {
             "ca_vert":  bool(self._ck_v.IsChecked),
@@ -2999,6 +3010,9 @@ class CotarSelecaoCorteWindow(forms.WPFWindow):
         self.Close()
 
     def on_ok(self, sender, args):
+        if self._sc_tipo.sem_selecao():
+            forms.alert(u"Selecione um estilo de cota. Ajuste ou limpe a pesquisa.")
+            return
         idx_t = max(0, self._sc_tipo.selected_index())
         self.resultado = {
             "sc_tot":          bool(self._ck_tot.IsChecked),

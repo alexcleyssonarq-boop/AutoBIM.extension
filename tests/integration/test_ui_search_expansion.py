@@ -190,6 +190,15 @@ class TestUISearchExpansion(unittest.TestCase):
         self.assertEqual(ctrl.selected_index(), 2)
         self.assertEqual(ctrl.selected_text(), u"Cota C")
 
+    def test_busca_sem_resultados_exige_selecao_mas_lista_vazia_aceita_padrao(self):
+        ctrl, _, tb, _, _, _ = self._criar_ctrl([u"Cota de projeto"])
+        tb.Text = u"inexistente"
+        self.assertTrue(ctrl.sem_selecao())
+        tb.Text = u"projeto"
+        self.assertFalse(ctrl.sem_selecao())
+        vazio, _, _, _, _, _ = self._criar_ctrl([])
+        self.assertFalse(vazio.sem_selecao())
+
     def test_tema_autobim_em_ui_search(self):
         path = os.path.join(LIB_DIR, "Snippets", "_ui_search.py")
         with open(path, "r", encoding="utf-8") as f:

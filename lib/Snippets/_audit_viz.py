@@ -1050,6 +1050,9 @@ class ModoFantasmaWindow(forms.WPFWindow):
             self.modo = "tipo"
             it = self._sc_tipo.selected_index()
             self.alvo = self._tipos[it] if 0 <= it < len(self._tipos) else u""
+        if self.modo != "sel" and not self.alvo:
+            forms.alert(u"Selecione um alvo. Ajuste ou limpe a pesquisa.", title=u"Modo Fantasma")
+            return
         self.acao = "apply"
         self.Close()
 

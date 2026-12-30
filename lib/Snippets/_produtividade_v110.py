@@ -1492,13 +1492,16 @@ if HAS_REVIT:
             if not (self._ck_x.IsChecked or self._ck_y.IsChecked or self._ck_tags.IsChecked):
                 forms.alert(u"Marque ao menos um eixo de cota ou a opção de Tags.")
                 return
+            if (self._ck_x.IsChecked or self._ck_y.IsChecked) and self._sc_dt.sem_selecao():
+                forms.alert(u"Selecione um estilo de cota. Ajuste ou limpe a pesquisa.")
+                return
             self.resultado = {
                 "escopo_idx": max(0, self._cb_escopo.SelectedIndex),
                 "eixo_x": bool(self._ck_x.IsChecked),
                 "eixo_y": bool(self._ck_y.IsChecked),
                 "todas_fileiras": (self._cb_fil.SelectedIndex == 1),
                 "offset_cm": max(5.0, uit.parse_float_br(self._tb_off.Text, 35.0)),
-                "dt_idx": max(0, self._sc_dt.selected_index()),
+                "dt_idx": self._sc_dt.selected_index(),
                 "inserir_tags": bool(self._ck_tags.IsChecked),
             }
             self.confirmado = True
@@ -1520,15 +1523,17 @@ def run_cotar_luminarias():
     if not win.confirmado:
         script.exit()
     op = win.resultado
-    _salvar_prefs({
+    preferencias = {
         "cl_escopo": op["escopo_idx"],
         "cl_x": op["eixo_x"],
         "cl_y": op["eixo_y"],
         "cl_todas": 1 if op["todas_fileiras"] else 0,
         "cl_off": unicode(int(round(op["offset_cm"]))),
-        "cl_dt": op["dt_idx"],
         "cl_tags": op["inserir_tags"],
-    })
+    }
+    if op["dt_idx"] >= 0:
+        preferencias["cl_dt"] = op["dt_idx"]
+    _salvar_prefs(preferencias)
 
     rooms = _selecionar_ambientes(doc, uidoc, view, op["escopo_idx"])
     lums = list(
@@ -1540,7 +1545,7 @@ def run_cotar_luminarias():
     if not lums:
         forms.alert(u"Nenhuma luminária visível encontrada nesta vista.", exitscript=True)
 
-    dim_t = dim_types[op["dt_idx"]] if dim_types and op["dt_idx"] < len(dim_types) else None
+    dim_t = dim_types[op["dt_idx"]] if 0 <= op["dt_idx"] < len(dim_types) else None
     tagged_ids = set()
     if op["inserir_tags"]:
         for tg in FilteredElementCollector(doc, view.Id).OfClass(IndependentTag).ToElements():
@@ -1817,6 +1822,15 @@ if HAS_REVIT:
             self.Close()
 
         def on_ok(self, sender, args):
+            if self._sc_tpl.sem_selecao():
+                forms.alert(u"Selecione um template ou a opção de manter o atual.")
+                return
+            if (self._ck_ext.IsChecked or self._ck_pd.IsChecked or self._ck_esq.IsChecked) and self._sc_dt.sem_selecao():
+                forms.alert(u"Selecione um estilo de cota. Ajuste ou limpe a pesquisa.")
+                return
+            if self._ck_sp.IsChecked and self._sc_st.sem_selecao():
+                forms.alert(u"Selecione um estilo de cota de nível. Ajuste ou limpe a pesquisa.")
+                return
             self.resultado = {
                 "tpl_idx": max(0, self._sc_tpl.selected_index()),
                 "cotas_ext": bool(self._ck_ext.IsChecked),
@@ -1844,7 +1858,8 @@ def run_corte_pronto():
     templates.sort(key=lambda v: unicode(v.Name).lower())
     nomes_tpl = [u"(Manter template atual)"] + [unicode(v.Name) for v in templates]
 
-    dim_types = _listar_tipos_cota_linear(doc)
+    import Snippets._section_dims as sd
+    dim_types = sd._listar_tipos_cota_linear(doc)
     nomes_dim = [_elem_name(dt) for dt in dim_types] or [u"(Padrão do projeto)"]
 
     spot_types = _listar_tipos_spot_elevation(doc)
@@ -1883,7 +1898,6 @@ def run_corte_pronto():
     # 2. Cotas em Corte (reaproveita _section_dims sem abrir dialogo)
     if op["cotas_ext"] or op["pe_direito"] or op["esquadrias"]:
         try:
-            import Snippets._section_dims as sd
             sd_prefs = sd._carregar_prefs()
             backup = dict(sd_prefs)
             sd._salvar_prefs({

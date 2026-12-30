@@ -74,6 +74,10 @@ class SearchableCombo(object):
             return self._filtered_indices[idx_cb]
         return -1
 
+    def sem_selecao(self):
+        """Indica que a lista tem itens, mas nenhum esta selecionado."""
+        return bool(self._all_items) and self.selected_index() < 0
+
     def selected_text(self):
         orig = self.selected_index()
         if 0 <= orig < len(self._all_items):

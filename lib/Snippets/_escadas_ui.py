@@ -166,13 +166,11 @@ def executar(modo):
 
     def base():
         idx = busca_base.selected_index()
-        return bases[idx if 0 <= idx < len(bases) else 0]
+        return bases[idx] if 0 <= idx < len(bases) else None
 
     rascunho = {}
 
     def ler_tipo(sender, evento):
-        if busca_base.selected_index() < 0:
-            return
         if ctrl("acao").SelectedIndex != 1:
             if rascunho:
                 for chave, texto in rascunho["campos"].items():
@@ -183,6 +181,8 @@ def executar(modo):
                     else:
                         ctrl(chave).SelectedIndex = indice
                 rascunho.clear()
+            return
+        if base() is None:
             return
         if not rascunho:
             listas = ["mat_" + k for k, _ in MATERIAIS[modo]]
@@ -224,7 +224,8 @@ def executar(modo):
             por_nivel = inserir or ctrl("fonte").SelectedIndex == 1
             ctrl("de").IsEnabled = ctrl("ate").IsEnabled = por_nivel and len(niveis) > 1
             ctrl("desnivel").IsEnabled = not por_nivel
-            pat = doc.GetElement(base().LandingType)
+            tipo_base = base()
+            pat = doc.GetElement(tipo_base.LandingType) if tipo_base is not None else None
             mono = bool(pat and pat.IsMonolithic)
             for k in ("esp_piso", "esp_espelho", "nariz", "mat_piso", "mat_espelho"):
                 ctrl(k).IsEnabled = not inserir
@@ -244,6 +245,11 @@ def executar(modo):
     legenda_inicial = win.FindName("lbl_previa_legenda").Text
 
     def ler():
+        if (esc or ctrl("preset").SelectedIndex <= 0) and base() is None:
+            raise ValueError(u"Selecione um tipo de origem. Ajuste ou limpe a pesquisa.")
+        for chave, _ in MATERIAIS[modo]:
+            if ctrl("mat_" + chave).IsEnabled and buscas_mat[chave].sem_selecao():
+                raise ValueError(u"Selecione um material ou a opção de manter o material da base.")
         dados = {k: ctrl(k).Text for k, _, _ in campos}
         if esc:
             inserir = ctrl("acao").SelectedIndex == 2

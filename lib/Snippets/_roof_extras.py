@@ -889,6 +889,8 @@ if HAS_REVIT:
         def AllowReference(self, ref, pt):
             return True
 
+    import Snippets._ui_search as uis
+
     class CalhasRufosWindow(object):
         def __init__(self, prefs):
             self.window = XamlReader.Parse(XAML_CALHAS)
@@ -949,17 +951,19 @@ if HAS_REVIT:
                 self._cb_tab_bordas.Items.Add(item)
             self._cb_tab_bordas.SelectedIndex = int(prefs.get("cr_tab_bordas", 0))
 
-            for item in (u"Madeira (Cedrinho / Telhado)", u"Metálica (Mesmo material dos Rufos)"):
-                self._cb_tab_mat.Items.Add(item)
-            self._cb_tab_mat.SelectedIndex = int(prefs.get("cr_tab_mat", 0))
+            self._sc_tab_mat = uis.SearchableCombo.attach_auto(
+                self._cb_tab_mat, (u"Madeira (Cedrinho / Telhado)", u"Metálica (Mesmo material dos Rufos)"),
+                placeholder=u"Pesquisar material da tabeira...", initial_index=int(prefs.get("cr_tab_mat", 0)),
+            )
 
             for item in (u"Auto-detectar platibandas junto ao telhado", u"Selecionar paredes de platibanda manualmente"):
                 self._cb_plat_modo.Items.Add(item)
             self._cb_plat_modo.SelectedIndex = int(prefs.get("cr_plat_modo", 0))
 
-            for item in (u"Aço Galvanizado", u"Chapa Pintada Branco", u"Chapa Pintada Grafite", u"Alumínio Natural"):
-                self._cb_mat_metal.Items.Add(item)
-            self._cb_mat_metal.SelectedIndex = int(prefs.get("cr_mat_metal", 0))
+            self._sc_mat_metal = uis.SearchableCombo.attach_auto(
+                self._cb_mat_metal, (u"Aço Galvanizado", u"Chapa Pintada Branco", u"Chapa Pintada Grafite", u"Alumínio Natural"),
+                placeholder=u"Pesquisar material metálico...", initial_index=int(prefs.get("cr_mat_metal", 0)),
+            )
 
             for item in (u"Telhados (OST_Roofs)", u"Modelos Genéricos (OST_GenericModel)"):
                 self._cb_cat_revit.Items.Add(item)
@@ -1016,6 +1020,16 @@ if HAS_REVIT:
                 forms.alert(u"Marque pelo menos um elemento (Calha, Tabeira ou Rufo).")
                 return
 
+            tab_mat = self._sc_tab_mat.selected_index()
+            mat_metal = self._sc_mat_metal.selected_index()
+            if self._ck_tabeira.IsChecked and tab_mat < 0:
+                forms.alert(u"Selecione um material para a tabeira. Ajuste ou limpe a pesquisa.")
+                return
+            usa_metal = (self._ck_calha.IsChecked or self._ck_rufo_capa.IsChecked or
+                         self._ck_rufo_encosto.IsChecked or (self._ck_tabeira.IsChecked and tab_mat == 1))
+            if usa_metal and mat_metal < 0:
+                forms.alert(u"Selecione um material metálico. Ajuste ou limpe a pesquisa.")
+                return
             self.resultado = {
                 "cr_escopo": max(0, int(self._cb_escopo.SelectedIndex)),
                 "cr_calha": bool(self._ck_calha.IsChecked),
@@ -1027,7 +1041,7 @@ if HAS_REVIT:
                 "cr_calha_dz": _parse_float(self._tb_calha_dz.Text, -2.0),
                 "cr_tabeira": bool(self._ck_tabeira.IsChecked),
                 "cr_tab_bordas": max(0, int(self._cb_tab_bordas.SelectedIndex)),
-                "cr_tab_mat": max(0, int(self._cb_tab_mat.SelectedIndex)),
+                "cr_tab_mat": tab_mat,
                 "cr_tab_h": max(5.0, _parse_float(self._tb_tab_h.Text, 20.0)),
                 "cr_tab_esp": max(0.8, _parse_float(self._tb_tab_esp.Text, 2.5)),
                 "cr_tab_dz": _parse_float(self._tb_tab_dz.Text, 0.0),
@@ -1041,7 +1055,7 @@ if HAS_REVIT:
                 "cr_enc_v": max(3.0, _parse_float(self._tb_enc_v.Text, 15.0)),
                 "cr_enc_h": max(3.0, _parse_float(self._tb_enc_h.Text, 12.0)),
                 "cr_enc_dobra": max(0.0, _parse_float(self._tb_enc_dobra.Text, 1.5)),
-                "cr_mat_metal": max(0, int(self._cb_mat_metal.SelectedIndex)),
+                "cr_mat_metal": mat_metal,
                 "cr_cat_revit": max(0, int(self._cb_cat_revit.SelectedIndex)),
                 "cr_grp": max(0, int(self._cb_grp.SelectedIndex)),
             }
@@ -1550,7 +1564,11 @@ def run_calhas_rufos_tabeiras():
         script.exit()
 
     op = win.resultado
-    salvar_preferencias(op)
+    preferencias = dict(op)
+    for chave in ("cr_tab_mat", "cr_mat_metal"):
+        if preferencias[chave] < 0:
+            del preferencias[chave]
+    salvar_preferencias(preferencias)
 
     roofs = _selecionar_telhados_calhas(op["cr_escopo"])
 
@@ -1585,8 +1603,10 @@ def run_calhas_rufos_tabeiras():
         tg.Start()
         with Transaction(doc, "Modelar Calhas, Rufos e Tabeiras") as t:
             t.Start()
-            mat_metal = _obter_material_metalico(op["cr_mat_metal"])
-            mat_tab = _obter_material_tabeira(op["cr_tab_mat"], mat_metal)
+            usa_metal = (op["cr_calha"] or op["cr_rufo_capa"] or op["cr_rufo_encosto"] or
+                         (op["cr_tabeira"] and op["cr_tab_mat"] == 1))
+            mat_metal = _obter_material_metalico(op["cr_mat_metal"]) if usa_metal else None
+            mat_tab = _obter_material_tabeira(op["cr_tab_mat"], mat_metal) if op["cr_tabeira"] else None
 
             walls_near = _coletar_paredes_proximas_telhados(roofs)
 

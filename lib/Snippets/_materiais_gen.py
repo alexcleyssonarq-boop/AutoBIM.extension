@@ -6440,6 +6440,8 @@ class CriadorMateriaisWindow(_BaseWPFWindow):
                     self.cmb_hachura_existente, nomes_h, placeholder=u"Pesquisar hachura do projeto...", initial_index=idx_sel
                 )
             else:
+                if selecionar_id is not None:
+                    sc_h.search_box.Text = u""
                 sc_h.set_items(nomes_h, initial_index=idx_sel)
         else:
             self._sc_hachura = None
@@ -6966,8 +6968,8 @@ class CriadorMateriaisWindow(_BaseWPFWindow):
         if fonte_hach == "existente" and self._hachuras_existentes:
             sc_h = getattr(self, "_sc_hachura", None)
             raw_he = sc_h.selected_index() if sc_h is not None else int(self.cmb_hachura_existente.SelectedIndex)
-            i_he = max(0, min(len(self._hachuras_existentes) - 1, int(raw_he)))
-            id_hach_ex = self._hachuras_existentes[i_he][1]
+            if 0 <= raw_he < len(self._hachuras_existentes):
+                id_hach_ex = self._hachuras_existentes[raw_he][1]
 
         cfg = {
             "material_editar_id": self._material_editar_id,
@@ -7376,7 +7378,9 @@ class CriadorMateriaisWindow(_BaseWPFWindow):
             return
         sc_r = getattr(self, "_sc_receita", None)
         idx = int(sc_r.selected_index()) if sc_r is not None else int(self.cmb_receita_existente.SelectedIndex)
-        if idx <= 0:
+        if idx < 0:
+            return
+        if idx == 0:
             self._material_editar_id = None
             self.chk_nome_auto.IsChecked = True
             self._atualizar_nome_automatico()
@@ -7889,6 +7893,7 @@ class CriadorMateriaisWindow(_BaseWPFWindow):
             itens_rec = [u"[Criar novo material]"] + [nm_m for nm_m, _, _ in self._receitas_lista]
             sc_r = getattr(self, "_sc_receita", None)
             if sc_r is not None:
+                sc_r.search_box.Text = u""
                 sc_r.set_items(itens_rec, initial_index=0)
             else:
                 self.cmb_receita_existente.Items.Clear()
@@ -7931,7 +7936,14 @@ class CriadorMateriaisWindow(_BaseWPFWindow):
             )
 
     def _finalizar_confirmacao(self, acao):
+        sc_r = getattr(self, "_sc_receita", None)
+        if acao == "material" and sc_r is not None and sc_r.sem_selecao():
+            forms.alert(u"Selecione uma receita ou a opção de criar novo material.")
+            return
         cfg = self._coletar_config_atual()
+        if acao == "material" and cfg["fonte_hachura"] == "existente" and cfg["hachura_existente_id"] < 0:
+            forms.alert(u"Selecione uma hachura existente ou escolha outra fonte de hachura.")
+            return
         if cfg["modo_superficie"] == 2 and not cfg["fotos_caminhos"]:
             forms.alert(
                 u"Selecione ao menos 1 foto da peça (JPG/PNG) na Fonte da Cor ou altere para Cor sólida.",
