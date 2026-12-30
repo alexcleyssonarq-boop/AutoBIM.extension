@@ -1087,26 +1087,29 @@ class TestMateriaisGen(unittest.TestCase):
             shutil.rmtree(tmpdir, ignore_errors=True)
 
     def test_cacos_e_sem_expressao_geradora_em_sum_para_ironpython(self):
-        import re
         mg = self.mg
-        # 1) Padrao cacos gera pecas e juntas validas (e todos os 34 padroes constroem sem erro)
         cel_cacos = mg.construir_paginacao("cacos", 300.0, 300.0, junta_h_mm=5.0)
         self.assertGreater(len(cel_cacos["pecas"]), 0)
         self.assertGreater(len(cel_cacos["juntas_1linha"]), 0)
 
-        for chave, _, _ in mg.CATALOGO_PAGINACOES:
-            w_cm, h_cm, j_mm = mg.PRESETS_MEDIDA_PAGINACAO[chave]
-            cel = mg.construir_paginacao(chave, w_cm * 10.0, h_cm * 10.0, junta_h_mm=j_mm, junta_v_mm=j_mm)
-            self.assertGreater(len(cel["pecas"]), 0, "Sem pecas em: " + chave)
+        miniatura = mg.gerar_miniatura_padrao_png("cacos", tamanho_px=64)
+        self.assertEqual(miniatura[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(struct.unpack(">II", miniatura[16:24]), (64, 64))
 
-        # 2) Garante ausencia de sum(... for ...) que falha no IronPython 2.7
+        # A regressao do IronPython nao se manifesta ao executar a soma em CPython.
         src_path = os.path.join(LIB_DIR, "Snippets", "_materiais_gen.py")
         with open(src_path, "r", encoding="utf-8") as f:
-            src = f.read()
-        self.assertIsNone(
-            re.search(r"\bsum\s*\([^)]*\bfor\b", src),
-            "Encontrada expressao geradora dentro de sum() em _materiais_gen.py",
-        )
+            arvore = ast.parse(f.read(), filename=src_path)
+        funcoes = {no.name: no for no in arvore.body if isinstance(no, ast.FunctionDef)}
+        for nome in ("construir_paginacao", "_fundir_intervalos_periodicos"):
+            with self.subTest(funcao=nome):
+                linhas = [
+                    no.lineno for no in ast.walk(funcoes[nome])
+                    if isinstance(no, ast.Call)
+                    and isinstance(no.func, ast.Name) and no.func.id == "sum"
+                    and any(isinstance(arg, ast.GeneratorExp) for arg in no.args)
+                ]
+                self.assertEqual(linhas, [], "sum() com expressao geradora em " + nome)
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ RESUMO ATUAL:
     ao vivo em WPF (_ui_theme.py / _viewport3d_wpf.py).
   - Suporte local a ruff, pyrevit-stubs-26, RevitLookup, langextract-bim
     e servidor MCP autobim-revit via pyRevit Routes.
-  - 179 de 179 testes automatizados de integracao aprovados.
+  - 180 de 180 testes automatizados de integracao aprovados.
 
 
 FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (62 ferramentas / 6 paineis):
@@ -169,7 +169,10 @@ FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (62 ferramentas / 6 paineis):
     - Causa raiz: sum() sobre expressao geradora no padrao "cacos"
       (IronPython 2.7 disparava "A sequencia nao contem elementos").
     - Corrigido com soma explicita em "cacos" e em
-      _unir_intervalos_periodicos (lib/Snippets/_materiais_gen.py).
+      _fundir_intervalos_periodicos (lib/Snippets/_materiais_gen.py).
+    - No Revit 2021.2 e 2026.5.10, passaram 136 casos por versao
+      (34 padroes em quatro modos de previa). Projetos temporarios fechados
+      sem salvar. Modelo ativo preservado.
 [x] Limpar avisos estaticos pre-existentes
     - Remover parametro nao usado "altura" em montar_janela_duas_colunas_xaml
       (lib/Snippets/_ui_theme.py, F522) e "import sys" nao usado em

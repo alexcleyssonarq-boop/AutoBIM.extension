@@ -36,7 +36,7 @@ Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `p
 - **Pintar à mão**: supercélula 1×1 a 6×6, pincel com até 8 cores, clique/arraste, desfazer/limpar; hachura 2D na célula base e PBR na supercélula.
 - Coluna direita rolável: Prévia + **Fonte da Cor** (Cor sólida/Misturar, Imagens, Pintar à mão) + Repetição da peça + Cor do rejunte. **Ajustes Finos** (Borda, Relevo, Correção PBR, Se não fechar, Hachura 2D, camada do elemento) ficam na coluna esquerda.
 - Modal **"Pronto! E agora?"** após criar: Aplicar numa face (`PostableCommand.Paint`), Ver no navegador de materiais (`PostableCommand.Materials`), Criar outro.
-- Corrigido o erro *"A sequência não contém elementos"* ao abrir a galeria/trocar paginação no IronPython 2.7 (`sum()` com expressão geradora no padrão `cacos` e em `_unir_intervalos_periodicos`, trocados por somas explícitas).
+- Corrigido o erro *"A sequência não contém elementos"* ao abrir a galeria ou trocar a paginação no IronPython 2.7. O padrão `cacos` e a função `_fundir_intervalos_periodicos` usam somas explícitas. No Revit 2021.2 e 2026.5.10, passaram os 136 casos por versão, com 34 padrões em quatro modos de prévia. Os projetos temporários foram fechados sem salvar e o modelo ativo foi preservado.
 
 ### Gerador de Esquadrias — `lib/Snippets/_esquadrias_gen.py` e `_esquadrias_preview.py` (concluído v1.1.0)
 - **10 portas** (giro lisa/frisada/visor, pivotante, correr 1F/2F, camarão 2F/4F, balcão giro 2F, balcão correr 2F) e **21 janelas** (Correr 2F/2F Veneziana/3F/3F 2 vias laterais/4F 2 vias/4F Veneziana 2 vias/5F; Maxim-ar 1F/2F/3F/4F/Bandeira Inferior 1F; Giro 2F/Bandeira Superior 2F Veneziana/3F/4F Veneziana; Fixa 1F; Guilhotina 2F; Pivotante 1F; Oscilobatente 1F; Basculante 1F).
