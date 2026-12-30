@@ -1,6 +1,6 @@
 ===========================================================================
               AUTOBIM (pyRevit) — ROTEIRO E IDEIAS DE FERRAMENTAS
-        Atualizado em: v1.1.0 + Escadas/Guarda-Corpos (Fases 1 e 2)
+        Atualizado para a v1.1.6, com roadmap revisado da v1.2.0
 ===========================================================================
 
 RESUMO ATUAL:
@@ -10,7 +10,7 @@ RESUMO ATUAL:
     ao vivo em WPF (_ui_theme.py / _viewport3d_wpf.py).
   - Suporte local a ruff, pyrevit-stubs-26, RevitLookup, langextract-bim
     e servidor MCP autobim-revit via pyRevit Routes.
-  - 180 de 180 testes automatizados de integracao aprovados.
+  - 181 de 181 testes automatizados de integracao aprovados na v1.1.6.
 
 
 FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (62 ferramentas / 6 paineis):
@@ -152,7 +152,7 @@ FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (62 ferramentas / 6 paineis):
 [x] Integracao local langextract-bim + servidor MCP autobim-revit (Beta)
 
 
-2. MELHORIAS RAPIDAS NOS MODULOS ATUAIS (ALVO: v1.1.5)
+2. MELHORIAS RAPIDAS NOS MODULOS ATUAIS (v1.1.5 e v1.1.6)
 ---------------------------------------------------------------------------
 [x] Expansao e correcoes do SearchableCombo
     - Busca individual de material da tabeira e de material metalico em
@@ -196,32 +196,79 @@ FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (62 ferramentas / 6 paineis):
     - Executar o .exe em VM ou perfil Windows descartavel com Revit e
       pyRevit. Abrir o Revit e confirmar a exibicao automatica da aba
       AutoBIM.
+[x] Hotfix v1.1.6 do Modo Corte Pronto
+    - Buscar as tags de ambiente da vista ativa pela categoria
+      OST_RoomTags. O filtro de classe do Revit rejeita RoomTag.
+    - No Revit 2021.2 e 2026.5.10, o teste em cortes de projetos
+      temporarios preservou a tag existente, criou a que faltava e
+      criou zero tags na segunda execucao. Projetos fechados sem
+      salvar e modelo ativo preservado.
+    - 181 testes aprovados. Release publicada no GitHub com instalador
+      e confirmacao de que o atualizador da v1.1.5 detecta a v1.1.6.
 
 
-3. NOVOS COMANDOS E EVOLUCOES (ALVO: v1.2.0)
+3. ROADMAP REVISADO DA v1.2.0
 ---------------------------------------------------------------------------
-[ ] Gerador de Rampas (NBR 9050:2020)
-    - Reaproveitar a base de _escadas*.py: calculadora de inclinacao
-      (i <= 8,33%), patamares a cada 1,50 m de desnivel, guias de
-      balizamento e corrimaos duplos com previa 2D/3D ao vivo.
-[ ] Extrator de Memorial Descritivo (langextract-bim na UI do Revit)
-    - Ler arquivos .txt/.pdf de memoriais e especificacoes tecnicas,
-      gerar tabela revisavel de acabamentos por ambiente com fonte
-      rastreada e conectar ao Criador de Materiais / Piso / Revestimento.
-[ ] Catalogo Online da Biblioteca AutoBIM (Supabase)
-    - Publicar e sincronizar metadados e miniaturas das familias geradas
-      pelo Conversor de Blocos e Gerador de Esquadrias, com busca por
-      categoria e download sob demanda.
-[ ] Acoes MCP dos Motores Principais (autobim-revit)
-    - Expor criacao de esquadrias, materiais, cotas e auditoria rapida
-      como acoes/skills MCP para automacao assistida por IA.
-[ ] Caimento / Rebaixo Automatico em Areas Molhadas (SlabShape)
-    - Aplica rebaixo e inclinacao automatica no piso ate o ponto/ralo
-      clicado ou linha do box sem editar subelementos manualmente.
-[ ] Paginacao de Revestimento em Paredes
-    - Equivalente a Paginacao de Piso para elevacoes internas: alinha a
-      hachura pelo piso, teto, canto esquerdo/direito ou eixo da parede.
+ENTREGAS PRIORITARIAS (em ordem)
+
+[ ] 1. Clonar Acabamentos entre Ambientes (primeira entrega)
+    - Selecionar um ambiente modelo e os destinos. Reaplicar a receita
+      de piso, rodape, revestimento e forro conforme a geometria de cada
+      destino.
+    - Antes de confirmar, mostrar por ambiente e categoria o que sera
+      criado, atualizado ou ignorado. Preservar os acabamentos existentes
+      por padrao. A substituicao exige escolha explicita.
+
+[ ] 2. Paginacao de Revestimento em Paredes
+    - Comecar por paredes planas e padroes de modelo, com alinhamento
+      pelo piso acabado, canto esquerdo/direito ou eixo da parede.
+    - Evoluir para continuidade entre paredes e tratamento de nichos.
+
+[ ] 3. Caimento Automatico em Areas Molhadas (SlabShape)
+    - Comecar por um piso de acabamento independente, um ralo pontual
+      e previa das cotas antes de aplicar.
+    - Tratar ralo linear e rebaixo da laje em etapas posteriores.
+
+DEMAIS FRENTES (escopo inicial)
+
+[ ] Presets Locais de Acabamento / Perfil do Escritorio
+    - Salvar a receita de acabamentos e reaplica-la em outro projeto.
+      Usar o preset como primeiro conteudo do perfil. Ampliar depois a
+      exportacao/importacao para outras preferencias locais.
+
 [ ] Cortar Revestimento / Gesso em Aberturas e Nichos
-    - Resolve recortes de paredes de revestimento sobrepostas quando a
-      esquadria nao corta automaticamente ambas as paredes.
+    - Comecar por portas e janelas existentes em paredes sobrepostas.
+      Apos validar esses recortes, evoluir para nichos e para o Gerador
+      de Nichos Parametricos, reaproveitando a base de esquadrias.
+
+[ ] Gerador de Rampas (NBR 9050:2020)
+    - Comecar pela calculadora e pela previa em planta do espaco
+      ocupado, reaproveitando o fluxo de Escadas.
+    - Pela Tabela 4, o desnivel maximo por segmento e de 1,50 m a 5%,
+      1,00 m acima de 5% ate 6,25% e 0,80 m acima de 6,25% ate
+      8,33%, com maximo de 15 segmentos nessa ultima faixa.
+    - Evoluir para modelagem direta com patamares, guias de balizamento,
+      corrimaos duplos e previa 2D/3D.
+
+[ ] Extrator de Memorial Descritivo (langextract-bim na UI do Revit)
+    - Ler .txt/.pdf e gerar uma tabela revisavel de acabamentos por
+      ambiente com referencia ao trecho de origem. Conectar a tabela
+      ao fluxo de acabamentos usado na clonagem e aos comandos de
+      Criador de Materiais, Piso e Revestimento.
+
+[ ] Diagnostico e Limpeza Rapida do Modelo
+    - Listar vistas fora de prancha, DWGs importados, familias pesadas
+      e avisos repetidos, com selecao dos elementos encontrados.
+    - Adicionar limpeza em lote apos validar os criterios em projetos reais.
+
+[ ] Acoes MCP dos Motores Principais (autobim-revit)
+    - Comecar por consulta e previa para esquadrias, materiais, cotas
+      e auditoria. Evoluir depois para acoes que alterem o modelo.
+
+CICLO POSTERIOR COM ESCOPO PROPRIO
+
+[ ] Catalogo Online da Biblioteca AutoBIM (Supabase)
+    - Definir sincronizacao e permissoes antes de publicar metadados e
+      miniaturas das familias geradas pelo Conversor de Blocos e pelo
+      Gerador de Esquadrias. Incluir busca e download sob demanda.
 ===========================================================================

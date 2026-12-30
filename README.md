@@ -33,6 +33,12 @@ Conjunto com **62 ferramentas automatizadas** divididas em 6 painéis no Revit (
 
 ---
 
+## Hotfix v1.1.6
+
+O **Modo Corte Pronto** voltou a identificar as tags de ambiente no corte ou na elevação ativa. No **Revit 2021.2 e 2026.5.10**, o teste em cortes de projetos temporários preservou a tag existente, criou a que faltava e não gerou duplicatas na segunda execução. Os projetos foram fechados sem salvar. **181 testes automatizados passaram.**
+
+Quem já usa a v1.1.5 pode abrir **Sobre e Atualizações → Verificar GitHub Agora → Atualizar Agora** e recarregar o pyRevit ou reiniciar o Revit. O instalador também está disponível na [release v1.1.6](https://github.com/alexcleyssonarq-boop/AutoBIM.extension/releases/tag/v1.1.6).
+
 ## Como Instalar
 
 ### Opção A — Instalador `.exe` (Recomendado, Windows)
