@@ -186,6 +186,16 @@ FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (62 ferramentas / 6 paineis):
 [x] Enxugar Excludes do instalador (installer/AutoBIM_Setup.iss)
     - Antes do lancamento v1.1.5, adicionar tests\*, docs\*, .venv\*,
       .agents\* e .vscode\* em Excludes para manter o .exe mais leve.
+[x] Validar o pacote publicado da v1.1.5
+    - SHA-256 confere com o GitHub. Os 279 arquivos verificados no pacote
+      extraido correspondem a tag v1.1.5.
+    - No Revit 2026.5.10, o pyRevit reconheceu 6 paineis e 62 comandos.
+      Janelas de Escadas e Guarda-Corpos e miniatura de Cacos verificadas.
+      Projeto temporario fechado sem salvar.
+[ ] Testar o instalador publicado da v1.1.5 em ambiente limpo
+    - Executar o .exe em VM ou perfil Windows descartavel com Revit e
+      pyRevit. Abrir o Revit e confirmar a exibicao automatica da aba
+      AutoBIM.
 
 
 3. NOVOS COMANDOS E EVOLUCOES (ALVO: v1.2.0)
