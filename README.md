@@ -22,7 +22,11 @@ Conjunto com **62 ferramentas automatizadas** divididas em 6 painéis no Revit (
   - **Pranchas e Plotagem**: Pranchas Auto (Duplicar/Auto-Montagem com miniatura da folha), **Alinhar Vistas e Títulos (Viewports)**, **Carimbo e Revisões em Lote** e **Exportar Pranchas** (DWG Único via AutoCAD `accoreconsole.exe` + Lote PDF/DWG padronizado).
 - **Auditoria e Visualização (4)**: **Colorir Elementos** por Parâmetro/Tipo (paletas clicáveis com amostras, legenda e reset), **Section Box 3D Rápido** (por Seleção, Ambiente ou Pavimento), **Modo Fantasma (Ghost Mode)** e **Detector Rápido de Conflitos** na vista ativa (com destaque em vermelho e abertura direta do conflito no 3D).
 
-> Todas as janelas de seleção de famílias, tipos de piso/forro/parede, materiais, modelos de vista, carimbos, pranchas, tags, tabelas e estilos de cota/texto contam com **barra de pesquisa em tempo real** (tolerante a acentos e com múltiplos termos).
+### Pesquisa nos seletores
+
+As barras de pesquisa do AutoBIM filtram por vários termos e aceitam buscas com ou sem acentos. **Calhas, Tabeiras e Rufos** tem uma busca para o material da tabeira e outra para o material metálico.
+
+Se a busca deixar uma escolha obrigatória sem seleção, **Tipos de Escada**, **Guarda-Corpos e Corrimãos**, **Modo Fantasma**, **Cotagem** e **Corte Pronto** pedem uma seleção válida antes de aplicar. Os presets de guarda-corpo podem ser usados com a busca de tipo de origem sem resultados. No **Criador de Materiais**, o filtro é limpo ao iniciar outro material ou selecionar uma hachura recém-importada.
 
 ---
 
@@ -49,7 +53,9 @@ A importação verifica o nome do tipo auxiliar e o nome escolhido para o novo t
 
 ### Validação
 
-**174 de 174 testes automatizados aprovados** na suíte de integração com CPython e simulações da API do Revit. A janela com as cotas em planta foi validada no **Revit 2026** em escadas retas, em L e em U, com ambos os giros para L e U. O projeto temporário foi fechado sem salvar e o modelo ativo foi preservado.
+**179 de 179 testes automatizados aprovados** na suíte de integração com CPython e simulações da API do Revit. No **Revit 2026.5.10**, as janelas com as correções de busca foram validadas em um projeto temporário fechado sem salvar. O modelo ativo foi preservado.
+
+A janela com as cotas em planta foi validada no **Revit 2026** em escadas retas, em L e em U, com ambos os giros para L e U. O projeto temporário foi fechado sem salvar e o modelo ativo foi preservado.
 
 No **Revit 2021 e 2026**, importamos duas vezes os presets de montantes metálicos e vidro modular em projetos temporários que já continham tipos com os nomes originais e dimensões diferentes. O comando preservou as dimensões existentes e bloqueou a cópia quando encontrou um tipo prefixado com `AutoBIM_` e definição incompatível.
 

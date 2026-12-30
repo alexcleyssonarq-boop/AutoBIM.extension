@@ -24,7 +24,7 @@ python -m py_compile "G:\Downloads\AutoBIM.extension\lib\Snippets\_materiais_gen
 python -m unittest discover -s "G:\Downloads\AutoBIM.extension\tests\integration" -p "test_*.py" -v
 ```
 
-**174 de 174 testes aprovados** após a atualização de `GuardaCorpos2021.rvt`. A importação dos dois presets foi validada em projetos temporários no Revit 2021 e 2026. A validação no Revit 2026.5 inclui esquadrias (`Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`), tipos de circulação, escadas `Reta`/`L`/`U`, importação de presets e aplicação à seleção.
+**179 de 179 testes aprovados** após as correções do SearchableCombo. As janelas afetadas foram validadas no Revit 2026.5.10 em projeto temporário fechado sem salvar. O modelo ativo foi preservado. A importação dos dois presets foi validada em projetos temporários no Revit 2021 e 2026. A validação no Revit 2026.5 inclui esquadrias (`Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`), tipos de circulação, escadas `Reta`/`L`/`U`, importação de presets e aplicação à seleção.
 
 Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `pyrevit-stubs-26`, `langextract` (`scripts/langextract_bim.py`, skill `langextract-bim`), servidor MCP `autobim-revit` via pyRevit Routes (`lib/Snippets/_routes_api.py`, `scripts/autobim_mcp_server.py`, `docs/routes-mcp.md`) e bridge MCP `codex` (`scripts/codex_mcp_server.py`).
 
@@ -63,6 +63,11 @@ Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `p
   - **Lote 2**: **Estrutura de Cobertura** (corte/treliça + 3D em `_viewport3d_wpf.py`), **Pranchas Auto / Alinhar Viewports / Vistas por Ambiente** (miniatura da folha/layout).
   - **Lote 3**: **Colorir Elementos** (paletas clicáveis com amostras), **Cotas em Corte** (diagrama visual de cotas ativas) e **Sobre e Atualizações** (`_updater.py`).
 - **Novas automações (`_produtividade_v110.py`)**: **Luminárias por Ambiente** (grade uniforme com prévia 2D usando famílias do projeto), **Cotar Luminárias** (eixos X/Y referenciados às paredes), **Planta de Forro Automática** (em `ForrosPorAmbiente`, ajustando `View Range` pela altura do forro), **Afastador de Bolhas de Nível** (ajuste automático de *elbow* em Cortes e Elevações) e **Modo "Corte Pronto"** (`run_corte_pronto` opera sobre o corte ou a elevação ativa. Conforme as opções selecionadas, aplica um template de vista opcional, insere cotas, indicações de nível e tags e ajusta as bolhas de nível).
+
+### Busca em seletores WPF
+- Use `SearchableCombo` em `_ui_search.py` e leia o índice na lista original com `selected_index()`. Em Escadas e Guarda-Corpos, exija tipo de origem apenas nas operações que dependem dele. Em Modo Fantasma, bloqueie a aplicação quando a busca deixar o comando sem alvo. Em Cotagem e Corte Pronto, valide os seletores usados pela operação e mantenha a mesma ordem de estilos na janela e na execução.
+- No Criador de Materiais, limpe a busca de receitas ao iniciar outro material e a busca de hachuras ao selecionar uma hachura recém-importada. Em Calhas, Tabeiras e Rufos, mantenha buscas separadas para o material da tabeira e o material metálico. Preserve as preferências de materiais que não forem usados.
+- Ao alterar esses fluxos, rode `tests/integration/test_ui_search_expansion.py` e valide no Revit a confirmação com filtro vazio, a recuperação da seleção e o índice retornado com a lista filtrada.
 
 ### Outros
 Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), auditoria/visualização (colorir, conflitos, modo fantasma, section box 3D), paredes, pisos por ambiente, forros e telhados. Painéis e pulldowns padronizados sem `&` (usando `e`). Total: **62 ferramentas** em 6 painéis.
