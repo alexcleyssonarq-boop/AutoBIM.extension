@@ -649,7 +649,7 @@ XAML_CORTE_PRONTO = uit.montar_janela_duas_colunas_xaml(
                                 <TextBlock Grid.Column="0" Text="Tipo de cota linear:" Style="{StaticResource FieldLabel}"/>
                                 <ComboBox Grid.Column="1" x:Name="cb_cp_dim_type" Height="26"/>
                             </Grid>
-                            <CheckBox x:Name="ck_cp_spot_nivel" Content="Cotas de Nível (Spot Elevation) nos pisos cortados" IsChecked="True" Margin="0,0,0,6"/>
+                            <CheckBox x:Name="ck_cp_spot_nivel" Content="Cotas de nível no piso, abaixo da tag do ambiente" IsChecked="True" Margin="0,0,0,6"/>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="155"/>
@@ -663,8 +663,14 @@ XAML_CORTE_PRONTO = uit.montar_janela_duas_colunas_xaml(
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="TAGS E ORGANIZAÇÃO" Style="{StaticResource SecTitle}"/>
-                            <CheckBox x:Name="ck_cp_tag_amb" Content="Inserir Room Tags nos ambientes cortados sem tag" IsChecked="True" Margin="0,0,0,6"/>
-                            <CheckBox x:Name="ck_cp_tag_esq" Content="Inserir Tags em Portas e Janelas visíveis sem tag" IsChecked="True" Margin="0,0,0,6"/>
+                            <CheckBox x:Name="ck_cp_tag_amb" Content="Identificar ambientes sem tag" IsChecked="True" Margin="0,0,0,6"/>
+                            <TextBlock Text="Tag de ambiente" Style="{StaticResource FieldLabel}"/>
+                            <ComboBox x:Name="cb_cp_tag_amb" Height="26" Margin="0,0,0,8"/>
+                            <CheckBox x:Name="ck_cp_tag_esq" Content="Identificar portas e janelas sem tag" IsChecked="True" Margin="0,0,0,6"/>
+                            <TextBlock Text="Tag de porta" Style="{StaticResource FieldLabel}"/>
+                            <ComboBox x:Name="cb_cp_tag_porta" Height="26" Margin="0,0,0,8"/>
+                            <TextBlock Text="Tag de janela" Style="{StaticResource FieldLabel}"/>
+                            <ComboBox x:Name="cb_cp_tag_janela" Height="26" Margin="0,0,0,8"/>
                             <CheckBox x:Name="ck_cp_bolhas" Content="Afastar bolhas de nível sobrepostas (elbow automático)" IsChecked="True"/>
                         </StackPanel>
                     </Border>""",
@@ -1760,9 +1766,250 @@ def run_afastador_bolhas_nivel():
 # 5. MODO CORTE PRONTO (PIPELINE INTEGRADO EM 1 CLIQUE)
 # ==============================================================================
 
+def _tipos_tags_corte(doc):
+    tipos = {}
+    for chave, categoria in (
+        ("amb", BuiltInCategory.OST_RoomTags),
+        ("porta", BuiltInCategory.OST_DoorTags),
+        ("janela", BuiltInCategory.OST_WindowTags),
+    ):
+        simbolos = (FilteredElementCollector(doc).OfCategory(categoria)
+                    .OfClass(FamilySymbol).ToElements())
+        itens = [(u"{} — {}".format(unicode(s.FamilyName), _elem_name(s)), s) for s in simbolos]
+        tipos[chave] = sorted(itens, key=lambda item: item[0].lower())
+    return tipos
+
+
+def _limites_caixa_no_eixo(box, eixo):
+    valores = [
+        box.Transform.OfPoint(XYZ(x, y, z)).DotProduct(eixo)
+        for x in (box.Min.X, box.Max.X)
+        for y in (box.Min.Y, box.Max.Y)
+        for z in (box.Min.Z, box.Max.Z)
+    ]
+    return min(valores), max(valores)
+
+
+def centro_trecho_corte(trechos, minimo, maximo):
+    """Centro do trecho interno mais largo depois de recortar pela vista."""
+    visiveis = [(max(minimo, min(a, b)), min(maximo, max(a, b))) for a, b in trechos]
+    if not visiveis:
+        return None
+    inicio, fim = max(visiveis, key=lambda trecho: trecho[1] - trecho[0])
+    return (inicio + fim) * 0.5 if fim > inicio else None
+
+
+def _ancora_ambiente_corte(room, view, loc, calculador):
+    caixa = room.get_BoundingBox(None)
+    if caixa is None:
+        return loc
+    base = XYZ(loc.X, loc.Y, caixa.Min.Z)
+    direita = view.RightDirection
+    normal = view.ViewDirection
+    xmin, xmax = _limites_caixa_no_eixo(caixa, direita)
+    vis_min, vis_max = xmin, xmax
+    if view.CropBoxActive:
+        vis_min, vis_max = _limites_caixa_no_eixo(view.CropBox, direita)
+        if xmax <= vis_min or xmin >= vis_max:
+            return None
+    if xmax - xmin <= 1e-6:
+        return base
+    try:
+        solido = calculador.CalculateSpatialElementGeometry(room).GetGeometry()
+        opts = SolidCurveIntersectionOptions()
+        altura = min(0.10 * FT, (caixa.Max.Z - caixa.Min.Z) * 0.5)
+        sonda = XYZ(base.X, base.Y, base.Z + altura)
+        # Em elevação, tente a profundidade do ambiente se o plano não o cortar.
+        for profundidade in (view.Origin.DotProduct(normal), sonda.DotProduct(normal)):
+            na_vista = sonda + normal * (profundidade - sonda.DotProduct(normal))
+            x = na_vista.DotProduct(direita)
+            linha = Line.CreateBound(na_vista + direita * (xmin - x), na_vista + direita * (xmax - x))
+            segmentos = solido.IntersectWithCurve(linha, opts)
+            trechos = [
+                (seg.GetEndPoint(0).DotProduct(direita), seg.GetEndPoint(1).DotProduct(direita))
+                for seg in (segmentos.GetCurveSegment(i) for i in range(segmentos.SegmentCount))
+            ]
+            centro = centro_trecho_corte(trechos, vis_min, vis_max)
+            if centro is not None:
+                ponto = na_vista + direita * (centro - x)
+                return XYZ(ponto.X, ponto.Y, caixa.Min.Z)
+    except Exception:
+        pass
+    x_base = base.DotProduct(direita)
+    return base if vis_min <= x_base <= vis_max else None
+
+
+def _faces_piso_corte(doc, view):
+    faces = []
+    pisos = FilteredElementCollector(doc, view.Id).OfClass(Floor).WhereElementIsNotElementType()
+    for piso in pisos:
+        try:
+            for ref in HostObjectUtils.GetTopFaces(piso):
+                face = piso.GetGeometryObjectFromReference(ref)
+                if isinstance(face, PlanarFace) and face.FaceNormal.Z > 0.9:
+                    faces.append((face, ref))
+        except Exception:
+            pass
+    return faces
+
+
+def _nivel_no_piso(faces, base, pisos_no_ambiente=None):
+    candidatos = []
+    for face, ref in faces:
+        normal = face.FaceNormal
+        dz = (face.Origin - base).DotProduct(normal) / normal.Z
+        if abs(dz) > 0.35 * FT:
+            continue
+        ponto = XYZ(base.X, base.Y, base.Z + dz)
+        proj = face.Project(ponto)
+        if proj is not None and face.IsInside(proj.UVPoint):
+            candidatos.append((ponto, ref))
+            if pisos_no_ambiente is not None:
+                pisos_no_ambiente.add(_eid_int(ref.ElementId))
+    if not candidatos:
+        return base, None
+    # Um piso de acabamento pode estar sobre a laje no mesmo ponto.
+    return max(candidatos, key=lambda item: item[0].Z)
+
+
+def _ponto_piso_sem_ambiente(face, ref, view):
+    limites = face.GetBoundingBox()
+    uv = UV((limites.Min.U + limites.Max.U) * 0.5, (limites.Min.V + limites.Max.V) * 0.5)
+    meio = face.Evaluate(uv)
+    normal = view.ViewDirection
+    no_corte = meio + normal * (view.Origin - meio).DotProduct(normal)
+    ponto, ref_corte = _nivel_no_piso([(face, ref)], no_corte)
+    if ref_corte is not None:
+        return ponto
+    if face.IsInside(uv):
+        return meio
+    return None
+
+
+def _definir_tipo_anotacao(doc, anotacao, tipo):
+    if anotacao is None:
+        return False
+    try:
+        if tipo is not None and anotacao.GetTypeId() != tipo.Id:
+            anotacao.ChangeTypeId(tipo.Id)
+        return True
+    except Exception:
+        doc.Delete(anotacao.Id)
+        return False
+
+
+def _inserir_tag_esquadria_corte(doc, view, elemento, tipo):
+    caixa = elemento.get_BoundingBox(view)
+    if caixa is None:
+        return False
+    centro = caixa.Transform.OfPoint((caixa.Min + caixa.Max) * 0.5)
+    cima = view.UpDirection
+    _, topo = _limites_caixa_no_eixo(caixa, cima)
+    ponto = centro + cima * (topo - centro.DotProduct(cima) + view.Scale * 2.5 * MM)
+    ref = Reference(elemento)
+    if tipo is not None:
+        tag = IndependentTag.Create(doc, tipo.Id, view.Id, ref, False, TagOrientation.Horizontal, ponto)
+    else:
+        tag = IndependentTag.Create(doc, view.Id, ref, False, TagMode.TM_ADDBY_CATEGORY, TagOrientation.Horizontal, ponto)
+    return tag is not None
+
+
+def _anotar_ambientes_corte(doc, view, tag_amb, spot_nivel, tipo_tag, tipo_spot):
+    tags = 0
+    spots = 0
+    falhas = 0
+    rooms_tagged = {}
+    if tag_amb or spot_nivel:
+        room_tags = (FilteredElementCollector(doc, view.Id).OfCategory(BuiltInCategory.OST_RoomTags)
+                     .WhereElementIsNotElementType().ToElements())
+        for tag in room_tags:
+            rooms_tagged[_eid_int(tag.TaggedLocalRoomId)] = tag
+
+    salas = (FilteredElementCollector(doc, view.Id).OfCategory(BuiltInCategory.OST_Rooms)
+             .WhereElementIsNotElementType().ToElements())
+    pontos = []
+    calculador = SpatialElementGeometryCalculator(doc) if len(salas) else None
+    for room in salas:
+        if not isinstance(room, Room) or room.Area <= 0:
+            continue
+        loc = getattr(room.Location, "Point", None)
+        if loc is not None:
+            base = _ancora_ambiente_corte(room, view, loc, calculador)
+            if base is not None:
+                pontos.append((room, base))
+
+    faces = _faces_piso_corte(doc, view) if pontos or spot_nivel else []
+    cotas = []
+    if spot_nivel:
+        for cota in FilteredElementCollector(doc, view.Id).OfClass(SpotDimension).ToElements():
+            if _eid_int(cota.Category.Id) == int(BuiltInCategory.OST_SpotElevations):
+                cotas.append(cota.Origin)
+    candidatos = []
+    pisos_no_ambiente = set()
+    for room, base in pontos:
+        tag_existente = rooms_tagged.get(_eid_int(room.Id))
+        if spot_nivel and tag_existente is not None:
+            direita = view.RightDirection
+            x_tag = (tag_existente.TagHeadPosition - base).DotProduct(direita)
+            abaixo_tag = base + direita * x_tag
+            if room.IsPointInRoom(abaixo_tag + XYZ.BasisZ * (0.10 * FT)):
+                base = abaixo_tag
+        piso, ref = _nivel_no_piso(faces, base, pisos_no_ambiente)
+        if tag_amb and tag_existente is None:
+            tag = None
+            try:
+                tag = doc.Create.NewRoomTag(LinkElementId(room.Id), UV(base.X, base.Y), view.Id)
+                if _definir_tipo_anotacao(doc, tag, tipo_tag):
+                    folga = max(0.35 * FT, view.Scale * 7.0 * MM)
+                    if ref is None or not spot_nivel:
+                        folga = max(0.25 * FT, view.Scale * 4.0 * MM)
+                    try:
+                        tag.TagHeadPosition = piso + view.UpDirection * min(folga, 0.80 * FT)
+                    except Exception:
+                        # Conserve a tag válida quando o ambiente não comporta o deslocamento.
+                        pass
+                    tags += 1
+                else:
+                    falhas += 1
+            except Exception:
+                if tag is not None and tag.IsValidObject:
+                    doc.Delete(tag.Id)
+                falhas += 1
+        if spot_nivel:
+            if ref is not None:
+                candidatos.append((piso, ref))
+            else:
+                falhas += 1
+
+    # Preserve a cotagem dos pisos visíveis sem ambiente associado.
+    for face, ref in (faces if spot_nivel else []):
+        piso_id = _eid_int(ref.ElementId)
+        if piso_id not in pisos_no_ambiente:
+            ponto = _ponto_piso_sem_ambiente(face, ref, view)
+            if ponto is not None:
+                candidatos.append((ponto, ref))
+                pisos_no_ambiente.add(piso_id)
+
+    for piso, ref in candidatos:
+        if any(piso.DistanceTo(origem) < 5.0 * MM for origem in cotas):
+            continue
+        try:
+            dobra = piso + view.UpDirection * (view.Scale * 2.5 * MM)
+            ponta = dobra + view.RightDirection * (view.Scale * 4.0 * MM)
+            cota = doc.Create.NewSpotElevation(view, ref, piso, dobra, ponta, piso, True)
+            if _definir_tipo_anotacao(doc, cota, tipo_spot):
+                spots += 1
+                cotas.append(piso)
+            else:
+                falhas += 1
+        except Exception:
+            falhas += 1
+    return tags, spots, falhas
+
+
 if HAS_REVIT:
     class CorteProntoWindow(forms.WPFWindow):
-        def __init__(self, nomes_tpl, nomes_dim, nomes_spot, prefs):
+        def __init__(self, nomes_tpl, nomes_dim, nomes_spot, prefs, nomes_tags):
             forms.WPFWindow.__init__(self, XAML_CORTE_PRONTO, literal_string=True)
             self.confirmado = False
             self.resultado = {}
@@ -1787,6 +2034,18 @@ if HAS_REVIT:
             self._sc_st = uis.SearchableCombo.attach_auto(
                 self._cb_st, nomes_spot, placeholder=u"Pesquisar cota de nível...", initial_index=0
             )
+            self._tags = {}
+            for chave, titulo, check in (
+                ("amb", u"ambiente", self._ck_ta),
+                ("porta", u"porta", self._ck_te),
+                ("janela", u"janela", self._ck_te),
+            ):
+                combo = self.FindName("cb_cp_tag_" + chave)
+                seletor = uis.SearchableCombo.attach_auto(
+                    combo, nomes_tags[chave], placeholder=u"Pesquisar tag de {}...".format(titulo),
+                    initial_index=0,
+                )
+                self._tags[chave] = (seletor, titulo, check)
 
             self._ck_ext.IsChecked = bool(prefs.get("cp_ext", True))
             self._ck_pd.IsChecked = bool(prefs.get("cp_pd", True))
@@ -1832,6 +2091,12 @@ if HAS_REVIT:
             if self._ck_sp.IsChecked and self._sc_st.sem_selecao():
                 forms.alert(u"Selecione um estilo de cota de nível. Ajuste ou limpe a pesquisa.")
                 return
+            indices_tags = {}
+            for chave, (seletor, titulo, check) in self._tags.items():
+                if check.IsChecked and seletor.sem_selecao():
+                    forms.alert(u"Selecione uma tag de {}. Ajuste ou limpe a pesquisa.".format(titulo))
+                    return
+                indices_tags[chave] = seletor.selected_index()
             self.resultado = {
                 "tpl_idx": max(0, self._sc_tpl.selected_index()),
                 "cotas_ext": bool(self._ck_ext.IsChecked),
@@ -1842,6 +2107,7 @@ if HAS_REVIT:
                 "st_idx": max(0, self._sc_st.selected_index()),
                 "tag_amb": bool(self._ck_ta.IsChecked),
                 "tag_esq": bool(self._ck_te.IsChecked),
+                "indices_tags": indices_tags,
                 "bolhas": bool(self._ck_bl.IsChecked),
             }
             self.confirmado = True
@@ -1865,13 +2131,22 @@ def run_corte_pronto():
 
     spot_types = _listar_tipos_spot_elevation(doc)
     nomes_spot = [_elem_name(st) for st in spot_types] or [u"(Padrão do projeto)"]
+    tipos_tags = _tipos_tags_corte(doc)
+    nomes_tags = {
+        chave: [u"(Padrão do projeto)"] + [nome for nome, tipo in tipos]
+        for chave, tipos in tipos_tags.items()
+    }
 
     prefs = _carregar_prefs()
-    win = CorteProntoWindow(nomes_tpl, nomes_dim, nomes_spot, prefs)
+    win = CorteProntoWindow(nomes_tpl, nomes_dim, nomes_spot, prefs, nomes_tags)
     win.ShowDialog()
     if not win.confirmado:
         script.exit()
     op = win.resultado
+    tags_escolhidas = {}
+    for chave, indice in op.get("indices_tags", {}).items():
+        if 0 < indice <= len(tipos_tags[chave]):
+            tags_escolhidas[chave] = tipos_tags[chave][indice - 1][1]
     _salvar_prefs({
         "cp_ext": op["cotas_ext"],
         "cp_pd": op["pe_direito"],
@@ -1916,83 +2191,45 @@ def run_corte_pronto():
             resumo_linhas.append(u"✘ Cotas em corte: {}".format(unicode(ex)))
 
     # 3. Tags + Spot Elevation + Afastador de Bolhas
-    tags_amb_cnt = 0
-    tags_esq_cnt = 0
-    spots_cnt = 0
-    bolhas_cnt = 0
     with Transaction(doc, u"AutoBIM - Corte Pronto (Tags e Bolhas)") as t:
         t.Start()
-        if op["tag_amb"]:
-            rooms_tagged = set()
-            # RoomTag is not supported by the Revit class filter.
-            room_tags = (FilteredElementCollector(doc, view.Id)
-                         .OfCategory(BuiltInCategory.OST_RoomTags)
-                         .WhereElementIsNotElementType().ToElements())
-            for rt in room_tags:
-                try:
-                    rooms_tagged.add(_eid_int(rt.TaggedLocalRoomId))
-                except Exception:
-                    pass
-            for rm in FilteredElementCollector(doc, view.Id).OfCategory(BuiltInCategory.OST_Rooms).WhereElementIsNotElementType().ToElements():
-                if not isinstance(rm, Room) or getattr(rm, "Area", 0.0) <= 0:
-                    continue
-                if _eid_int(rm.Id) in rooms_tagged:
-                    continue
-                loc = getattr(rm, "Location", None)
-                if loc is None or not hasattr(loc, "Point") or loc.Point is None:
-                    continue
-                try:
-                    uv = UV(loc.Point.X, loc.Point.Y)
-                    doc.Create.NewRoomTag(LinkElementId(rm.Id), uv, view.Id)
-                    tags_amb_cnt += 1
-                except Exception:
-                    pass
-            resumo_linhas.append(u"✔ Room Tags criadas: {}".format(tags_amb_cnt))
+        if op["tag_amb"] or op["spot_nivel"]:
+            st = spot_types[op["st_idx"]] if spot_types and op["st_idx"] < len(spot_types) else None
+            tags, spots, falhas = _anotar_ambientes_corte(
+                doc, view, op["tag_amb"], op["spot_nivel"], tags_escolhidas.get("amb"), st,
+            )
+            if op["tag_amb"]:
+                resumo_linhas.append(u"✔ Tags de ambiente criadas: {}".format(tags))
+            if op["spot_nivel"]:
+                resumo_linhas.append(u"✔ Cotas de nível criadas: {}".format(spots))
+            if falhas:
+                resumo_linhas.append(u"• Tags ou cotas de nível não inseridas: {}".format(falhas))
 
         if op["tag_esq"]:
+            tags_esq_cnt = 0
+            falhas = 0
             tagged = set()
             for tg in FilteredElementCollector(doc, view.Id).OfClass(IndependentTag).ToElements():
                 try:
-                    for eid in tg.GetTaggedLocalElementIds():
-                        tagged.add(_eid_int(eid))
+                    ids = (tg.GetTaggedLocalElementIds() if hasattr(tg, "GetTaggedLocalElementIds")
+                           else (tg.TaggedLocalElementId,))
+                    tagged.update(_eid_int(eid) for eid in ids)
                 except Exception:
                     pass
-            for bic in (BuiltInCategory.OST_Doors, BuiltInCategory.OST_Windows):
-                for el in FilteredElementCollector(doc, view.Id).OfCategory(bic).WhereElementIsNotElementType().ToElements():
+            for chave, bic in (("porta", BuiltInCategory.OST_Doors), ("janela", BuiltInCategory.OST_Windows)):
+                for el in FilteredElementCollector(doc, view.Id).OfCategory(bic).WhereElementIsNotElementType():
                     if _eid_int(el.Id) in tagged:
                         continue
-                    if _inserir_tag_elemento(doc, view, el, offset_x=0.0, offset_y=0.6):
-                        tags_esq_cnt += 1
-                        tagged.add(_eid_int(el.Id))
-            resumo_linhas.append(u"✔ Tags de esquadrias criadas: {}".format(tags_esq_cnt))
-
-        if op["spot_nivel"]:
-            st = spot_types[op["st_idx"]] if spot_types and op["st_idx"] < len(spot_types) else None
-            opts = Options()
-            opts.ComputeReferences = True
-            for fl in FilteredElementCollector(doc, view.Id).OfClass(Floor).WhereElementIsNotElementType().ToElements():
-                try:
-                    geom = fl.get_Geometry(opts)
-                    if geom is None:
-                        continue
-                    for obj in geom:
-                        if not isinstance(obj, Solid) or obj.Faces.Size == 0:
+                    try:
+                        if _inserir_tag_esquadria_corte(doc, view, el, tags_escolhidas.get(chave)):
+                            tags_esq_cnt += 1
                             continue
-                        for fc in obj.Faces:
-                            if isinstance(fc, PlanarFace) and fc.FaceNormal.Z > 0.9 and fc.Reference is not None:
-                                p_ori = fc.Origin
-                                bend = p_ori + view.UpDirection * (1.2 * FT)
-                                end = bend + view.RightDirection * (1.5 * FT)
-                                sp = doc.Create.NewSpotElevation(view, fc.Reference, p_ori, bend, end, p_ori, True)
-                                if sp is not None and st is not None:
-                                    sp.ChangeTypeId(st.Id)
-                                spots_cnt += 1
-                                raise StopIteration()
-                except StopIteration:
-                    pass
-                except Exception:
-                    pass
-            resumo_linhas.append(u"✔ Cotas de Nível criadas: {}".format(spots_cnt))
+                    except Exception:
+                        pass
+                    falhas += 1
+            resumo_linhas.append(u"✔ Tags de esquadrias criadas: {}".format(tags_esq_cnt))
+            if falhas:
+                resumo_linhas.append(u"• Tags de esquadrias não inseridas: {}".format(falhas))
 
         if op["bolhas"]:
             bolhas_cnt = aplicar_afastador_bolhas_na_vista(doc, view, dist_min_mm=7.5, recuo_mm=10.0, lado_bolha=0, modo_reset=False)

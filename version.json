@@ -1,8 +1,8 @@
 {
-    "version": "1.1.6",
+    "version": "1.1.7",
     "release_date": "2026-12-30",
     "repo_owner": "alexcleyssonarq-boop",
     "repo_name": "AutoBIM.extension",
     "branch": "main",
-    "notes": "Corrige a falha do Modo Corte Pronto ao identificar tags de ambiente em cortes e elevações. O comando reaproveita as tags encontradas na vista ativa."
+    "notes": "O Modo Corte Pronto agora permite pesquisar e escolher os tipos de tags de ambiente, porta e janela. As novas tags de ambiente são centralizadas acima da cota de nível do piso, e as tags de porta e janela ficam acima das esquadrias."
 }

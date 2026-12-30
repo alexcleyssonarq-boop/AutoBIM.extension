@@ -3585,12 +3585,12 @@ def renderizar_corte_pronto_png(params, w_px=330, h_px=280):
             for py in (148.0, 182.0, 210.0):
                 g.DrawLine(p_cota, 232.0, float(py), 240.0, float(py))
         if spot_nivel:
-            pts_sp = _sd_pointf_array([(132.0, 210.0), (126.0, 200.0), (138.0, 200.0)])
+            pts_sp = _sd_pointf_array([(160.0, 210.0), (154.0, 202.0), (166.0, 202.0)])
             g.FillPolygon(b_cota, pts_sp)
-            g.DrawString(u"±0,00", fnt_xs, b_cota, 120.0, 188.0)
+            g.DrawString(u"±0,00", fnt_xs, b_cota, 149.0, 190.0)
         if tag_amb:
-            g.FillRectangle(b_tag, 114.0, 154.0, 44.0, 16.0)
-            g.DrawString(u"SALA", fnt_xs, b_w, 124.0, 157.0)
+            g.FillRectangle(b_tag, 138.0, 170.0, 44.0, 16.0)
+            g.DrawString(u"SALA", fnt_xs, b_w, 148.0, 173.0)
         if tag_esq:
             g.FillRectangle(b_tag, 194.0, 132.0, 26.0, 13.0)
             g.DrawString(u"J1", fnt_xs, b_w, 202.0, 133.5)

@@ -53,12 +53,24 @@ class TestProdutividadeV110(unittest.TestCase):
         cls.pv = pv
 
     def test_corte_pronto_cria_tag_apenas_para_ambiente_sem_tag_na_vista(self):
+        class Point:
+            def __init__(self, x, y, z):
+                self.X, self.Y, self.Z = x, y, z
+
+            def __mul__(self, fator):
+                return Point(self.X * fator, self.Y * fator, self.Z * fator)
+
+            def __add__(self, outro):
+                return Point(self.X + outro.X, self.Y + outro.Y, self.Z + outro.Z)
+
         class ViewSection:
             Id = 10
+            Scale = 50
+            UpDirection = Point(0, 0, 1)
 
         class Room:
             Area = 12.0
-            Location = types.SimpleNamespace(Point=types.SimpleNamespace(X=2, Y=3))
+            Location = types.SimpleNamespace(Point=Point(2, 3, 0))
 
             def __init__(self, room_id):
                 self.Id = types.SimpleNamespace(IntegerValue=room_id)
@@ -99,7 +111,10 @@ class TestProdutividadeV110(unittest.TestCase):
         win = Mock(confirmado=True, resultado={
             "tpl_idx": 0, "cotas_ext": False, "pe_direito": False, "esquadrias": False,
             "spot_nivel": False, "tag_amb": True, "tag_esq": False, "bolhas": False,
+            "indices_tags": {"amb": 2, "porta": 0, "janela": 0},
         })
+        tipo_1 = types.SimpleNamespace(Id=31)
+        tipo_2 = types.SimpleNamespace(Id=32)
         alertas = Mock()
         section_dims = types.SimpleNamespace(_listar_tipos_cota_linear=Mock(return_value=[]))
         with patch.multiple(
@@ -110,6 +125,11 @@ class TestProdutividadeV110(unittest.TestCase):
             Transaction=Mock(return_value=MagicMock()),
             CorteProntoWindow=Mock(return_value=win), forms=alertas,
             _carregar_prefs=dict, _salvar_prefs=Mock(), _listar_tipos_spot_elevation=Mock(return_value=[]),
+            _tipos_tags_corte=Mock(return_value={"amb": [("Nome", tipo_1), ("Nome e número", tipo_2)],
+                                               "porta": [], "janela": []}),
+            SpatialElementGeometryCalculator=Mock(),
+            _ancora_ambiente_corte=lambda room, view, loc, calculador: loc,
+            _faces_piso_corte=Mock(return_value=[]),
             LinkElementId=lambda eid: eid, UV=lambda x, y: (x, y),
         ), patch.dict(sys.modules, {"Snippets._section_dims": section_dims}), patch(
             "Snippets._section_dims", section_dims, create=True,
@@ -117,7 +137,46 @@ class TestProdutividadeV110(unittest.TestCase):
             self.pv.run_corte_pronto()
 
         doc.Create.NewRoomTag.assert_called_once_with(sem_tag.Id, (2, 3), doc.ActiveView.Id)
-        self.assertIn("Room Tags criadas: 1", alertas.alert.call_args.args[0])
+        tag = doc.Create.NewRoomTag.return_value
+        tag.ChangeTypeId.assert_called_once_with(tipo_2.Id)
+        self.assertGreater(tag.TagHeadPosition.Z, 0)
+        self.assertIn("Tags de ambiente criadas: 1", alertas.alert.call_args.args[0])
+
+    def test_centro_do_ambiente_usa_maior_trecho_dentro_do_recorte(self):
+        self.assertEqual(self.pv.centro_trecho_corte([(0, 4), (15, 8)], 2, 14), 11)
+        self.assertIsNone(self.pv.centro_trecho_corte([(0, 4)], 5, 8))
+
+    def test_cota_usa_face_do_acabamento_sobre_a_laje(self):
+        class Point:
+            def __init__(self, x, y, z):
+                self.X, self.Y, self.Z = x, y, z
+
+            def __sub__(self, outro):
+                return Point(self.X - outro.X, self.Y - outro.Y, self.Z - outro.Z)
+
+            def DotProduct(self, normal):
+                return self.X * normal.X + self.Y * normal.Y + self.Z * normal.Z
+
+        def face(z, dentro):
+            return types.SimpleNamespace(
+                FaceNormal=Point(0, 0, 1), Origin=Point(0, 0, z),
+                Project=lambda ponto: types.SimpleNamespace(UVPoint=(ponto.X, ponto.Y)),
+                IsInside=lambda uv: dentro,
+            )
+
+        def ref(element_id):
+            return types.SimpleNamespace(ElementId=types.SimpleNamespace(IntegerValue=element_id))
+
+        laje, acabamento, externo, acima = [ref(i) for i in (10, 11, 12, 13)]
+        faces = [(face(0, True), laje), (face(0.3, True), acabamento),
+                 (face(0.5, False), externo), (face(10, True), acima)]
+        pisos_do_ambiente = set()
+        with patch.object(self.pv, "XYZ", Point, create=True):
+            ponto, referencia = self.pv._nivel_no_piso(faces, Point(2, 3, 0), pisos_do_ambiente)
+
+        self.assertIs(referencia, acabamento)
+        self.assertEqual(pisos_do_ambiente, {10, 11})
+        self.assertEqual((ponto.X, ponto.Y, ponto.Z), (2, 3, 0.3))
 
     def test_arquivos_ironpython_e_sem_marcas_externas(self):
         caminhos = [
@@ -203,7 +262,7 @@ class TestProdutividadeV110(unittest.TestCase):
         _validar_xaml(
             self,
             self.pv.XAML_CORTE_PRONTO,
-            ["cb_template", "ck_cp_cotas_ext", "ck_cp_pe_direito", "ck_cp_esquadrias", "cb_cp_dim_type", "ck_cp_spot_nivel", "cb_cp_spot_type", "ck_cp_tag_amb", "ck_cp_tag_esq", "ck_cp_bolhas", "btn_cancel", "btn_ok"],
+            ["cb_template", "ck_cp_cotas_ext", "ck_cp_pe_direito", "ck_cp_esquadrias", "cb_cp_dim_type", "ck_cp_spot_nivel", "cb_cp_spot_type", "ck_cp_tag_amb", "ck_cp_tag_esq", "cb_cp_tag_amb", "cb_cp_tag_porta", "cb_cp_tag_janela", "ck_cp_bolhas", "btn_cancel", "btn_ok"],
             "XAML_CORTE_PRONTO",
         )
 
