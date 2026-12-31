@@ -17,6 +17,7 @@ Extensão **pyRevit** (Revit 2021–2027) com identidade visual própria **AutoB
 - Identidade visual AutoBIM: cabeçalho `#0F172A`, destaque `#0284C7`, cards `#FFFFFF` com borda `#E2E8F0`.
 - **Windows PowerShell 5.1**: encadear com `;` (nunca `&&`).
 - **`README.md` enxuto**: ao concluir uma entrega, atualize no `README.md` apenas a contagem total e o resumo em linha do painel correspondente. **Não adicione seções detalhadas de changelog, passo a passo de uso ou relatórios de validação no `README.md`** — registre esses detalhes apenas no `AGENTS.md` e nas notas da Release no GitHub.
+- **Padrão das Releases no GitHub**: use sempre o cabeçalho `## Novidades da vX.X.X — Descrição da Novidade`, seções com emojis (ex.: `### 🧱 ...`, `### 🛠️ ...`, `### ✅ Validação`, `### 📦 Instalação`), link `**Full Changelog**` e a nota de compatibilidade Revit 2021–2027 ao final.
 
 ## Verificação
 
