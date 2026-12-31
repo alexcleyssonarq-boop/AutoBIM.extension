@@ -138,6 +138,25 @@ def calcular_camera_esferica(centro, distancia, yaw_deg, pitch_deg):
     return ((px, py, pz), (lx, ly, lz), (ux, uy, uz))
 
 
+def enquadramento_bloco(caixa, aspecto, modo, yaw, pitch):
+    u"""Ajusta os oito cantos ao campo horizontal de 42 graus com 10% de folga."""
+    x0, x1, y0, y1, z0, z1 = caixa
+    dx, dy, dz = x1 - x0, y1 - y0, z1 - z0
+    largura = 1.1 * max(dx, aspecto * (dz if modo == "frente" else dy))
+    _, olhar, cima = calcular_camera_esferica((0, 0, 0), 1, yaw, pitch)
+    direita = _produto_vetorial(*(olhar + cima))
+    escala = 1.1 / math.tan(math.radians(21.0))
+    distancia = 0.5
+    for x in (-dx * 0.5, dx * 0.5):
+        for y in (-dy * 0.5, dy * 0.5):
+            for z in (-dz * 0.5, dz * 0.5):
+                u = x * direita[0] + y * direita[1] + z * direita[2]
+                v = x * cima[0] + y * cima[1] + z * cima[2]
+                prof = x * olhar[0] + y * olhar[1] + z * olhar[2]
+                distancia = max(distancia, escala * max(abs(u), aspecto * abs(v)) - prof)
+    return distancia, max(0.12, largura)
+
+
 def malha_caixa_3d(x0, x1, y0, y1, z0, z1):
     """Retorna (posicoes, indices) de um paralelepipedo com 24 vertices (faces separadas)."""
     xa, xb = (float(x0), float(x1)) if x0 <= x1 else (float(x1), float(x0))
@@ -611,7 +630,8 @@ def malha_arestas_3d(posicoes, arestas, espessura=0.008, bias_normal=0.0):
 class ControladorViewport3D(object):
     """Gerencia cameras 3D/Planta/Frente, estilos visuais, arestas e mouse num Viewport3D."""
 
-    def __init__(self, viewport, host_element=None):
+    def __init__(self, viewport, host_element=None, ajustar_bloco=False):
+        self.ajustar_bloco = ajustar_bloco
         self.viewport = viewport
         self.host = host_element if host_element is not None else viewport
         self.centro_padrao = (0.0, 0.0, 3.5)
@@ -645,6 +665,17 @@ class ControladorViewport3D(object):
         if HAS_WPF_3D and self.viewport is not None:
             self._inicializar_viewport()
             self._conectar_eventos()
+            if self.ajustar_bloco:
+                self.viewport.SizeChanged += self._redimensionar_bloco
+
+    def _redimensionar_bloco(self, sender, args):
+        if self._bbox_cena and sender.ActualWidth and sender.ActualHeight:
+            zoom = self.distancia / self.dist_padrao
+            zoom_ortho = self.ortho_width / self.ortho_width_padrao
+            self._recalcular_enquadramento_ortho()
+            self.distancia = self.dist_padrao * zoom
+            self.ortho_width = self.ortho_width_padrao * zoom_ortho
+            self.atualizar_camera()
 
     def _inicializar_viewport(self):
         self._camera_persp = PerspectiveCamera()
@@ -856,6 +887,13 @@ class ControladorViewport3D(object):
     def _recalcular_enquadramento_ortho(self):
         if not self._bbox_cena:
             return
+        if self.ajustar_bloco:
+            w, h = self.viewport.ActualWidth, self.viewport.ActualHeight
+            aspecto = float(w) / h if w and h else 1.0
+            self.dist_padrao, self.ortho_width_padrao = enquadramento_bloco(
+                self._bbox_cena, aspecto, self.modo_vista, self.yaw_padrao, self.pitch_padrao)
+            self.ortho_width = self.ortho_width_padrao
+            return
         dx = max(0.01, float(self._bbox_cena[3]) - float(self._bbox_cena[0]))
         dy = max(0.01, float(self._bbox_cena[4]) - float(self._bbox_cena[1]))
         dz = max(0.01, float(self._bbox_cena[5]) - float(self._bbox_cena[2]))
@@ -870,10 +908,10 @@ class ControladorViewport3D(object):
 
     def enquadrar(self):
         self.centro = list(self.centro_padrao)
-        self.distancia = self.dist_padrao
         self.yaw_deg = self.yaw_padrao
         self.pitch_deg = self.pitch_padrao
         self._recalcular_enquadramento_ortho()
+        self.distancia = self.dist_padrao
         self.atualizar_camera()
 
     def atualizar_camera(self):
@@ -1043,11 +1081,14 @@ class ControladorViewport3D(object):
             self.centro_padrao = (float(centro_alvo[0]), float(centro_alvo[1]), float(centro_alvo[2]))
             if mudou_alvo:
                 self.centro = list(self.centro_padrao)
-        if distancia_padrao is not None:
+        if distancia_padrao is not None and not self.ajustar_bloco:
             if abs(float(distancia_padrao) - self.dist_padrao) > 0.5:
                 self.distancia = float(distancia_padrao)
             self.dist_padrao = float(distancia_padrao)
 
+        zoom = self.distancia / self.dist_padrao if self.ajustar_bloco else 1.0
         self._recalcular_enquadramento_ortho()
+        if self.ajustar_bloco:
+            self.distancia = self.dist_padrao * zoom
         self._reconstruir_modelos_cena(gerar_arestas=gerar_arestas)
         self.atualizar_camera()

@@ -1,19 +1,19 @@
 ===========================================================================
               AUTOBIM (pyRevit) — ROTEIRO E IDEIAS DE FERRAMENTAS
-        Atualizado com Clonar Acabamentos, Presets Locais e Texturas
+        Tema compartilhado e Conversor de Blocos 3D — Opcao C
 ===========================================================================
 
 RESUMO ATUAL:
-  - 65 ferramentas organizadas em 6 paineis (Revit 2021-2027).
+  - 70 ferramentas organizadas em 6 paineis (Revit 2021-2027).
   - Identidade visual AutoBIM (#0F172A / #0284C7 / cards #FFFFFF) com
-    fonte embutida Geist (Regular, Medium, SemiBold, Bold) e previas 2D/3D
+    fonte embutida Plus Jakarta Sans (Regular, Medium, SemiBold, Bold) e previas 2D/3D
     ao vivo em WPF (_ui_theme.py / _viewport3d_wpf.py).
   - Suporte local a ruff, pyrevit-stubs-26, RevitLookup, langextract-bim
     e servidor MCP autobim-revit via pyRevit Routes.
-  - 242 de 242 testes automatizados de integracao aprovados.
+  - 244 de 244 testes automatizados de integracao aprovados.
 
 
-FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (65 ferramentas / 6 paineis):
+FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (70 ferramentas / 6 paineis):
 ---------------------------------------------------------------------------
 [Painel: AutoBIM]
   1. Sobre e Atualizacoes (_updater.py)
@@ -345,6 +345,23 @@ MELHORIAS NAS COTAS AUTOMATICAS
       e verificaram zoom, atualizacao durante o segundo PickPoint e remocao
       da janela e do temporizador ao confirmar o ponto ou pressionar Esc.
     - 242 de 242 testes automatizados aprovados.
+
+REDESIGN DAS JANELAS — OPCAO C
+
+[x] Tema compartilhado e Conversor de Blocos 3D
+    - Fonte Plus Jakarta Sans, icone do comando no cabecalho e foco azul
+      #0284C7. Botoes, campos e seletores retangulares com cantos suaves
+      (raio 5 em unidades WPF). Cards principais com raio 8.
+    - Previa ajustada ao tamanho da janela e retorno ao 3D ao sair da
+      vista Frente. Controles da previa aparecem ao carregar a peca.
+    - Revit 2021.2 e 2026.5.10 em sessoes isoladas com OBJ temporario.
+      Verificados os raios, o foco, a edicao do tipo, a lista de categorias,
+      a rolagem, as vistas 3D, Planta e Frente e a janela no tamanho minimo.
+      Nenhuma familia foi criada e o modelo ativo foi preservado.
+    - 244 de 244 testes automatizados aprovados.
+
+[ ] Aplicar o tema ao Criador de Materiais.
+[ ] Aplicar o tema a Biblioteca AutoBIM e preservar o ajuste das miniaturas.
 
 CICLO POSTERIOR COM ESCOPO PROPRIO
 

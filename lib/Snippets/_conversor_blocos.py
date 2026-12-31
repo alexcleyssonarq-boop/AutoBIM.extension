@@ -15,6 +15,8 @@ import struct
 import tempfile
 import zlib
 
+from Snippets import _ui_theme as tema
+
 try:
     unicode
 except NameError:
@@ -3241,6 +3243,15 @@ def run_furar_com_bloco():
 # INTERFACE WPF AUTOBIM (2 TELAS: PRINCIPAL + OVERLAY AJUSTAR ANTES DE CRIAR)
 # ==============================================================================
 
+def _texto_partes(total):
+    return u"1 parte" if total == 1 else u"{} partes".format(total)
+
+
+ICONE_CONVERSOR = os.path.join(
+    EXT_ROOT, "AutoBIM.tab", u"Criação e Biblioteca.panel",
+    "ConversaoBlocos.pulldown", "ConversorBlocos.pushbutton", "icon.png",
+)
+
 XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="AutoBIM - Conversor de Blocos 3D"
@@ -3264,88 +3275,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
             <Setter Property="Foreground" Value="#64748B"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
-        <Style x:Key="PillBtn" TargetType="Button">
-            <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="Foreground" Value="#334155"/>
-            <Setter Property="BorderBrush" Value="#CBD5E1"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="12,5"/>
-            <Setter Property="Margin" Value="0,0,6,4"/>
-            <Setter Property="FontSize" Value="11.5"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="14" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="FloatPillBtn" TargetType="Button">
-            <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="Foreground" Value="#334155"/>
-            <Setter Property="BorderBrush" Value="#CBD5E1"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="10,4"/>
-            <Setter Property="Margin" Value="2,0,2,0"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="12" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="PrimaryCta" TargetType="Button">
-            <Setter Property="Background" Value="#0284C7"/>
-            <Setter Property="Foreground" Value="#FFFFFF"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="18,8"/>
-            <Setter Property="FontSize" Value="12.5"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="16" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="SecondaryCta" TargetType="Button">
-            <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="Foreground" Value="#0F172A"/>
-            <Setter Property="BorderBrush" Value="#CBD5E1"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="12,6"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="1" CornerRadius="15" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+""" + tema.XAML_OPCAO_C + u"""
         <Style x:Key="LinkBtn" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="#0284C7"/>
@@ -3375,7 +3305,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                         <Border Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="10" Padding="{TemplateBinding Padding}">
+                                CornerRadius="6" Padding="{TemplateBinding Padding}">
                             <ContentPresenter/>
                         </Border>
                     </ControlTemplate>
@@ -3384,33 +3314,26 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
         </Style>
     </Window.Resources>
 
-    <Grid>
+    <Grid Background="#F8FAFC">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Barra Superior AutoBIM -->
-        <Border Grid.Row="0" Background="#0F172A" Padding="18,11">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0">
-                    <TextBlock Text="Conversor de Blocos 3D" FontSize="17" FontWeight="Bold" Foreground="#F8FAFC"/>
-                    <TextBlock x:Name="lbl_subtitulo_header"
-                               Text="Transforma um modelo 3D (.skp, .obj, .stl, .3dm ou .glb) em família Revit com planta 2D limpa."
-                               FontSize="11.5" Foreground="#94A3B8" Margin="0,2,0,0"/>
+        <Border Grid.Row="0" Background="#0F172A" Padding="20,14">
+            <DockPanel>
+                <Border Width="44" Height="44" CornerRadius="7" Background="#F8FAFC" Margin="0,0,14,0">
+                    <Image x:Name="img_comando" Width="32" Height="32" Stretch="Uniform"/>
+                </Border>
+                <Button x:Name="btn_como_usar" DockPanel.Dock="Right" Content="Como usar" Foreground="#FFFFFF"
+                        Style="{StaticResource PrimaryCta}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Conversor de Blocos 3D" TextWrapping="NoWrap" FontSize="19" FontWeight="Bold" Foreground="White"/>
+                    <TextBlock x:Name="lbl_subtitulo_header" Text="Crie uma família Revit a partir de um modelo 3D."
+                               FontSize="12" Foreground="#CBD5E1" Margin="0,3,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="btn_como_usar" Content="Como usar" Style="{StaticResource PrimaryCta}" Padding="14,6" Margin="0,0,8,0"/>
-                    <Border Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="12" Padding="10,4" VerticalAlignment="Center">
-                        <TextBlock Text="AutoBIM · 3D → .RFA" FontSize="11" FontWeight="SemiBold" Foreground="#38BDF8"/>
-                    </Border>
-                </StackPanel>
-            </Grid>
+            </DockPanel>
         </Border>
 
         <!-- TELA 1: PRINCIPAL (2 COLUNAS) -->
@@ -3426,10 +3349,10 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                 <StackPanel>
 
                     <!-- Card 1: O MINIMO PARA CRIAR -->
-                    <Border x:Name="brd_drop_zone" AllowDrop="True" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16,12" Margin="0,0,0,10">
+                    <Border x:Name="brd_drop_zone" AllowDrop="True" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="18,16" Margin="0,0,0,10">
                         <StackPanel>
-                            <TextBlock Text="O MÍNIMO PARA CRIAR" Style="{StaticResource SecTitle}" Margin="0,0,0,2"/>
-                            <TextBlock Text="Os campos com * são obrigatórios. Alguns já vêm preenchidos: confira." Style="{StaticResource HintText}" Margin="0,0,0,10"/>
+                            <TextBlock Text="DADOS DA FAMÍLIA" Style="{StaticResource SecTitle}" Margin="0,0,0,2"/>
+                            <TextBlock Text="* Campos obrigatórios" Style="{StaticResource HintText}" Margin="0,0,0,10"/>
 
                             <!-- Arquivo ou link * -->
                             <Grid Margin="0,0,0,6">
@@ -3439,18 +3362,18 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="Arquivo *" Style="{StaticResource FieldLabel}" FontWeight="SemiBold"/>
-                                <TextBox x:Name="tb_arquivo_caminho" Grid.Column="1" Height="28" VerticalContentAlignment="Center" Padding="8,0" Margin="0,0,8,0" ToolTip="Cole o caminho ou arraste um arquivo 3D para esta janela"/>
+                                <TextBox x:Name="tb_arquivo_caminho" Grid.Column="1" Height="32" VerticalContentAlignment="Center" Padding="8,0" Margin="0,0,8,0" ToolTip="Cole o caminho ou arraste um arquivo 3D para esta janela"/>
                                 <Button x:Name="btn_escolher_arquivo" Grid.Column="2" Content="Escolher arquivo" Style="{StaticResource SecondaryCta}" Padding="12,4"/>
                             </Grid>
 
                             <!-- Mini card do arquivo carregado -->
-                            <Border x:Name="brd_arquivo_carregado" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="120,0,0,6">
+                            <Border x:Name="brd_arquivo_carregado" Visibility="Collapsed" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="5" Padding="10,7" Margin="120,0,0,6">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <Border Grid.Column="0" Background="#E0F2FE" CornerRadius="6" Padding="7,4" Margin="0,0,10,0" VerticalAlignment="Center">
+                                    <Border Grid.Column="0" Background="#E0F2FE" CornerRadius="4" Padding="7,4" Margin="0,0,10,0" VerticalAlignment="Center">
                                         <TextBlock x:Name="lbl_arquivo_ext" Text="3D" FontSize="11" FontWeight="Bold" Foreground="#0284C7"/>
                                     </Border>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -3461,7 +3384,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                             </Border>
 
                             <StackPanel Margin="120,0,0,10">
-                                <Button x:Name="btn_lote" Content="Converter uma pasta inteira..." Style="{StaticResource LinkBtn}"/>
+                                <Button x:Name="btn_lote" Content="Converter uma pasta inteira…" HorizontalAlignment="Left" Style="{StaticResource LinkBtn}"/>
                             </StackPanel>
 
                             <Border Height="1" Background="#F1F5F9" Margin="0,0,0,10"/>
@@ -3473,9 +3396,9 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="Tipo do produto *" Style="{StaticResource FieldLabel}" FontWeight="SemiBold"/>
-                                <ComboBox x:Name="cb_tipo_produto" Grid.Column="1" IsEditable="True" Height="28" VerticalContentAlignment="Center"/>
+                                <ComboBox x:Name="cb_tipo_produto" Grid.Column="1" IsEditable="True" Height="32" VerticalContentAlignment="Center"/>
                             </Grid>
-                            <TextBlock Text="Escolha na lista ou escreva como chama o produto: geladeira vira REFRIGERADOR, chuveiro vira DUCHA." Style="{StaticResource HintText}" Margin="120,0,0,10"/>
+                            <TextBlock Text="Escolha na lista ou digite um tipo de produto." Style="{StaticResource HintText}" Margin="120,0,0,10"/>
 
                             <!-- Fabricante -->
                             <Grid Margin="0,0,0,8">
@@ -3484,7 +3407,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="Fabricante" Style="{StaticResource FieldLabel}"/>
-                                <TextBox x:Name="tb_fabricante" Grid.Column="1" Height="28" VerticalContentAlignment="Center" Padding="8,0"/>
+                                <TextBox x:Name="tb_fabricante" Grid.Column="1" Height="32" VerticalContentAlignment="Center" Padding="8,0"/>
                             </Grid>
 
                             <!-- Modelo -->
@@ -3494,7 +3417,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="Modelo" Style="{StaticResource FieldLabel}"/>
-                                <TextBox x:Name="tb_modelo" Grid.Column="1" Height="28" VerticalContentAlignment="Center" Padding="8,0"/>
+                                <TextBox x:Name="tb_modelo" Grid.Column="1" Height="32" VerticalContentAlignment="Center" Padding="8,0"/>
                             </Grid>
 
                             <!-- Descricao curta * -->
@@ -3504,7 +3427,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="Descrição curta *" Style="{StaticResource FieldLabel}" FontWeight="SemiBold"/>
-                                <TextBox x:Name="tb_descricao" Grid.Column="1" Height="28" VerticalContentAlignment="Center" Padding="8,0"/>
+                                <TextBox x:Name="tb_descricao" Grid.Column="1" Height="32" VerticalContentAlignment="Center" Padding="8,0"/>
                             </Grid>
 
                             <!-- Categoria * -->
@@ -3514,7 +3437,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="Categoria *" Style="{StaticResource FieldLabel}" FontWeight="SemiBold"/>
-                                <ComboBox x:Name="cb_categoria" Grid.Column="1" Height="28" VerticalContentAlignment="Center"/>
+                                <ComboBox x:Name="cb_categoria" Grid.Column="1" Height="32" VerticalContentAlignment="Center"/>
                             </Grid>
 
                             <!-- Escala * e Unidade -->
@@ -3526,11 +3449,11 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="Escala *" Style="{StaticResource FieldLabel}" FontWeight="SemiBold"/>
-                                <TextBox x:Name="tb_escala" Grid.Column="1" Text="100" Height="28" VerticalContentAlignment="Center" Padding="8,0"/>
+                                <TextBox x:Name="tb_escala" Grid.Column="1" Text="100" Height="32" VerticalContentAlignment="Center" Padding="8,0"/>
                                 <TextBlock Grid.Column="2" Text="%" Style="{StaticResource FieldLabel}" HorizontalAlignment="Center"/>
-                                <ComboBox x:Name="cb_unidade" Grid.Column="3" Height="28" VerticalContentAlignment="Center" Margin="8,0,0,0" ToolTip="Unidade original do arquivo importado"/>
+                                <ComboBox x:Name="cb_unidade" Grid.Column="3" Height="32" VerticalContentAlignment="Center" Margin="8,0,0,0" ToolTip="Unidade original do arquivo importado"/>
                             </Grid>
-                            <TextBlock Text="Prefira a medida real logo abaixo: a escala em % sai dela, sem conta." Style="{StaticResource HintText}" Margin="120,0,0,10"/>
+                            <TextBlock Text="Informe a medida real para calcular a escala automaticamente." Style="{StaticResource HintText}" Margin="120,0,0,10"/>
 
                             <!-- Medida real -->
                             <Grid Margin="0,0,0,6">
@@ -3546,14 +3469,14 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                                         <Button x:Name="btn_eixo_prof" Content="Profundidade" Style="{StaticResource PillBtn}"/>
                                     </WrapPanel>
                                     <WrapPanel>
-                                        <TextBox x:Name="tb_medida_real" Width="88" Height="28" VerticalContentAlignment="Center" Padding="8,0" Margin="0,0,8,4"/>
+                                        <TextBox x:Name="tb_medida_real" Width="88" Height="32" VerticalContentAlignment="Center" Padding="8,0" Margin="0,0,8,4"/>
                                         <Button x:Name="btn_un_mm" Content="mm" Style="{StaticResource PillBtn}"/>
                                         <Button x:Name="btn_un_cm" Content="cm" Style="{StaticResource PillBtn}"/>
                                         <Button x:Name="btn_un_m" Content="m" Style="{StaticResource PillBtn}"/>
                                     </WrapPanel>
                                 </StackPanel>
                             </Grid>
-                            <TextBlock Text="Recomendada: digite uma medida real do produto (da ficha técnica) e a família nasce exatamente nesse tamanho." Style="{StaticResource HintText}" Margin="120,0,0,10"/>
+                            <TextBlock Text="Use a dimensão indicada na ficha técnica do produto." Style="{StaticResource HintText}" Margin="120,0,0,10"/>
 
                             <Border Height="1" Background="#F1F5F9" Margin="0,0,0,10"/>
 
@@ -3564,7 +3487,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Pasta do catálogo *" Style="{StaticResource FieldLabel}" FontWeight="SemiBold" VerticalAlignment="Top" Margin="0,3,0,0"/>
+                                <TextBlock Grid.Column="0" Text="Catálogo *" Style="{StaticResource FieldLabel}" FontWeight="SemiBold" VerticalAlignment="Top" Margin="0,3,0,0"/>
                                 <StackPanel Grid.Column="1" Margin="0,0,8,0">
                                     <TextBlock x:Name="lbl_pasta_nome" Text="Blocos" FontSize="12" FontWeight="SemiBold" Foreground="#0F172A"/>
                                     <TextBlock x:Name="lbl_pasta_caminho" Text="-" FontSize="10.5" Foreground="#64748B" TextTrimming="CharacterEllipsis" Margin="0,1,0,6"/>
@@ -3582,13 +3505,13 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="Nome final (.rfa)" Style="{StaticResource FieldLabel}"/>
-                                <TextBox x:Name="tb_nome_fam" Grid.Column="1" Text="AutoBIM_Bloco" Height="26" VerticalContentAlignment="Center" Padding="8,0"/>
+                                <TextBox x:Name="tb_nome_fam" Grid.Column="1" Text="AutoBIM_Bloco" Height="30" VerticalContentAlignment="Center" Padding="8,0"/>
                             </Grid>
                         </StackPanel>
                     </Border>
 
                     <!-- Card 2: INSERCAO -->
-                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16,12" Margin="0,0,0,10">
+                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="18,16" Margin="0,0,0,10">
                         <StackPanel>
                             <TextBlock Text="INSERÇÃO" Style="{StaticResource SecTitle}" Margin="0,0,0,8"/>
                             <Grid Margin="0,0,0,4">
@@ -3609,7 +3532,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                             <TextBlock x:Name="lbl_insercao_desc" Text="Livre: a peça fica solta, apoiada no piso ou num móvel, sem furar nada." Style="{StaticResource HintText}"/>
 
                             <StackPanel x:Name="pnl_vazio_corte" Visibility="Collapsed" Margin="0,10,0,0">
-                                <CheckBox x:Name="ck_vazio_corte" Content="Gerar vazio de corte automático (recorte em bancada / comando Furar)" Margin="0,0,0,6" FontSize="11.5"/>
+                                <CheckBox Style="{StaticResource OpcaoPill}" x:Name="ck_vazio_corte" Content="Gerar vazio de corte automático (recorte em bancada / comando Furar)" Margin="0,0,0,6" FontSize="11.5"/>
                                 <WrapPanel Margin="18,0,0,0">
                                     <StackPanel Orientation="Horizontal" Margin="0,0,12,2">
                                         <TextBlock Text="Recuo (cm):" Style="{StaticResource FieldLabel}" Margin="0,0,5,0"/>
@@ -3625,7 +3548,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                     </Border>
 
                     <!-- Card 3: GEOMETRIA (OPCIONAL) -->
-                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="16,12" Margin="0,0,0,4">
+                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="18,16" Margin="0,0,0,4">
                         <StackPanel>
                             <TextBlock Text="GEOMETRIA (OPCIONAL)" Style="{StaticResource SecTitle}" Margin="0,0,0,8"/>
                             <Grid Margin="0,0,0,8">
@@ -3640,10 +3563,10 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                                         <Button x:Name="btn_det_medio" Content="Médio" Style="{StaticResource PillBtn}"/>
                                         <Button x:Name="btn_det_leve" Content="Leve" Style="{StaticResource PillBtn}"/>
                                     </WrapPanel>
-                                    <CheckBox x:Name="ck_manter_origem" Content="Manter a origem do arquivo" Margin="0,2,0,4" FontSize="11.5"/>
-                                    <CheckBox x:Name="ck_planta_limpa" Content="Planta 2D vetorial limpa (oculta triângulos em planta)" IsChecked="True" Margin="0,0,0,4" FontSize="11.5"/>
-                                    <CheckBox x:Name="ck_aereo_tracejado" Content="Contorno tracejado em planta (peça aérea / forro)" Margin="0,0,0,4" FontSize="11.5"/>
-                                    <CheckBox x:Name="ck_pbr_clamp" Content="Ajustar cores automaticamente para faixa PBR (50–240)" IsChecked="True" Margin="0,0,0,4" FontSize="11.5"/>
+                                    <CheckBox Style="{StaticResource OpcaoPill}" x:Name="ck_manter_origem" Content="Manter a origem do arquivo" Margin="0,2,0,4" FontSize="11.5"/>
+                                    <CheckBox Style="{StaticResource OpcaoPill}" x:Name="ck_planta_limpa" Content="Planta 2D vetorial limpa (oculta triângulos em planta)" IsChecked="True" Margin="0,0,0,4" FontSize="11.5"/>
+                                    <CheckBox Style="{StaticResource OpcaoPill}" x:Name="ck_aereo_tracejado" Content="Contorno tracejado em planta (peça aérea / forro)" Margin="0,0,0,4" FontSize="11.5"/>
+                                    <CheckBox Style="{StaticResource OpcaoPill}" x:Name="ck_pbr_clamp" Content="Ajustar cores automaticamente para faixa PBR (50–240)" IsChecked="True" Margin="0,0,0,4" FontSize="11.5"/>
                                 </StackPanel>
                             </Grid>
 
@@ -3653,7 +3576,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="Portas em planta:" Style="{StaticResource FieldLabel}"/>
-                                <ComboBox x:Name="cb_portas_2d" Grid.Column="1" Height="26"/>
+                                <ComboBox x:Name="cb_portas_2d" Grid.Column="1" Height="30"/>
                             </Grid>
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -3661,7 +3584,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="Conectores hidro:" Style="{StaticResource FieldLabel}"/>
-                                <ComboBox x:Name="cb_conectores" Grid.Column="1" Height="26"/>
+                                <ComboBox x:Name="cb_conectores" Grid.Column="1" Height="30"/>
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -3673,10 +3596,17 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                 <StackPanel>
 
                     <!-- Area de Previa Clicavel -->
-                    <Border Background="#E5E7EB" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="10" Height="244" ClipToBounds="True" Margin="0,0,0,10">
+                    <Border Background="#EEF2F6" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Height="282" ClipToBounds="True" Margin="0,0,0,10">
                         <Grid>
-                            <Grid x:Name="pnl_viewport_3d" Background="#E5E7EB" Cursor="Hand" ToolTip="Arraste para girar ou clique para ampliar e ajustar partes">
-                                <Viewport3D x:Name="vp_3d"/>
+                            <StackPanel x:Name="pnl_sem_arquivo" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                <Path Data="M24,2 L45,13 45,36 24,47 3,36 3,13 Z M3,13 L24,24 45,13 M24,24 V47"
+                                      Stroke="#0284C7" StrokeThickness="2" StrokeLineJoin="Round" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Arraste o modelo 3D para cá" HorizontalAlignment="Center" FontWeight="SemiBold"
+                                           Foreground="#334155" FontSize="14" Margin="0,14,0,5"/>
+                                <TextBlock Text="SKP   ·   OBJ   ·   STL   ·   3DM   ·   GLB" FontSize="11" Foreground="#64748B" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                            <Grid x:Name="pnl_viewport_3d" Background="Transparent" Cursor="Hand" ToolTip="Arraste para girar ou clique para ampliar e ajustar partes">
+                                <Viewport3D x:Name="vp_3d" Margin="8,30,8,46"/>
                             </Grid>
 
                             <!-- Indicador Frente ▼ visivel em Planta -->
@@ -3690,7 +3620,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                                     HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,8,0"/>
 
                             <!-- Pilulas flutuantes de estilo visual -->
-                            <Border Background="#E6FFFFFF" CornerRadius="14" Padding="4,3" BorderBrush="#CBD5E1" BorderThickness="1"
+                            <Border x:Name="pnl_estilos" Background="#E6FFFFFF" CornerRadius="7" Padding="4,3" BorderBrush="#CBD5E1" BorderThickness="1"
                                     HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,8">
                                 <StackPanel Orientation="Horizontal">
                                     <Button x:Name="btn_est_sombreado" Content="Sombreado" Style="{StaticResource FloatPillBtn}"/>
@@ -3702,8 +3632,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                         </Grid>
                     </Border>
 
-                    <!-- Seletor 3D | Planta + Enquadrar -->
-                    <Grid Margin="0,0,0,12">
+                    <Grid x:Name="pnl_vistas" Margin="0,0,0,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
@@ -3715,19 +3644,25 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                         <Button x:Name="btn_reset_3d" Grid.Column="1" Content="Enquadrar" Style="{StaticResource LinkBtn}"/>
                     </Grid>
 
-                    <!-- VAI SER CRIADO -->
+                    <Border Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="18,16">
+                    <StackPanel>
                     <TextBlock Text="VAI SER CRIADO" Style="{StaticResource SecTitle}" Margin="0,0,0,4"/>
                     <TextBlock x:Name="lbl_resumo_fam" Text="Informe o produto ou escolha um arquivo 3D" FontSize="12.5" FontWeight="SemiBold" Foreground="#0F172A" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                    <Border Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="10" Padding="9,3" HorizontalAlignment="Left" Margin="0,0,0,12">
+                    <Border Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="4" Padding="9,3" HorizontalAlignment="Left" Margin="0,0,0,12">
                         <TextBlock x:Name="lbl_resumo_cat" Text="Modelo Genérico" FontSize="11" Foreground="#334155"/>
                     </Border>
 
-                    <TextBlock Text="ORIGEM" Style="{StaticResource SecTitle}" Margin="0,0,0,2"/>
-                    <TextBlock x:Name="lbl_resumo_origem" Text="-" FontSize="12" Foreground="#0F172A" Margin="0,0,0,10"/>
-
-                    <TextBlock Text="COTAS (L × P × A)" Style="{StaticResource SecTitle}" Margin="0,0,0,2"/>
-                    <TextBlock x:Name="lbl_resumo_dims" Text="-" FontSize="15" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,12"/>
-
+                    <StackPanel x:Name="pnl_detalhes_modelo">
+                    <DockPanel Margin="0,0,0,12">
+                        <StackPanel DockPanel.Dock="Right" Margin="16,0,0,0">
+                            <TextBlock Text="ORIGEM" Style="{StaticResource SecTitle}" Margin="0,0,0,2"/>
+                            <TextBlock x:Name="lbl_resumo_origem" FontSize="13" FontWeight="SemiBold" Foreground="#0F172A"/>
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="COTAS (L × P × A)" Style="{StaticResource SecTitle}" Margin="0,0,0,2"/>
+                            <TextBlock x:Name="lbl_resumo_dims" FontSize="15" FontWeight="Bold" Foreground="#0F172A" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </DockPanel>
                     <!-- Card clicavel Ajustar antes de criar -->
                     <Button x:Name="btn_abrir_ajustar" Style="{StaticResource CardActionBtn}" Margin="0,0,0,14">
                         <Grid>
@@ -3736,26 +3671,32 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Background="#F1F5F9" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Width="34" Height="34" Margin="0,0,10,0">
+                            <Border Grid.Column="0" Background="#F1F5F9" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="5" Width="34" Height="34" Margin="0,0,10,0">
                                 <TextBlock Text="✎" FontSize="15" Foreground="#0284C7" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="Ajustar antes de criar" FontSize="12.5" FontWeight="SemiBold" Foreground="#0F172A"/>
-                                <TextBlock Text="Tire partes, troque cores e nomes, mude para Frente ou gire a peça." FontSize="10.5" Foreground="#64748B" TextWrapping="Wrap"/>
+                                <TextBlock Text="Gire a peça, edite materiais ou remova partes." FontSize="10.5" Foreground="#64748B" TextWrapping="Wrap"/>
                             </StackPanel>
                             <TextBlock Grid.Column="2" Text="›" FontSize="18" Foreground="#64748B" VerticalAlignment="Center" Margin="8,0,0,0"/>
                         </Grid>
                     </Button>
 
-                    <!-- Metadados extras -->
-                    <TextBlock Text="GIRO" Style="{StaticResource SecTitle}" Margin="0,0,0,2"/>
-                    <TextBlock x:Name="lbl_resumo_giro" Text="A peça já estava alinhada aos eixos." FontSize="11.5" Foreground="#0F172A" Margin="0,0,0,8"/>
-
-                    <TextBlock Text="POLÍGONOS" Style="{StaticResource SecTitle}" Margin="0,0,0,2"/>
-                    <TextBlock x:Name="lbl_resumo_malha" Text="-" FontSize="11.5" Foreground="#0F172A" Margin="0,0,0,8"/>
-
-                    <TextBlock Text="PASTA" Style="{StaticResource SecTitle}" Margin="0,0,0,2"/>
-                    <TextBlock x:Name="lbl_resumo_pasta" Text="-" FontSize="11" Foreground="#475569" TextWrapping="Wrap"/>
+                    <DockPanel Margin="0,0,0,6">
+                        <TextBlock Text="Giro" Width="64" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock x:Name="lbl_resumo_giro" FontSize="11.5" Foreground="#475569" TextWrapping="Wrap"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,6">
+                        <TextBlock Text="Malha" Width="64" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock x:Name="lbl_resumo_malha" FontSize="11.5" Foreground="#475569" TextWrapping="Wrap"/>
+                    </DockPanel>
+                    </StackPanel>
+                    <DockPanel>
+                        <TextBlock Text="Pasta" Width="64" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock x:Name="lbl_resumo_pasta" FontSize="11" Foreground="#475569" TextWrapping="Wrap"/>
+                    </DockPanel>
+                    </StackPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
         </Grid>
@@ -3792,10 +3733,10 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                     <Button x:Name="btn_adj_enquadrar" Grid.Column="1" Content="Enquadrar" Style="{StaticResource LinkBtn}"/>
                 </Grid>
 
-                <Border Grid.Row="2" Background="#E5E7EB" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="10" ClipToBounds="True">
+                <Border Grid.Row="2" Background="#EEF2F6" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" ClipToBounds="True">
                     <Grid>
-                        <Grid x:Name="pnl_viewport_3d_adj" Background="#E5E7EB">
-                            <Viewport3D x:Name="vp_3d_adj"/>
+                        <Grid x:Name="pnl_viewport_3d_adj" Background="#EEF2F6">
+                            <Viewport3D x:Name="vp_3d_adj" Margin="8,8,8,46"/>
                         </Grid>
 
                         <Border x:Name="lbl_adj_frente_badge" Visibility="Collapsed" IsHitTestVisible="False"
@@ -3803,7 +3744,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                             <TextBlock Text="Frente ▼" FontSize="11.5" FontWeight="SemiBold" Foreground="#475569"/>
                         </Border>
 
-                        <Border Background="#E6FFFFFF" CornerRadius="14" Padding="4,3" BorderBrush="#CBD5E1" BorderThickness="1"
+                        <Border Background="#E6FFFFFF" CornerRadius="7" Padding="4,3" BorderBrush="#CBD5E1" BorderThickness="1"
                                 HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,10">
                             <StackPanel Orientation="Horizontal">
                                 <Button x:Name="btn_adj_est_sombreado" Content="Sombreado" Style="{StaticResource FloatPillBtn}"/>
@@ -3824,7 +3765,8 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
             </Grid>
 
             <!-- Direita: Giro, Texturas e Partes -->
-            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
+            <Border Grid.Column="2" Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
                 <StackPanel>
                     <TextBlock Text="GIRO" Style="{StaticResource SecTitle}" Margin="0,0,0,6"/>
                     <WrapPanel Margin="0,0,0,4">
@@ -3833,7 +3775,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                         <Button x:Name="btn_adj_rot_x90" Content="Tombar X 90°" Style="{StaticResource PillBtn}"/>
                         <Button x:Name="btn_adj_rot_y90" Content="Tombar Y 90°" Style="{StaticResource PillBtn}"/>
                     </WrapPanel>
-                    <TextBlock x:Name="lbl_adj_giro_status" Text="A peça já estava alinhada aos eixos." Style="{StaticResource HintText}" Margin="0,0,0,14"/>
+                    <TextBlock x:Name="lbl_adj_giro_status" Text="Alinhada aos eixos." Style="{StaticResource HintText}" Margin="0,0,0,14"/>
 
                     <TextBlock Text="TEXTURAS" Style="{StaticResource SecTitle}" Margin="0,0,0,6"/>
                     <WrapPanel Margin="0,0,0,4">
@@ -3869,6 +3811,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>
+            </Border>
         </Grid>
 
         <!-- Barra Inferior Compartilhada -->
@@ -3878,11 +3821,11 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock x:Name="lbl_footer_status" Grid.Column="0" Text="Escolha ou arraste um modelo 3D para começar." FontSize="11.5" Foreground="#475569" VerticalAlignment="Center"/>
+                <TextBlock x:Name="lbl_footer_status" Grid.Column="0" Text="Escolha ou arraste um modelo 3D para começar." TextTrimming="CharacterEllipsis" FontSize="11.5" Foreground="#475569" VerticalAlignment="Center"/>
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                     <Button x:Name="btn_cancel" Content="Cancelar" Style="{StaticResource SecondaryCta}" Margin="0,0,8,0"/>
                     <Button x:Name="btn_voltar_dados" Content="Voltar aos dados" Style="{StaticResource SecondaryCta}" Margin="0,0,8,0" Visibility="Collapsed"/>
-                    <Button x:Name="btn_ok" Content="Criar família" Style="{StaticResource PrimaryCta}"/>
+                    <Button x:Name="btn_ok" IsEnabled="False" Content="Criar família" Foreground="#FFFFFF" Style="{StaticResource PrimaryCta}"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -3898,8 +3841,7 @@ class ConversorBlocosWindow(_BaseWPFWindowBlocos):
     def __init__(self, app, prefs, arquivo_inicial=None):
         forms.WPFWindow.__init__(self, XAML_CONVERSOR_BLOCOS, literal_string=True)
         try:
-            from Snippets._ui_theme import aplicar_fonte_janela
-            aplicar_fonte_janela(self)
+            tema.aplicar_cabecalho(self, ICONE_CONVERSOR)
         except Exception:
             pass
         self.app = app
@@ -3969,8 +3911,8 @@ class ConversorBlocosWindow(_BaseWPFWindowBlocos):
 
         try:
             from Snippets._viewport3d_wpf import ControladorViewport3D
-            self._vp3d_main = ControladorViewport3D(self.vp_3d, host_element=self.pnl_viewport_3d)
-            self._vp3d_adj = ControladorViewport3D(self.vp_3d_adj, host_element=self.pnl_viewport_3d_adj)
+            self._vp3d_main = ControladorViewport3D(self.vp_3d, host_element=self.pnl_viewport_3d, ajustar_bloco=True)
+            self._vp3d_adj = ControladorViewport3D(self.vp_3d_adj, host_element=self.pnl_viewport_3d_adj, ajustar_bloco=True)
             for ctrl in (self._vp3d_main, self._vp3d_adj):
                 ctrl.definir_estilo_visual(self._estilo_visual, mostrar_arestas=self._mostrar_arestas)
                 ctrl.definir_modo_vista("3d")
@@ -4184,13 +4126,13 @@ class ConversorBlocosWindow(_BaseWPFWindowBlocos):
         self._suspend = True
         try:
             self.tb_arquivo_caminho.Text = caminho
+            self.tb_arquivo_caminho.CaretIndex = len(caminho)
             self.lbl_arquivo_ext.Text = ext.replace(".", "").upper() or u"3D"
             self.lbl_arquivo_nome.Text = os.path.basename(caminho)
             extra_tex = u" · {} tex".format(len(res["texturas_extraidas"])) if res["texturas_extraidas"] else u""
-            self.lbl_arquivo_info.Text = u"{} polígonos · {} parte(s) · {}{}".format(
+            self.lbl_arquivo_info.Text = u"{} polígonos · {}{}".format(
                 u"{:,}".format(tris_tot).replace(u",", u"."),
-                len(self._partes_brutas),
-                ext.replace(".", "").upper(),
+                _texto_partes(len(self._partes_brutas)),
                 extra_tex,
             )
             self.tb_escala.Text = u"100"
@@ -4216,13 +4158,13 @@ class ConversorBlocosWindow(_BaseWPFWindowBlocos):
             self.btn_voltar_dados.Visibility = WpfVisibility.Visible if self._tela_ajustar_aberta else WpfVisibility.Collapsed
 
         if self._tela_ajustar_aberta:
-            self.lbl_subtitulo_header.Text = u"AJUSTAR ANTES DE CRIAR — O arquivo original não muda: os ajustes valem para a família gerada."
+            self.lbl_subtitulo_header.Text = u"Ajuste a orientação, as partes e os materiais da família."
             self._popular_lista_partes()
             self._sincronizar_viewports(resetar_cam=True)
         else:
-            self.lbl_subtitulo_header.Text = u"Transforma um modelo 3D (.skp, .obj, .stl, .3dm ou .glb) em família Revit com planta 2D limpa."
+            self.lbl_subtitulo_header.Text = u"Crie uma família Revit a partir de um modelo 3D."
             if self._modo_vista == "frente":
-                self._modo_vista = "3d"
+                self._definir_modo_vista("3d")
             self._atualizar_estilos_pilulas()
             self._sincronizar_viewports(resetar_cam=True)
 
@@ -4464,7 +4406,7 @@ class ConversorBlocosWindow(_BaseWPFWindowBlocos):
             card.Background = SolidColorBrush(WpfColor.FromRgb(Byte(255), Byte(255), Byte(255)))
             card.BorderBrush = SolidColorBrush(WpfColor.FromRgb(Byte(226), Byte(232), Byte(240)))
             card.BorderThickness = WpfThickness(1)
-            card.CornerRadius = WpfCornerRadius(8)
+            card.CornerRadius = WpfCornerRadius(6)
             card.Padding = WpfThickness(8, 6, 8, 6)
             card.Margin = WpfThickness(0, 0, 0, 6)
             card.Opacity = 1.0 if g["visivel_vista"] else 0.52
@@ -4840,6 +4782,14 @@ class ConversorBlocosWindow(_BaseWPFWindowBlocos):
             return
         self._atualizar_estilos_pilulas()
 
+        carregado = bool(self._partes_brutas)
+        self.btn_ok.IsEnabled = carregado
+        self.pnl_viewport_3d.IsHitTestVisible = carregado
+        self.pnl_sem_arquivo.Visibility = WpfVisibility.Collapsed if carregado else WpfVisibility.Visible
+        for ctrl in (self.brd_arquivo_carregado, self.btn_ampliar_3d, self.pnl_estilos,
+                     self.pnl_vistas, self.pnl_detalhes_modelo):
+            ctrl.Visibility = WpfVisibility.Visible if carregado else WpfVisibility.Collapsed
+
         _, cat_rot = self._categoria_resolvida()
         nome_fam_txt = _sanitizar_nome_arquivo(self.tb_nome_fam.Text or u"AutoBIM_Bloco")
         self.lbl_resumo_fam.Text = nome_fam_txt + u".rfa"
@@ -4850,7 +4800,7 @@ class ConversorBlocosWindow(_BaseWPFWindowBlocos):
         self.lbl_resumo_origem.Text = ext_txt
 
         alinhada = (abs(self._rot_x_deg) < 0.1 and abs(self._rot_y_deg) < 0.1 and abs(self._rot_z_deg) < 0.1)
-        giro_txt = u"A peça já estava alinhada aos eixos." if alinhada else u"Giro aplicado: Z {:+.0f}° · X {:+.0f}° · Y {:+.0f}°.".format(self._rot_z_deg, self._rot_x_deg, self._rot_y_deg)
+        giro_txt = u"Alinhada aos eixos." if alinhada else u"Giro aplicado: Z {:+.0f}° · X {:+.0f}° · Y {:+.0f}°.".format(self._rot_z_deg, self._rot_x_deg, self._rot_y_deg)
         self.lbl_resumo_giro.Text = giro_txt
         if hasattr(self, "lbl_adj_giro_status"):
             self.lbl_adj_giro_status.Text = giro_txt
@@ -4885,15 +4835,15 @@ class ConversorBlocosWindow(_BaseWPFWindowBlocos):
         self.lbl_adj_dims.Text = cotas_fmt
 
         if tris_bruto != tris_atual:
-            malha_fmt = u"{} para {} ({} parte(s))".format(
+            malha_fmt = u"{} → {} polígonos · {}".format(
                 u"{:,}".format(tris_bruto).replace(u",", u"."),
                 u"{:,}".format(tris_atual).replace(u",", u"."),
-                len(ativas),
+                _texto_partes(len(ativas)),
             )
         else:
-            malha_fmt = u"{} polígonos · {} parte(s)".format(
+            malha_fmt = u"{} polígonos · {}".format(
                 u"{:,}".format(tris_atual).replace(u",", u"."),
-                len(ativas),
+                _texto_partes(len(ativas)),
             )
         self.lbl_resumo_malha.Text = malha_fmt
         rot_ins = u"Livre"

@@ -69,6 +69,35 @@ class TestConversorBlocos(unittest.TestCase):
         cls.cb = cb
         cls.vp3d = vp3d
 
+    def test_tema_conversor_opcao_c(self):
+        self.assertTrue(os.path.isfile(self.cb.ICONE_CONVERSOR))
+        root = ET.fromstring(self.cb.XAML_CONVERSOR_BLOCOS.encode("utf-8"))
+        key = "{http://schemas.microsoft.com/winfx/2006/xaml}Name"
+        controls = {e.get(key): e for e in root.iter() if e.get(key)}
+        self.assertIn("img_comando", controls)
+        self.assertEqual(controls["cb_tipo_produto"].get("IsEditable"), "True")
+        self.assertIn("PART_EditableTextBox", controls)
+        self.assertIn("PART_Popup", controls)
+        self.assertEqual(controls["btn_ok"].get("IsEnabled"), "False")
+        self.assertEqual(controls["ck_planta_limpa"].get("Style"), "{StaticResource OpcaoPill}")
+
+        raios = [int(e.get("CornerRadius")) for e in root.iter() if e.get("CornerRadius")]
+        self.assertLessEqual(max(raios), 8)
+        for e in root.iter():
+            if e.get(key) == "frame":
+                self.assertEqual(e.get("CornerRadius"), "5")
+
+    def test_enquadramento_conversor_em_janela_larga(self):
+        # Largura de 2, profundidade de 4 e altura de 6, em uma tela 2:1.
+        caixa = (-1, 1, -2, 2, 0, 6)
+        dist, planta = self.vp3d.enquadramento_bloco(caixa, 2.0, "planta", 0, 0)
+        self.assertAlmostEqual(planta, 8.8)
+        self.assertGreater(dist, 16.6)
+        _, frente = self.vp3d.enquadramento_bloco(caixa, 2.0, "frente", 0, 0)
+        self.assertAlmostEqual(frente, 13.2)
+        _, retrato = self.vp3d.enquadramento_bloco(caixa, 0.25, "frente", 0, 0)
+        self.assertAlmostEqual(retrato, 2.2)
+
     def test_estrutura_pushbutton_e_compatibilidade_ironpython_xaml(self):
         painel = os.path.join(REPO_ROOT, "AutoBIM.tab", "Criação e Biblioteca.panel")
         menu = os.path.join(painel, "ConversaoBlocos.pulldown")

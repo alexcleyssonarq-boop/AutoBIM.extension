@@ -147,6 +147,207 @@ def aplicar_fonte_janela(win):
 # ESTILOS E CONSTRUTOR DE JANELA 2 COLUNAS
 # ==============================================================================
 
+# Recursos opcionais para migrar cada janela sem alterar as demais.
+XAML_OPCAO_C = u"""
+    <Style TargetType="TextBox">
+        <Setter Property="Foreground" Value="#0F172A"/>
+        <Setter Property="Background" Value="White"/>
+        <Setter Property="BorderBrush" Value="#CBD5E1"/>
+        <Setter Property="Padding" Value="9,4"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Border x:Name="frame" CornerRadius="5" BorderThickness="1"
+                            BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}">
+                        <ScrollViewer x:Name="PART_ContentHost"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="frame" Property="BorderBrush" Value="#94A3B8"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="frame" Property="BorderBrush" Value="#0284C7"/>
+                            <Setter TargetName="frame" Property="Background" Value="#F0F9FF"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="frame" Property="Opacity" Value="0.55"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="ComboBox">
+        <Setter Property="Foreground" Value="#0F172A"/>
+        <Setter Property="MaxDropDownHeight" Value="270"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBox">
+                    <Grid>
+                        <Border x:Name="frame" CornerRadius="5" BorderThickness="1"
+                                Background="White" BorderBrush="#CBD5E1"/>
+                        <ToggleButton Focusable="False" ClickMode="Press"
+                            IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <Grid Background="Transparent">
+                                        <Path Data="M0,0 L4,4 8,0" Stroke="#475569" StrokeThickness="1.5"
+                                            HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                                    </Grid>
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+                        </ToggleButton>
+                        <ContentPresenter x:Name="selection" IsHitTestVisible="False" Margin="10,0,28,0"
+                            VerticalAlignment="Center" Content="{TemplateBinding SelectionBoxItem}"
+                            ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+                        <TextBox x:Name="PART_EditableTextBox" Style="{x:Null}" Visibility="Collapsed"
+                            Background="Transparent" BorderThickness="0" Margin="7,2,28,2"
+                            IsReadOnly="{TemplateBinding IsReadOnly}" VerticalContentAlignment="Center"/>
+                        <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True"
+                               IsOpen="{TemplateBinding IsDropDownOpen}" Focusable="False">
+                            <Border MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                    MaxHeight="{TemplateBinding MaxDropDownHeight}" Background="White"
+                                    CornerRadius="5" Margin="0,3" BorderBrush="#CBD5E1" BorderThickness="1" Padding="4">
+                                <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto">
+                                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsEditable" Value="True">
+                            <Setter TargetName="selection" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/>
+                            <Setter Property="IsTabStop" Value="False"/>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="frame" Property="BorderBrush" Value="#94A3B8"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="frame" Property="BorderBrush" Value="#0284C7"/>
+                            <Setter TargetName="frame" Property="Background" Value="#F0F9FF"/>
+                        </Trigger>
+                        <Trigger Property="IsDropDownOpen" Value="True">
+                            <Setter TargetName="frame" Property="BorderBrush" Value="#0284C7"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.55"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="PillBtn" TargetType="Button">
+        <Setter Property="Foreground" Value="#334155"/>
+        <Setter Property="Background" Value="White"/>
+        <Setter Property="BorderBrush" Value="#CBD5E1"/>
+        <Setter Property="Padding" Value="12,5"/>
+        <Setter Property="Margin" Value="0,0,6,4"/>
+        <Setter Property="FontSize" Value="11.5"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="frame" CornerRadius="5" BorderThickness="1"
+                            Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="frame" Property="BorderBrush" Value="#0284C7"/>
+                            <Setter TargetName="frame" Property="Opacity" Value="0.9"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="frame" Property="BorderBrush" Value="#0284C7"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="frame" Property="Opacity" Value="0.72"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="frame" Property="Opacity" Value="0.48"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="FloatPillBtn" TargetType="Button" BasedOn="{StaticResource PillBtn}">
+        <Setter Property="Padding" Value="8,4"/>
+        <Setter Property="Margin" Value="2,0"/>
+        <Setter Property="FontSize" Value="11"/>
+    </Style>
+    <Style x:Key="SecondaryCta" TargetType="Button" BasedOn="{StaticResource PillBtn}">
+        <Setter Property="Margin" Value="0"/>
+        <Setter Property="Padding" Value="15,7"/>
+        <Setter Property="FontSize" Value="12"/>
+    </Style>
+    <Style x:Key="PrimaryCta" TargetType="Button" BasedOn="{StaticResource SecondaryCta}">
+        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="BorderBrush" Value="#0284C7"/>
+        <Setter Property="Background" Value="#0284C7"/>
+        <Setter Property="Padding" Value="18,8"/>
+    </Style>
+    <Style x:Key="OpcaoPill" TargetType="CheckBox">
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Foreground" Value="#334155"/>
+        <Setter Property="HorizontalAlignment" Value="Left"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="CheckBox">
+                    <Border x:Name="frame" Background="White" BorderBrush="#CBD5E1"
+                            BorderThickness="1" CornerRadius="5" Padding="10,5">
+                        <DockPanel>
+                            <Border x:Name="mark" Width="13" Height="13" CornerRadius="3" Margin="0,0,7,0"
+                                    BorderBrush="#94A3B8" BorderThickness="1" VerticalAlignment="Center">
+                                <Path x:Name="check" Data="M1,5 L4,8 10,2" Stroke="White" StrokeThickness="1.6" Visibility="Hidden"/>
+                            </Border>
+                            <TextBlock Text="{TemplateBinding Content}" TextWrapping="Wrap"/>
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="frame" Property="Background" Value="#0F172A"/>
+                            <Setter TargetName="frame" Property="BorderBrush" Value="#0F172A"/>
+                            <Setter TargetName="mark" Property="BorderBrush" Value="#E2E8F0"/>
+                            <Setter TargetName="check" Property="Visibility" Value="Visible"/>
+                            <Setter Property="Foreground" Value="White"/>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="frame" Property="BorderBrush" Value="#0284C7"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="frame" Property="BorderBrush" Value="#0284C7"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.5"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+"""
+
+
+def aplicar_cabecalho(win, caminho_icone):
+    u"""Aplica a fonte e carrega o ícone sem manter o PNG bloqueado."""
+    aplicar_fonte_janela(win)
+    if not os.path.isfile(caminho_icone):
+        return
+    from System import Uri
+    from System.Windows.Media.Imaging import BitmapImage, BitmapCacheOption
+    imagem = BitmapImage()
+    imagem.BeginInit()
+    imagem.CacheOption = BitmapCacheOption.OnLoad
+    imagem.UriSource = Uri(os.path.abspath(caminho_icone))
+    imagem.EndInit()
+    imagem.Freeze()
+    win.img_comando.Source = imagem
+
+
 XAML_RESOURCES_AUTOBIM = u"""
         <Style x:Key="Card" TargetType="Border">
             <Setter Property="Background" Value="#FFFFFF"/>
