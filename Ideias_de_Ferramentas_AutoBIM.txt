@@ -1,19 +1,19 @@
 ===========================================================================
               AUTOBIM (pyRevit) — ROTEIRO E IDEIAS DE FERRAMENTAS
-        Atualizado para a v1.1.7, com roadmap revisado da v1.2.0
+        Atualizado com Clonar Acabamentos e Presets Locais da v1.2.0
 ===========================================================================
 
 RESUMO ATUAL:
-  - 62 ferramentas organizadas em 6 paineis (Revit 2021-2027).
+  - 63 ferramentas organizadas em 6 paineis (Revit 2021-2027).
   - Identidade visual AutoBIM (#0F172A / #0284C7 / cards #FFFFFF) com
     fonte embutida Geist (Regular, Medium, SemiBold, Bold) e previas 2D/3D
     ao vivo em WPF (_ui_theme.py / _viewport3d_wpf.py).
   - Suporte local a ruff, pyrevit-stubs-26, RevitLookup, langextract-bim
     e servidor MCP autobim-revit via pyRevit Routes.
-  - 183 de 183 testes automatizados de integracao aprovados na v1.1.7.
+  - 198 de 198 testes automatizados de integracao aprovados.
 
 
-FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (62 ferramentas / 6 paineis):
+FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (63 ferramentas / 6 paineis):
 ---------------------------------------------------------------------------
 [Painel: AutoBIM]
   1. Sobre e Atualizacoes (_updater.py)
@@ -50,6 +50,9 @@ FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (62 ferramentas / 6 paineis):
       - Pontaletes (Madeira ou Metalico)
       - Estrutura Metalica (Vigas/Tercas, Vidraca Inclinada, Trelicas)
       - Lista de Corte e Quantitativo da Cobertura (Tabela Revit + CSV)
+  Clonar Acabamentos entre Ambientes
+      - Receita de piso, forro, revestimento e rodape, com previa por
+        destino e suporte a presets locais entre projetos.
 
 [Painel: Criacao e Biblioteca]
   12. Criador de Materiais (_materiais_gen.py)
@@ -223,13 +226,18 @@ FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (62 ferramentas / 6 paineis):
 ---------------------------------------------------------------------------
 ENTREGAS PRIORITARIAS (em ordem)
 
-[ ] 1. Clonar Acabamentos entre Ambientes (primeira entrega)
+[x] 1. Clonar Acabamentos entre Ambientes (primeira entrega)
     - Selecionar um ambiente modelo e os destinos. Reaplicar a receita
       de piso, rodape, revestimento e forro conforme a geometria de cada
       destino.
     - Antes de confirmar, mostrar por ambiente e categoria o que sera
-      criado, atualizado ou ignorado. Preservar os acabamentos existentes
+      criado, substituido, bloqueado ou ignorado. Preservar os acabamentos existentes
       por padrao. A substituicao exige escolha explicita.
+    - Revit 2026.5.10, em dois projetos descartaveis, validou o fluxo de
+      preset para piso, incluindo a previa, a criacao em projeto com um
+      unico ambiente, a preservacao e a substituicao explicita.
+      Projetos fechados sem salvar. Modelo ativo preservado.
+    - A previa bloqueia a criacao de pisos e forros no Revit 2021.
 
 [ ] 2. Paginacao de Revestimento em Paredes
     - Comecar por paredes planas e padroes de modelo, com alinhamento
@@ -243,10 +251,16 @@ ENTREGAS PRIORITARIAS (em ordem)
 
 DEMAIS FRENTES (escopo inicial)
 
-[ ] Presets Locais de Acabamento / Perfil do Escritorio
-    - Salvar a receita de acabamentos e reaplica-la em outro projeto.
-      Usar o preset como primeiro conteudo do perfil. Ampliar depois a
-      exportacao/importacao para outras preferencias locais.
+[x] Presets Locais de Acabamento
+    - Salvar e carregar receitas JSON pelos botoes de Clonar Acabamentos.
+      Restaurar categorias e modo de portas, resolver tipos pelo nome no
+      destino e pedir confirmacao antes de sobrescrever um preset.
+    - Validado no Revit 2026.5.10 com uma receita salva em um projeto
+      descartavel e aplicada em outro. 198 testes aprovados.
+
+[ ] Ampliar o Perfil do Escritorio
+    - Usar os presets locais como primeiro conteudo do perfil e ampliar
+      a exportacao e a importacao para outras preferencias locais.
 
 [ ] Cortar Revestimento / Gesso em Aberturas e Nichos
     - Comecar por portas e janelas existentes em paredes sobrepostas.

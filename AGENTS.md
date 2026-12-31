@@ -24,7 +24,7 @@ python -m py_compile "G:\Downloads\AutoBIM.extension\lib\Snippets\_materiais_gen
 python -m unittest discover -s "G:\Downloads\AutoBIM.extension\tests\integration" -p "test_*.py" -v
 ```
 
-**183 de 183 testes automatizados aprovados** na v1.1.7. A validação prática da Fase 2 de Escadas e Guarda-Corpos no Revit 2021, 2023 e 2025 está concluída. Os 10 cenários passaram em cada versão. No Revit 2026.5, a validação inclui as janelas com as correções do SearchableCombo, esquadrias (`Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`), tipos de circulação, escadas `Reta`/`L`/`U`, importação de presets e aplicação à seleção.
+**198 de 198 testes automatizados aprovados** com Clonar Acabamentos e Presets Locais. A validação prática da Fase 2 de Escadas e Guarda-Corpos no Revit 2021, 2023 e 2025 está concluída. Os 10 cenários passaram em cada versão. No Revit 2026.5, a validação inclui as janelas com as correções do SearchableCombo, esquadrias (`Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`), tipos de circulação, escadas `Reta`/`L`/`U`, importação de presets e aplicação à seleção.
 
 Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `pyrevit-stubs-26`, `langextract` (`scripts/langextract_bim.py`, skill `langextract-bim`), servidor MCP `autobim-revit` via pyRevit Routes (`lib/Snippets/_routes_api.py`, `scripts/autobim_mcp_server.py`, `docs/routes-mcp.md`) e bridge MCP `codex` (`scripts/codex_mcp_server.py`).
 
@@ -71,8 +71,14 @@ Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `p
 - No Criador de Materiais, limpe a busca de receitas ao iniciar outro material e a busca de hachuras ao selecionar uma hachura recém-importada. Em Calhas, Tabeiras e Rufos, mantenha buscas separadas para o material da tabeira e o material metálico. Preserve as preferências de materiais que não forem usados.
 - Ao alterar esses fluxos, rode `tests/integration/test_ui_search_expansion.py` e valide no Revit a confirmação com filtro vazio, a recuperação da seleção e o índice retornado com a lista filtrada.
 
+### Clonar Acabamentos e Presets Locais — concluídos no commit `a85dd93`
+
+- Em **Modelagem → Clonar Acabamentos**, reaplique piso, forro, revestimento e rodapé a partir de um ambiente ou preset, com prévia por destino e categoria. Preserve os acabamentos existentes por padrão e reverta a aplicação no ambiente se uma substituição falhar.
+- Mantenha o contrato compartilhado em `_receita_ambiente.py`. Os presets salvam receitas JSON em `%LOCALAPPDATA%\AutoBIM\Presets\Acabamentos`, com referências por nome e confirmação antes de sobrescrever. Ao carregar, restaure as categorias e o modo de portas e recalcule a prévia com os tipos do projeto de destino. A prévia bloqueia a criação de pisos e forros no Revit 2021.
+- Ao alterar o fluxo, rode `test_clonar_acabamentos.py` e `test_presets_acabamentos.py`. No Revit 2026.5.10, dois projetos descartáveis validaram salvar e carregar pelo comando, restaurar o modo de portas, criar o piso em projeto com um único ambiente, preservar o piso na segunda execução e substituí-lo por escolha explícita. Os projetos foram fechados sem salvar e o modelo ativo foi preservado.
+
 ### Outros
-Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), auditoria/visualização (colorir, conflitos, modo fantasma, section box 3D), paredes, pisos por ambiente, forros e telhados. Painéis e pulldowns padronizados sem `&` (usando `e`). Total: **62 ferramentas** em 6 painéis.
+Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), auditoria/visualização (colorir, conflitos, modo fantasma, section box 3D), paredes, pisos por ambiente, forros e telhados. Painéis e pulldowns padronizados sem `&` (usando `e`). O repositório reúne **63 ferramentas** em 6 painéis.
 
 ## Roadmap acordado (v1.1.5 / v1.2.0)
 

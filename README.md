@@ -1,9 +1,9 @@
 # AutoBIM — Extensão pyRevit para Autodesk Revit
 
-Conjunto com **62 ferramentas automatizadas** divididas em 6 painéis no Revit (**2021 a 2027**), com tema visual unificado **AutoBIM** e prévias ao vivo nas janelas:
+Conjunto com **63 ferramentas automatizadas** divididas em 6 painéis no Revit (**2021 a 2027**), com tema visual unificado **AutoBIM** e prévias ao vivo nas janelas:
 
 - **AutoBIM (1)**: Sobre e Atualizações (visual renovado, verificação automática no GitHub e atualização em 1 clique).
-- **Modelagem (24)**: Piso por Ambiente (Sem Tratamento / Soleira / Contínuo, prévia atualizada), Forros por Ambiente (+ **Planta de Forro Automática** com `View Range` pela altura do forro), **Luminárias por Ambiente** (grade uniforme com prévia 2D usando famílias do projeto), Soleiras e Peitoris, Paginação de Piso, Altura de Paredes em Lote, Revestimento e Rodapés (perfis paramétricos AutoBIM e famílias lineares do projeto com corte por vazio e corte esquemático ao vivo), Gesso e Molduras (**Tabicas (Pé Solto)**, Cortineiros, Sancas e Rodameios com prévia em corte ao vivo), Estrutura de Cobertura (Trama, Vidraça Inclinada, Tesouras, Pontaletes, Estrutura Metálica 3D/Vidraça, Treliças e Lista de Corte/Quantitativo com diagrama + prévia 3D e Tabela Revit/CSV) e Unir Geometria.
+- **Modelagem (25)**: **Clonar Acabamentos** com Presets Locais, Piso por Ambiente (Sem Tratamento / Soleira / Contínuo, prévia atualizada), Forros por Ambiente (+ **Planta de Forro Automática** com `View Range` pela altura do forro), **Luminárias por Ambiente** (grade uniforme com prévia 2D usando famílias do projeto), Soleiras e Peitoris, Paginação de Piso, Altura de Paredes em Lote, Revestimento e Rodapés (perfis paramétricos AutoBIM e famílias lineares do projeto com corte por vazio e corte esquemático ao vivo), Gesso e Molduras (**Tabicas (Pé Solto)**, Cortineiros, Sancas e Rodameios com prévia em corte ao vivo), Estrutura de Cobertura (Trama, Vidraça Inclinada, Tesouras, Pontaletes, Estrutura Metálica 3D/Vidraça, Treliças e Lista de Corte/Quantitativo com diagrama + prévia 3D e Tabela Revit/CSV) e Unir Geometria.
 - **Criação e Biblioteca (7)**:
   - **Tipos de Escada** cria e edita tipos e modela escadas retas, em L ou em U entre níveis.
   - **Guarda-Corpos e Corrimãos** configura perfis, materiais e alturas, com travessas horizontais, montantes metálicos ou vidro modular.
@@ -25,6 +25,15 @@ Conjunto com **62 ferramentas automatizadas** divididas em 6 painéis no Revit (
 > Todas as janelas com seletores de famílias, tipos, materiais, templates e estilos contam com **barra de pesquisa em tempo real** (tolerante a acentos e com múltiplos termos).
 
 ---
+
+## Clonar Acabamentos e Presets Locais
+
+Em **Modelagem → Clonar Acabamentos**, selecione um ambiente de origem ou carregue um preset local. Confira a prévia por destino e categoria antes de aplicar piso, forro, revestimento ou rodapé. O comando preserva os acabamentos existentes por padrão. A substituição exige uma escolha explícita.
+
+Use **Salvar preset** para guardar as categorias selecionadas e o modo de portas. Use **Carregar preset** para reutilizar a receita em outro projeto. O comando procura os tipos por nome no destino e sinaliza os que estiverem indisponíveis. A prévia bloqueia a criação de pisos e forros no Revit 2021.
+
+No **Revit 2026.5.10**, dois projetos descartáveis validaram o fluxo de piso entre projetos. O teste cobriu salvar e carregar, restaurar o modo de portas, conferir a prévia, criar o piso em projeto com um único ambiente, preservá-lo e substituí-lo por escolha explícita. Os projetos foram fechados sem salvar e a suíte passou com **198 testes**.
+
 
 ## Requisitos
 
