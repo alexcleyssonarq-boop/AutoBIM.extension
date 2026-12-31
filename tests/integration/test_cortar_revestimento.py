@@ -78,16 +78,23 @@ class FakeDoc(object):
 
 
 class TestCortarRevestimento(unittest.TestCase):
-    def test_previa_encontra_familia_que_ja_corta_a_hospedeira(self):
+    def test_previa_usa_o_recorte_mesmo_quando_a_caixa_alcanca_outro_trecho(self):
         class FamiliaVazia(object):
             Id = 99
 
             def get_BoundingBox(self, _):
                 return SimpleNamespace(Min=SimpleNamespace(X=3, Y=-0.2, Z=2),
-                                       Max=SimpleNamespace(X=5, Y=0.2, Z=4))
+                                       Max=SimpleNamespace(X=9, Y=0.2, Z=7))
+
+        class Solido(object):
+            Faces = [Mock(**{"Triangulate.return_value.Vertices": [
+                SimpleNamespace(X=3, Y=0.2, Z=2), SimpleNamespace(X=5, Y=0.2, Z=2),
+                SimpleNamespace(X=5, Y=0.2, Z=4), SimpleNamespace(X=3, Y=0.2, Z=4),
+            ]})]
 
         nicho = FamiliaVazia()
-        parede = {"el": "host", "id": 1, "nome": "h", "inserts": [], "p0": (0, 0),
+        host = Mock(**{"get_Geometry.return_value": [Solido()], "GetGeneratingElementIds.return_value": [99]})
+        parede = {"el": host, "id": 1, "nome": "h", "inserts": [], "p0": (0, 0),
                   "p1": (10, 0), "width_ft": 0.5, "width_m": 0.15, "room_bounding": True,
                   "z_min": 0, "z_max": 9}
         acabamento = dict(parede, el="fin", id=2, nome="f", width_ft=0.05, width_m=0.015)
@@ -98,21 +105,21 @@ class TestCortarRevestimento(unittest.TestCase):
         cortes.CanBeCutWithVoid.return_value = True
         cortes.IsVoidInstanceCuttingElement.return_value = True
         cortes.InstanceVoidCutExists.return_value = False
-        with patch.object(cr, "_coletar_info_parede", side_effect=[parede, acabamento]), \
-                patch.object(cr, "InstanceVoidCutUtils", cortes), patch.object(cr, "FamilyInstance", FamiliaVazia):
-            pares, elementos = cr.inspecionar_pares_revit(doc, ["host", "fin"])
-            plano = cr.planejar_cortes_revestimento(pares)
-        self.assertEqual(plano["itens"][0]["vazios_pendentes"], [99])
-        self.assertIs(elementos[99], nicho)
+        with patch.multiple(cr, InstanceVoidCutUtils=cortes, FamilyInstance=FamiliaVazia,
+                            Solid=Solido, Options=Mock()):
+            with patch.object(cr, "_coletar_info_parede", side_effect=[parede, acabamento]):
+                pares, elementos = cr.inspecionar_pares_revit(doc, [host, "fin"])
+                plano = cr.planejar_cortes_revestimento(pares)
+            self.assertEqual(plano["itens"][0]["vazios_pendentes"], [99])
+            self.assertIs(elementos[99], nicho)
 
-        for trecho in (dict(acabamento, p0=(6, 0)), dict(acabamento, z_min=5)):
-            with patch.object(cr, "_coletar_info_parede", side_effect=[parede, trecho]), \
-                    patch.object(cr, "InstanceVoidCutUtils", cortes), patch.object(cr, "FamilyInstance", FamiliaVazia):
-                pares, _ = cr.inspecionar_pares_revit(doc, ["host", "fin"])
-            self.assertEqual(pares[0]["vazios_pendentes"], [])
-            self.assertEqual(cr.planejar_cortes_revestimento(pares)["itens"], [])
-            plano = cr.planejar_cortes_revestimento(pares, {"somente_com_aberturas": False})
-            self.assertEqual(plano["itens"][0]["acoes"], [cr.ACAO_UNIR])
+            for trecho in (dict(acabamento, p0=(6, 0)), dict(acabamento, z_min=5)):
+                with patch.object(cr, "_coletar_info_parede", side_effect=[parede, trecho]):
+                    pares, _ = cr.inspecionar_pares_revit(doc, [host, "fin"])
+                self.assertEqual(pares[0]["vazios_pendentes"], [])
+                self.assertEqual(cr.planejar_cortes_revestimento(pares)["itens"], [])
+                plano = cr.planejar_cortes_revestimento(pares, {"somente_com_aberturas": False})
+                self.assertEqual(plano["itens"][0]["acoes"], [cr.ACAO_UNIR])
 
     def test_eh_parede_acabamento(self):
         self.assertTrue(cr.eh_parede_acabamento(0.02, True, max_esp_m=0.06))

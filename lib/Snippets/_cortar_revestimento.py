@@ -57,6 +57,8 @@ try:
         JoinGeometryUtils,
         Line,
         LocationCurve,
+        Options,
+        Solid,
         SubTransaction,
         Transaction,
         TransactionStatus,
@@ -77,6 +79,8 @@ except Exception:
     JoinGeometryUtils = None
     Line = None
     LocationCurve = None
+    Options = None
+    Solid = None
     SubTransaction = None
     Transaction = None
     TransactionStatus = None
@@ -353,20 +357,46 @@ def _coletar_info_parede(doc, wall):
         return None
 
 
-def _abertura_no_trecho(abertura, acabamento):
+def _pontos_dos_cortes(parede, vazios):
+    """Coleta os vértices das faces que cada vazio gerou na hospedeira."""
+    pontos_por_id = dict((_eid_int(iid), []) for iid in vazios)
+    if not pontos_por_id:
+        return pontos_por_id
+    for objeto in parede.get_Geometry(Options()) or ():
+        if not isinstance(objeto, Solid):
+            continue
+        for face in objeto.Faces:
+            try:
+                geradores = parede.GetGeneratingElementIds(face)
+            except Exception:
+                continue
+            ids_do_corte = set(_eid_int(iid) for iid in geradores).intersection(pontos_por_id)
+            if ids_do_corte:
+                pontos = [(p.X, p.Y, p.Z) for p in face.Triangulate().Vertices]
+                for vid in ids_do_corte:
+                    pontos_por_id[vid].extend(pontos)
+    return pontos_por_id
+
+
+def _abertura_no_trecho(abertura, acabamento, pontos_corte=None):
     """Descarta aberturas com extensão longitudinal ou vertical fora do revestimento."""
-    caixa = abertura.get_BoundingBox(None)
-    if caixa is None:
-        return True
+    if pontos_corte is None:
+        caixa = abertura.get_BoundingBox(None)
+        if caixa is None:
+            return True
+        pontos_corte = [(x, y, z) for x in (caixa.Min.X, caixa.Max.X)
+                        for y in (caixa.Min.Y, caixa.Max.Y) for z in (caixa.Min.Z, caixa.Max.Z)]
+    if not pontos_corte:
+        return False
     tol = 1e-4
-    if min(caixa.Max.Z, acabamento["z_max"]) - max(caixa.Min.Z, acabamento["z_min"]) <= tol:
+    alturas = [z for _, _, z in pontos_corte]
+    if min(max(alturas), acabamento["z_max"]) - max(min(alturas), acabamento["z_min"]) <= tol:
         return False
     x0, y0 = acabamento["p0"]
     x1, y1 = acabamento["p1"]
     dx, dy = x1 - x0, y1 - y0
     comp = math.hypot(dx, dy)
-    projecoes = [((x - x0) * dx + (y - y0) * dy) / comp
-                 for x in (caixa.Min.X, caixa.Max.X) for y in (caixa.Min.Y, caixa.Max.Y)]
+    projecoes = [((x - x0) * dx + (y - y0) * dy) / comp for x, y, _ in pontos_corte]
     return min(comp, max(projecoes)) - max(0.0, min(projecoes)) > tol
 
 
@@ -385,6 +415,7 @@ def inspecionar_pares_revit(doc, walls, max_esp_cm=6.0, tol_dist_cm=3.0):
 
     pares = []
     vistos = set()
+    aberturas_por_host = {}
     for i in range(len(infos)):
         a = infos[i]
         for j in range(i + 1, len(infos)):
@@ -426,17 +457,20 @@ def inspecionar_pares_revit(doc, walls, max_esp_cm=6.0, tol_dist_cm=3.0):
             except Exception:
                 pass
 
-            aberturas = dict((_eid_int(iid), iid) for iid in host["inserts"])
-            if InstanceVoidCutUtils.CanBeCutWithVoid(host["el"]):
-                for iid in InstanceVoidCutUtils.GetCuttingVoidInstances(host["el"]):
-                    aberturas[_eid_int(iid)] = iid
+            if host["id"] not in aberturas_por_host:
+                parede = host["el"]
+                vazios = (list(InstanceVoidCutUtils.GetCuttingVoidInstances(parede))
+                          if InstanceVoidCutUtils.CanBeCutWithVoid(parede) else [])
+                aberturas = dict((_eid_int(iid), iid) for iid in host["inserts"] + vazios)
+                aberturas_por_host[host["id"]] = (aberturas, _pontos_dos_cortes(parede, vazios))
+            aberturas, pontos_por_id = aberturas_por_host[host["id"]]
 
             vazios_pend = []
             qtd_aberturas = 0
             aceita_vazios = InstanceVoidCutUtils.CanBeCutWithVoid(fin["el"])
             for vid, iid in sorted(aberturas.items()):
                 ins = doc.GetElement(iid)
-                if ins is None or not _abertura_no_trecho(ins, fin):
+                if ins is None or not _abertura_no_trecho(ins, fin, pontos_por_id.get(vid)):
                     continue
                 qtd_aberturas += 1
                 if (aceita_vazios and isinstance(ins, FamilyInstance)
