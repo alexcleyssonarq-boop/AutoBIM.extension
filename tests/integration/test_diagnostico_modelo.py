@@ -18,6 +18,12 @@ from Snippets import _diagnostico_modelo as dm
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
 
 
+class FakeStatus(object):
+    Started = "started"
+    Committed = "committed"
+    RolledBack = "rolled back"
+
+
 class FakeTx(object):
     def __init__(self, doc, nome=None):
         self.doc = doc
@@ -26,10 +32,12 @@ class FakeTx(object):
     def Start(self):
         self.started = True
         self.doc.eventos.append("tx_start")
+        return FakeStatus.Started
 
     def Commit(self):
         self.started = False
         self.doc.eventos.append("tx_commit")
+        return FakeStatus.Committed
 
     def RollBack(self):
         self.started = False
@@ -39,15 +47,19 @@ class FakeTx(object):
         return self.started
 
 
-class FakeSubTx(object):
-    def __init__(self, doc):
-        self.doc = doc
-
+class FakeSubTx(FakeTx):
     def Start(self):
+        self.started = True
         self.doc.eventos.append("sub_start")
+        return FakeStatus.Started
+
+    def GetStatus(self):
+        return FakeStatus.Started if self.started else FakeStatus.RolledBack
 
     def Commit(self):
+        self.started = False
         self.doc.eventos.append("sub_commit")
+        return FakeStatus.Committed
 
     def RollBack(self):
         self.doc.eventos.append("sub_rollback")
@@ -59,6 +71,30 @@ class FakeDoc(object):
 
 
 class TestDiagnosticoModelo(unittest.TestCase):
+    def setUp(self):
+        status = patch.object(dm, "TransactionStatus", FakeStatus)
+        status.start()
+        self.addCleanup(status.stop)
+
+    def test_limpeza_bloqueia_dependente_fora_da_previa(self):
+        doc = FakeDoc()
+        with patch.object(dm, "Transaction", FakeTx), patch.object(dm, "SubTransaction", FakeSubTx):
+            res = dm.executar_limpeza_lote(doc, [10], executores={"deletar": lambda d, eid: [eid, 99]})
+        self.assertEqual(res["removidos"], 0)
+        self.assertIn("99", res["erros"][0])
+        self.assertIn("sub_rollback", doc.eventos)
+
+    def test_limpeza_so_executa_apos_confirmacao(self):
+        janela = dm.DiagnosticoModeloWindow.__new__(dm.DiagnosticoModeloWindow)
+        janela._plano_atual = {"ids": [10]}
+        with patch.object(dm, "executar_limpeza_lote") as limpar:
+            with patch.object(dm, "forms", None):
+                janela._on_limpar(None, None)
+            with patch.object(dm, "forms") as forms:
+                forms.alert.return_value = False
+                janela._on_limpar(None, None)
+            limpar.assert_not_called()
+
     def test_resumir_e_planejar_limpeza_com_protecoes(self):
         achados = [
             {"id": 1, "categoria": dm.CAT_CAD_IMP, "nome": u"planta.dwg", "eh_vista_ativa": False},
@@ -89,6 +125,7 @@ class TestDiagnosticoModelo(unittest.TestCase):
             if eid == 20:
                 raise RuntimeError(u"Elemento travado")
             removidos.append(eid)
+            return [eid]
 
         with patch.object(dm, "Transaction", FakeTx), patch.object(dm, "SubTransaction", FakeSubTx):
             res = dm.executar_limpeza_lote(doc, [10, 20, 30], executores={"deletar": _del})

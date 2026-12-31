@@ -29,6 +29,7 @@ try:
         Level,
         Line,
         Transaction,
+        TransactionStatus,
         XYZ,
     )
     from Autodesk.Revit.UI.Selection import ObjectSnapTypes
@@ -44,6 +45,7 @@ except Exception:
     Level = None
     Line = None
     Transaction = None
+    TransactionStatus = None
     XYZ = None
     ObjectSnapTypes = None
     HAS_REVIT = False
@@ -103,6 +105,9 @@ XAML_RAMPAS = uit.montar_janela_duas_colunas_xaml(
                 <ComboBox x:Name="cb_operacao" Height="26" Margin="0,0,0,8"/>
                 <TextBlock Text="Regra NBR 9050:2020" Style="{StaticResource FieldLabel}"/>
                 <ComboBox x:Name="cb_regra" Height="26"/>
+                <CheckBox x:Name="ck_excepcional" Margin="0,8,0,0" Visibility="Collapsed">
+                    <TextBlock Text="As soluções da Tabela 4 foram esgotadas nesta reforma" TextWrapping="Wrap"/>
+                </CheckBox>
             </StackPanel>
         </Border>
 
@@ -224,7 +229,8 @@ def modelar_rampa_pisos(doc, dados_rampa, floor_type_id, nivel_base_id, origem_p
 
     criados = 0
     with Transaction(doc, u"AutoBIM - Modelar Rampa NBR 9050") as t:
-        t.Start()
+        if t.Start() != TransactionStatus.Started:
+            raise RuntimeError(u"Não foi possível iniciar a modelagem da rampa.")
         try:
             for pc in dados_rampa["pecas"]:
                 pts_2d = pc["pts"]
@@ -242,25 +248,23 @@ def modelar_rampa_pisos(doc, dados_rampa, floor_type_id, nivel_base_id, origem_p
                     mid_ini = (pts_w[0] + pts_w[3]) * 0.5
                     mid_fim = (pts_w[1] + pts_w[2]) * 0.5
                     run_ft = mid_ini.DistanceTo(mid_fim)
-                    if run_ft > 1e-4:
-                        slope = ((z1 - z0) * CM_TO_FT) / run_ft
-                        slope_arrow = Line.CreateBound(mid_ini, mid_fim)
-                        fl = Floor.Create(doc, lst_lp, floor_type_id, nivel_base_id, False, slope_arrow, slope)
-                    else:
-                        fl = Floor.Create(doc, lst_lp, floor_type_id, nivel_base_id)
+                    slope = ((z1 - z0) * CM_TO_FT) / run_ft
+                    slope_arrow = Line.CreateBound(mid_ini, mid_fim)
+                    fl = Floor.Create(doc, lst_lp, floor_type_id, nivel_base_id, False, slope_arrow, slope)
                 else:
                     fl = Floor.Create(doc, lst_lp, floor_type_id, nivel_base_id)
 
                 if fl is None:
-                    continue
+                    raise RuntimeError(u"O Revit não criou todos os pisos da rampa.")
 
                 p_off = fl.get_Parameter(BuiltInParameter.FLOOR_HEIGHTABOVELEVEL_PARAM)
-                if p_off and not p_off.IsReadOnly:
-                    p_off.Set(z0 * CM_TO_FT)
+                if not p_off or p_off.IsReadOnly or not p_off.Set(z0 * CM_TO_FT):
+                    raise RuntimeError(u"Não foi possível ajustar a altura de um piso da rampa.")
                 criados += 1
-            t.Commit()
+            if t.Commit() != TransactionStatus.Committed:
+                raise RuntimeError(u"A modelagem da rampa não foi confirmada pelo Revit.")
         except Exception:
-            if t.HasStarted():
+            if t.GetStatus() == TransactionStatus.Started:
                 t.RollBack()
             raise
 
@@ -292,6 +296,7 @@ def executar():
 
     cb_op = win.FindName("cb_operacao")
     cb_regra = win.FindName("cb_regra")
+    ck_excepcional = win.FindName("ck_excepcional")
     tb_desn = win.FindName("tb_desnivel")
     tb_inc = win.FindName("tb_inclinacao")
     tb_larg = win.FindName("tb_largura")
@@ -310,8 +315,8 @@ def executar():
     cb_op.Items.Add(u"Modelar rampa (Pisos inclinados + Patamares)")
     cb_op.SelectedIndex = int(prefs.get("op_idx", 0))
 
-    cb_regra.Items.Add(u"Obra nova (Tabela 5 — máx. 8,33%)")
-    cb_regra.Items.Add(u"Reforma / existente (Tabela 6 — até 12,50%)")
+    cb_regra.Items.Add(u"Dimensionamento ordinário (Tabela 4)")
+    cb_regra.Items.Add(u"Reforma / existente (Tabelas 4 e 5)")
     cb_regra.SelectedIndex = int(prefs.get("regra_idx", 0))
 
     for t_nm in (u"Reta", u"Em L", u"Em U"):
@@ -350,6 +355,7 @@ def executar():
             giro=giro,
             vao_u_cm=tb_vao_u.Text,
             regra=regra,
+            reforma_excepcional=cb_regra.SelectedIndex == 1 and bool(ck_excepcional.IsChecked),
         )
 
     def _render():
@@ -371,6 +377,13 @@ def executar():
         btn_ok.Content = u"Modelar no Revit" if is_mod else u"Fechar"
         bd_mod.Opacity = 1.0 if is_mod else 0.85
 
+    def _toggle_regra(s=None, e=None):
+        from System.Windows import Visibility
+        reforma = cb_regra.SelectedIndex == 1
+        ck_excepcional.Visibility = Visibility.Visible if reforma else Visibility.Collapsed
+        if not reforma:
+            ck_excepcional.IsChecked = False
+
     def _sugerir(s, e):
         try:
             regra = rp.REGRA_REFORMA if cb_regra.SelectedIndex == 1 else rp.REGRA_OBRA_NOVA
@@ -380,14 +393,17 @@ def executar():
             forms.alert(unicode(ex), title=u"Gerador de Rampas")
 
     cb_op.SelectionChanged += _toggle_modo
+    cb_regra.SelectionChanged += _toggle_regra
     btn_sug.Click += _sugerir
     _toggle_modo()
+    _toggle_regra()
 
     uit.conectar_preview_ao_vivo(
         win,
         _render,
         controles_texto=(tb_desn, tb_inc, tb_larg, tb_pat, tb_vao_u),
         controles_combo=(cb_op, cb_regra, cb_trac, cb_giro),
+        controles_check=(ck_excepcional,),
     )
 
     def _on_ok(s, e):
@@ -411,6 +427,11 @@ def executar():
             d = _ler_dados()
         except Exception as ex:
             forms.alert(unicode(ex), title=u"Gerador de Rampas")
+            return
+        if not d["conforme_nbr9050"] and not forms.alert(
+            u"{0}\n\nModelar para estudo com essas dimensões?".format(u"\n".join(d["avisos"])),
+            title=u"Revisar dimensões da rampa", yes=True, no=True, ok=False,
+        ):
             return
         estado["dados"] = d
         estado["op_idx"] = 1
@@ -453,14 +474,18 @@ def executar():
         forms.alert(u"Os dois pontos estão muito próximos.", title=u"Gerador de Rampas")
         return
 
-    criados = modelar_rampa_pisos(
-        doc,
-        estado["dados"],
-        floor_types[estado["floor_idx"]].Id,
-        niveis[estado["nivel_idx"]].Id,
-        p0,
-        (dx, dy),
-    )
+    try:
+        criados = modelar_rampa_pisos(
+            doc,
+            estado["dados"],
+            floor_types[estado["floor_idx"]].Id,
+            niveis[estado["nivel_idx"]].Id,
+            p0,
+            (dx, dy),
+        )
+    except Exception as ex:
+        forms.alert(unicode(ex), title=u"Gerador de Rampas", warn_icon=True)
+        return
     forms.alert(
         u"Rampa modelada com sucesso!\n\n✔ Pisos/patamares criados: {0}".format(criados),
         title=u"Gerador de Rampas",

@@ -467,11 +467,27 @@ class TestRoutesAndMcp(unittest.TestCase):
         res_rampa = _routes_api.obter_calculo_rampa(160.0, 8.33, 120.0, 120.0, "U", "esquerda", "obra_nova")
         self.assertTrue(res_rampa["ok"])
         self.assertTrue(res_rampa["conforme_nbr9050"])
-        self.assertEqual(res_rampa["qtd_pecas"], 3)
+        self.assertEqual(res_rampa["qtd_pecas"], 5)
         self.assertNotIn("pecas", res_rampa)
 
         self.assertFalse(_routes_api.obter_acabamentos_ambientes(None)["connected"])
         self.assertFalse(_routes_api.obter_previa_cortes_revestimento(None)["connected"])
+
+    def test_rotas_leem_query_params_do_pyrevit(self):
+        api = _routes_api.registrar_rotas(routes_mod=_FakeRoutesModule(), revit_mod=mock.Mock(doc=None))
+        req = mock.Mock(query_params={"desnivel_cm": ["160"], "tracado": ["U"]})
+        dados = api.routes["/rampas/calcular"](request=req).data
+        self.assertEqual((dados["desnivel_cm"], dados["tracado"]), (160.0, "U"))
+
+        with mock.patch.object(_routes_api, "obter_acabamentos_ambientes") as acab:
+            req.query_params = {"limite": ["4"]}
+            api.routes["/acabamentos/ambientes"](request=req)
+            self.assertEqual(acab.call_args.kwargs["limite"], "4")
+
+        with mock.patch.object(_routes_api, "obter_previa_cortes_revestimento") as cortes:
+            req.query_params = {"max_esp_cm": ["10"], "tol_dist_cm": ["2"]}
+            api.routes["/revestimentos/cortes-previa"](request=req)
+            self.assertEqual(cortes.call_args.kwargs, {"max_esp_cm": "10", "tol_dist_cm": "2"})
 
 
 if __name__ == "__main__":

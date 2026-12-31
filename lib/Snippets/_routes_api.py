@@ -203,8 +203,8 @@ def obter_catalogo_ferramentas():
             {
                 "method": "GET",
                 "path": "/autobim/rampas/calcular",
-                "query_params": ["desnivel_cm", "inclinacao_pct", "largura_cm", "patamar_cm", "tracado", "giro", "regra"],
-                "description": u"Dimensiona uma rampa conforme NBR 9050:2020 (Tabelas 5 e 6).",
+                "query_params": ["desnivel_cm", "inclinacao_pct", "largura_cm", "patamar_cm", "tracado", "giro", "regra", "reforma_excepcional"],
+                "description": u"Verifica as dimensoes da rampa segundo a NBR 9050:2020 (Tabelas 4 e 5).",
             },
             {
                 "method": "GET",
@@ -639,7 +639,7 @@ def obter_resumo_modelo(doc=None, db_mod=None):
 def _extrair_param(request, nome):
     if request is None:
         return None
-    for attr in ("query", "args", "params"):
+    for attr in ("query_params", "query", "args", "params"):
         origem = getattr(request, attr, None)
         if isinstance(origem, dict) and nome in origem:
             val = origem.get(nome)
@@ -742,6 +742,7 @@ def obter_calculo_rampa(
     giro="esquerda",
     regra="obra_nova",
     rampas_mod=None,
+    reforma_excepcional=False,
 ):
     """Calcula dimensionamento NBR 9050:2020 de uma rampa (sem lista pesada de vertices)."""
     mod = rampas_mod if rampas_mod is not None else _importar_snippet("_rampas")
@@ -756,6 +757,7 @@ def obter_calculo_rampa(
             tracado=_texto(tracado or u"reta"),
             giro=_texto(giro or u"esquerda"),
             regra=_texto(regra or u"obra_nova"),
+            reforma_excepcional=_texto(reforma_excepcional).lower() in (u"true", u"1"),
         )
         enxuto = dict((k, v) for k, v in dados.items() if k != "pecas")
         enxuto["ok"] = True
@@ -883,6 +885,7 @@ def registrar_rotas(routes_mod=None, revit_mod=None):
             tracado=_extrair_param(request, "tracado") or "reta",
             giro=_extrair_param(request, "giro") or "esquerda",
             regra=_extrair_param(request, "regra") or "obra_nova",
+            reforma_excepcional=_extrair_param(request, "reforma_excepcional"),
         ))
 
     @api.route("/revestimentos/cortes-previa")

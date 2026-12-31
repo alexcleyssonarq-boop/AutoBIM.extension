@@ -25,7 +25,9 @@ python -m py_compile "G:\Downloads\AutoBIM.extension\lib\Snippets\_materiais_gen
 python -m unittest discover -s "G:\Downloads\AutoBIM.extension\tests\integration" -p "test_*.py" -v
 ```
 
-**226 de 226 testes automatizados aprovados** com as **15 ações MCP (`autobim-revit`)**, **Diagnóstico e Limpeza Rápida do Modelo**, **Extrator de Memorial Descritivo**, **Gerador de Rampas (NBR 9050:2020)**, **Cortar Revestimento e Gesso**, o painel `Modelagem` enxugado (7 itens) e Paginação de Revestimento em Paredes (Fases 1–3). A validação prática da Fase 2 de Escadas e Guarda-Corpos no Revit 2021, 2023 e 2025 está concluída. Os 10 cenários passaram em cada versão. No Revit 2026.5, a validação inclui as janelas com as correções do SearchableCombo, esquadrias (`Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`), tipos de circulação, escadas `Reta`/`L`/`U`, importação de presets e aplicação à seleção.
+**237 de 237 testes automatizados aprovados**, incluindo as regressões da auditoria de Limpeza, Memorial, Rampas, consultas MCP, corte por vazios e Paginação de Revestimento em Paredes. A validação prática da Fase 2 de Escadas e Guarda-Corpos no Revit 2021, 2023 e 2025 está concluída. Os 10 cenários passaram em cada versão. No Revit 2026.5, a validação inclui as janelas com as correções do SearchableCombo, esquadrias (`Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`), tipos de circulação, escadas `Reta`/`L`/`U`, importação de presets e aplicação à seleção.
+
+As seis correções da auditoria passaram em projetos descartáveis no Revit 2021.2 e 2026.5.10 com IronPython 2.7.12. Foram verificados a proteção contra exclusão em cascata, o Memorial local com substituição confirmada, as três rotas parametrizadas com `Request` do pyRevit, o recorte com uma família de vazio real e quatro eixos alinhados em duas paredes. No Revit 2026, a modelagem criou 5, 5 e 9 pisos e patamares nos traçados reto, L e U, com topos a 160, 160 e 320 cm. A detecção de piso distinguiu um furo e mediu a cota local em um piso inclinado. No Revit 2021, foram verificadas as prévias de rampas e a indisponibilidade da modelagem por `Floor.Create`. O modelo ativo foi preservado.
 
 Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `pyrevit-stubs-26`, `langextract` (`scripts/langextract_bim.py`, skill `langextract-bim`), servidor MCP `autobim-revit` via pyRevit Routes (`lib/Snippets/_routes_api.py`, `scripts/autobim_mcp_server.py`, `docs/routes-mcp.md`) e bridge MCP `codex` (`scripts/codex_mcp_server.py`).
 
@@ -88,31 +90,36 @@ Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `p
 
 - Em **Modelagem → Paginação → Paginação de Parede** (`lib/Snippets/_paginacao_parede.py`), alinha hachuras de modelo (`Model Pattern`) em 1 ou mais paredes planas verticais em sequência, rejeitando `Drafting Pattern` e detectando automaticamente o piso acabado adjacente e aberturas/nichos hospedados.
 - Suporta continuidade nas esquinas (dobra contínua ou reinício, com mesma cota vertical `Z` em um único `TransactionGroup`), prévia 2D ao vivo com nichos/aberturas e otimizador anti-filetes (`< 20%`).
+- Propague a fase com a distância orientada até a esquina. Use a interseção vertical com a face superior do piso para obter a cota local e respeitar vazios. Use o mesmo plano para aplicar e renderizar cada parede selecionada. O otimizador considera as bordas e aberturas de todas as paredes da cadeia.
 - Ao alterar o fluxo, rode `tests/integration/test_paginacao_parede.py`. No Revit 2026.5.10 (`Teste AutoBIM.rvt`, revertido ao final), a cadeia de 2 paredes adjacentes alinhou `2/2` eixos em cada parede (`esquina_continua`) e validou o parsing WPF e o otimizador no IronPython 2.7.12.
 
 ### Cortar Revestimento e Gesso — concluído
 
 - Em **Modelagem → Revestimento e Rodapé → Cortar Revestimento e Gesso** (`lib/Snippets/_cortar_revestimento.py`), detecta paredes finas (`<= espessura máx.` ou `Room Bounding = False`) paralelas e sobrepostas às hospedeiras, exibe prévia por par e executa `JoinGeometry`, correção de ordem invertida e `InstanceVoidCutUtils` para nichos/vazios.
+- Combine `FindInserts` e `GetCuttingVoidInstances` para encontrar vazios da hospedeira. Valide `CanBeCutWithVoid`, `IsVoidInstanceCuttingElement` e `InstanceVoidCutExists` antes de oferecer o corte. Confira os estados das transações antes de contar operações aplicadas.
 - Ao alterar o fluxo, rode `tests/integration/test_cortar_revestimento.py`. No Revit 2026.5.10 (`Teste AutoBIM.rvt`, revertido ao final), a 1ª passada uniu `3/3` pares com aberturas (2 portas e 1 janela), a 2ª passada retornou `0` ações pendentes (`3/3 ja_ok`) e o modo completo fechou `4/4 ja_ok` incluindo o par sem aberturas.
 
 ### Gerador de Rampas (NBR 9050:2020) — concluído
 
-- Em **Criação e Biblioteca → Circulação e Proteções → Gerador de Rampas** (`lib/Snippets/_rampas.py`, `_rampas_preview.py`, `_rampas_ui.py`), dimensiona rampas segundo a NBR 9050:2020 (Tabela 5 obra nova e Tabela 6 reforma), com traçados `Reta`, `L` e `U`, ambos os giros, prévia 2D em planta/corte e modelagem opcional por pisos inclinados (`Floor.Create` com `slope_arrow` e `slope`) + patamares.
+- Em **Criação e Biblioteca → Circulação e Proteções → Gerador de Rampas** (`lib/Snippets/_rampas.py`, `_rampas_preview.py`, `_rampas_ui.py`), verifica as dimensões definidas pelas Tabelas 4 e 5 da NBR 9050:2020. Use pelo menos dois lances em L/U, reserve os patamares de início e fim e mantenha cada lance em U em faixa própria. A sugestão usa a Tabela 4. A exceção em reforma exige declarar que as soluções ordinárias foram esgotadas. A interface indica o alcance dimensional da verificação e avisa sobre corrimãos e guias. A modelagem por pisos requer Revit 2022 ou posterior e confirma o estado da transação.
 - Ao alterar o fluxo, rode `tests/integration/test_rampas.py` e `tests/integration/test_biblioteca_autobim.py`. No Revit 2026.5.10 (`Teste AutoBIM.rvt`, revertido ao final), os 3 traçados (`reta`, `L_esq`, `U_dir`, 160 cm @ 8,33%) criaram `3/3` peças com cota máxima exata de `160,0 cm` (`conforme: true`), além da validação WPF e renderização PNG de planta e corte no IronPython 2.7.12.
 
 ### Extrator de Memorial Descritivo — concluído
 
-- Em **Documentação → Quadros e Tabelas → Extrator de Memorial** (`lib/Snippets/_memorial_extrator.py`), extrai acabamentos por ambiente com rastreabilidade (`meta["fonte_trecho"]`) via `scripts/langextract_bim.py` (`.venv`, quando há `GEMINI_API_KEY`/`LANGEXTRACT_API_KEY`) ou fallback local offline, salvando como **Presets Locais** para **Clonar Acabamentos**.
+- Em **Documentação → Quadros e Tabelas → Extrator de Memorial** (`lib/Snippets/_memorial_extrator.py`), extrai acabamentos por ambiente com rastreabilidade (`meta["fonte_trecho"]`) e salva **Presets Locais** para **Clonar Acabamentos**. Exija confirmação para cada preset homônimo e preserve a extração local de negações e de alturas em cm.
+- O instalador inclui `scripts/langextract_bim.py`. Para a extração por LangExtract, configure `AUTOBIM_LANGEXTRACT_PYTHON` com o caminho do executável CPython com `langextract` instalado e `GEMINI_API_KEY` ou `LANGEXTRACT_API_KEY`. No checkout, o padrão é `.venv\Scripts\python.exe`. Sem essa configuração, a extração local permanece disponível.
 - Ao alterar o fluxo, rode `tests/integration/test_memorial_extrator.py`. No Revit 2026.5.10 (IronPython 2.7.12), a janela WPF gerou `2` cards revisáveis e validou salvar/recarregar presets em pasta temporária.
 
 ### Diagnóstico e Limpeza Rápida do Modelo — concluído
 
 - Em **Auditoria e Visualização → Diagnóstico e Limpeza** (`lib/Snippets/_diagnostico_modelo.py`), inspeciona em modo somente leitura CADs importados/vinculados, ambientes sem área, vistas fora de prancha e grupos vazios, calcula índice de saúde (`0–100`) e permite selecionar ou limpar em lote com confirmação e `SubTransaction` isolada.
+- Mostre todo o lote na prévia e exija confirmação antes de iniciar a transação. Reverta o item se `Document.Delete` devolver IDs que não constam no lote aprovado. Conte apenas exclusões confirmadas pelo Revit.
 - Ao alterar o fluxo, rode `tests/integration/test_diagnostico_modelo.py`. No Revit 2026.5.10 (`Teste AutoBIM.rvt`, somente leitura), detectou `122` achados (`3` CADs importados, `1` grupo vazio e `118` vistas fora de prancha) e validou o parsing WPF no IronPython 2.7.12.
 
 ### Ações MCP (`autobim-revit`) — 15 ferramentas
 
 - `lib/Snippets/_routes_api.py` e `scripts/autobim_mcp_server.py` expõem **15 rotas/tools** incluindo as 4 novas consultas somente leitura da v1.2.0: `GET /diagnostico` (`autobim_diagnostico_modelo`), `GET /acabamentos/ambientes` (`autobim_acabamentos_ambientes`), `GET /rampas/calcular` (`autobim_calcular_rampa`) e `GET /revestimentos/cortes-previa` (`autobim_previa_cortes_revestimento`).
+- Leia os parâmetros HTTP no `request.query_params` do pyRevit e cubra os limites de ambientes, as dimensões e traçado da rampa e as tolerâncias de corte pelo handler da rota.
 - Ao alterar rotas, rode `tests/integration/test_routes_mcp.py`. As 4 funções foram validadas no Revit 2026.5.10 (`Teste AutoBIM.rvt`, somente leitura no IronPython 2.7.12).
 
 ### Outros

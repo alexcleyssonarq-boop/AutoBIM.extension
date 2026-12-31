@@ -40,6 +40,7 @@ except Exception:
     HAS_WPF = False
 
 try:
+    from System import Int32, Int64
     from Autodesk.Revit.DB import (
         BuiltInCategory,
         ElementId,
@@ -48,6 +49,7 @@ try:
         ImportInstance,
         SubTransaction,
         Transaction,
+        TransactionStatus,
         View,
         ViewSchedule,
         ViewSheet,
@@ -56,6 +58,8 @@ try:
     from Autodesk.Revit.DB.Architecture import Room
     HAS_REVIT = True
 except Exception:
+    Int32 = None
+    Int64 = None
     BuiltInCategory = None
     ElementId = None
     FilteredElementCollector = None
@@ -63,6 +67,7 @@ except Exception:
     ImportInstance = None
     SubTransaction = None
     Transaction = None
+    TransactionStatus = None
     View = None
     ViewSchedule = None
     ViewSheet = None
@@ -234,7 +239,7 @@ def inspecionar_modelo_revit(doc, active_view=None):
             try:
                 area = float(rm.Area)
             except Exception:
-                area = 0.0
+                continue
             if area <= 1e-4:
                 nome = unicode(getattr(rm, "Number", u"") or u"") + u" - " + unicode(getattr(rm, "Name", u"") or u"Ambiente")
                 achados.append({
@@ -300,11 +305,16 @@ def selecionar_achados_no_revit(uidoc, ids):
     lst = List[ElementId]()
     for eid_val in ids:
         try:
-            lst.Add(ElementId(int(eid_val)))
+            lst.Add(_revit_id(eid_val))
         except Exception:
             pass
     uidoc.Selection.SetElementIds(lst)
     return lst.Count
+
+
+def _revit_id(valor):
+    # IronPython pode resolver um int Python como enum em vez do construtor numérico.
+    return ElementId(Int64(valor) if hasattr(ElementId, "Value") else Int32(valor))
 
 
 def executar_limpeza_lote(doc, ids, executores=None):
@@ -314,26 +324,40 @@ def executar_limpeza_lote(doc, ids, executores=None):
     if not ids:
         return res
 
+    aprovados = set(ids)
+    removidos = set()
     t = Transaction(doc, u"AutoBIM - Limpeza Rápida do Modelo")
-    t.Start()
+    if t.Start() != TransactionStatus.Started:
+        raise RuntimeError(u"Não foi possível iniciar a limpeza.")
     try:
         for eid_val in ids:
+            if eid_val in removidos:
+                continue
             sub = SubTransaction(doc)
-            sub.Start()
             try:
+                if sub.Start() != TransactionStatus.Started:
+                    raise RuntimeError(u"Não foi possível iniciar a exclusão do item.")
                 if "deletar" in execs:
-                    execs["deletar"](doc, eid_val)
+                    excluidos = execs["deletar"](doc, eid_val)
                 else:
-                    doc.Delete(ElementId(int(eid_val)))
-                sub.Commit()
-                res["removidos"] += 1
+                    excluidos = doc.Delete(_revit_id(eid_val))
+                excluidos = set(_eid_int(eid) for eid in excluidos)
+                externos = excluidos - aprovados
+                if externos:
+                    raise RuntimeError(u"A exclusão afetaria IDs fora da prévia: {0}.".format(
+                        u", ".join(unicode(eid) for eid in sorted(externos))))
+                if eid_val not in excluidos:
+                    raise RuntimeError(u"O elemento não foi excluído.")
+                if sub.Commit() != TransactionStatus.Committed:
+                    raise RuntimeError(u"A exclusão foi revertida pelo Revit.")
+                removidos.update(excluidos)
             except Exception as ex:
-                try:
+                if sub.GetStatus() == TransactionStatus.Started:
                     sub.RollBack()
-                except Exception:
-                    pass
                 res["erros"].append(u"ID {0}: {1}".format(eid_val, unicode(ex)))
-        t.Commit()
+        if t.Commit() != TransactionStatus.Committed:
+            raise RuntimeError(u"A limpeza não foi confirmada pelo Revit.")
+        res["removidos"] = len(removidos)
     except Exception:
         try:
             if t.HasStarted():
@@ -539,7 +563,7 @@ class DiagnosticoModeloWindow(object):
             tb.FontSize = 11.5
             self._sp_itens.Children.Add(tb)
         else:
-            for it in itens[:150]:
+            for it in itens:
                 bd = Border()
                 bd.Background = _brush("#F8FAFC")
                 bd.BorderBrush = _brush("#E2E8F0")
@@ -563,7 +587,7 @@ class DiagnosticoModeloWindow(object):
 
         n = len(self._plano_atual["ids"])
         self._btn_sel.IsEnabled = n > 0
-        self._btn_limpar.IsEnabled = n > 0
+        self._btn_limpar.IsEnabled = n > 0 and forms is not None
         self._tx_rodape.Text = u"{0} item(ns) selecionado(s) para revisão/limpeza.".format(n)
 
     def _on_selecionar(self, sender, args):
@@ -572,25 +596,27 @@ class DiagnosticoModeloWindow(object):
             forms.alert(u"{0} elemento(s) selecionado(s) no Revit.".format(n), title=u"Diagnóstico do Modelo")
 
     def _on_limpar(self, sender, args):
-        ids = self._plano_atual["ids"]
-        if not ids:
+        ids = tuple(self._plano_atual["ids"])
+        if not ids or forms is None:
             return
-        if forms is not None:
-            ok = forms.alert(
-                u"Excluir permanentemente {0} elemento(s) do modelo?\n(Você pode desfazer com Ctrl+Z após concluir.)".format(len(ids)),
-                title=u"Confirmar Limpeza",
-                yes=True,
-                no=True,
-                ok=False,
-            )
-            if not ok:
-                return
-        res = executar_limpeza_lote(self._doc, ids)
+        ok = forms.alert(
+            u"Excluir os {0} elemento(s) da prévia?\nVocê pode desfazer a limpeza com Ctrl+Z.".format(len(ids)),
+            title=u"Confirmar Limpeza",
+            yes=True,
+            no=True,
+            ok=False,
+        )
+        if not ok:
+            return
+        try:
+            res = executar_limpeza_lote(self._doc, ids)
+        except Exception as ex:
+            forms.alert(unicode(ex), title=u"Diagnóstico do Modelo", warn_icon=True)
+            return
         msg = u"Limpeza concluída!\n\n✔ Removidos: {0}".format(res["removidos"])
         if res["erros"]:
             msg += u"\n⚠ Não removidos: {0}\n".format(len(res["erros"])) + u"\n".join(res["erros"][:5])
-        if forms is not None:
-            forms.alert(msg, title=u"Diagnóstico do Modelo", warn_icon=bool(res["erros"]))
+        forms.alert(msg, title=u"Diagnóstico do Modelo", warn_icon=bool(res["erros"]))
         self._reanalisar()
 
 

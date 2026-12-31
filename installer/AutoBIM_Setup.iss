@@ -29,6 +29,7 @@ UninstallDisplayName={#MyAppName}
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Files]
+Source: "..\scripts\langextract_bim.py"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "..\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: ".git\*,.git,.github\*,.github,.agents\*,.agents,.vscode\*,.vscode,.venv\*,.venv,tests\*,docs\*,scripts\*,AGENTS.md,Ideias_de_Ferramentas_AutoBIM.txt,ruff.toml,requirements.txt,__pycache__\*,*\__pycache__\*,_cache_rfa\*,*_cache_rfa\*,*_settings.json,_AutoBIM_PeDireito_SP.txt,installer\Output\*,*.exe,*.zip,*.pyc"
 
 [Code]

@@ -95,13 +95,15 @@ def _extrair_numero_m(trecho, default=2.60):
 
 
 def _recortar_clausula(corpo, padrao_inicio):
-    m = re.search(padrao_inicio, corpo, re.IGNORECASE)
-    if not m:
+    ocorrencias = re.finditer(u"(?:(sem|nem)\\s+)?(?:{0})".format(padrao_inicio), corpo, re.IGNORECASE)
+    m = next((ocorrencia for ocorrencia in ocorrencias if not ocorrencia.group(1)), None)
+    if m is None:
         return u""
     resto = corpo[m.start():]
     # Parar no próximo elemento conhecido, ponto ou ponto-e-vírgula
     corte = re.search(
-        r"\s*(?:;|,(?=\s*(?:piso|paredes?|revestimentos?|forros?|rodap[eé]s?|soleiras?|peitoris?)\b)|\s+e\s+(?=(?:piso|paredes?|revestimentos?|forros?|rodap[eé]s?)\b)|\.(?!\d))",
+        u"\\s*(?:;|(?:,\\s*|\\s+e\\s+|\\s+(?=(?:sem|nem)\\s+))(?=(?:(?:sem|nem)\\s+)?"
+        u"(?:piso|paredes?|revestimentos?|forros?|rodap[eé]s?|soleiras?|peitoris?)\\b)|\\.(?!\\d))",
         resto,
         re.IGNORECASE,
     )
@@ -112,7 +114,7 @@ def _recortar_clausula(corpo, padrao_inicio):
 
 def _aplicar_trecho_em_receita(rec, categoria, trecho, attrs=None):
     txt = _limpar_texto_curto(trecho)
-    if not txt:
+    if not txt or re.match(r"^(?:sem|nem)\s+", txt, re.IGNORECASE):
         return
     a = attrs if isinstance(attrs, dict) else {}
     material = _limpar_texto_curto(a.get("material") or a.get("tipo") or u"")
@@ -123,12 +125,14 @@ def _aplicar_trecho_em_receita(rec, categoria, trecho, attrs=None):
     if not tipo_txt:
         # Remove prefixo da categoria para gerar nome limpo do material/tipo
         tipo_txt = re.sub(
-            r"^(?:piso|paredes?|revestimentos?|forros?|rodap[eé]s?)\s*(?:em|de|:)?\s*",
+            u"^(?:piso|paredes?|revestimentos?|forros?|rodap[eé]s?)\\s*(?:em|de|:)?\\s*",
             u"",
             txt,
             flags=re.IGNORECASE,
         )
         tipo_txt = _limpar_texto_curto(tipo_txt)
+        if re.match(u"^(?:n[aã]o\\s+previst[oa]|inexistente|nenhum[ao]?)\\b", tipo_txt, re.IGNORECASE):
+            return
 
     if categoria == "piso":
         rec["piso"]["ativo"] = True
@@ -139,13 +143,15 @@ def _aplicar_trecho_em_receita(rec, categoria, trecho, attrs=None):
         m_tab = re.search(r"tabica\s*(?:de)?\s*(\d+(?:[.,]\d+)?\s*(?:cm|mm|m))", txt, re.IGNORECASE)
         if m_tab:
             rec["forro"]["tabica_cm"] = _extrair_numero_cm(m_tab.group(1), 2.0)
-        m_pd = re.search(r"(?:h|altura|p[eé][\s-]*direito)\s*(?:=|de)?\s*(\d+(?:[.,]\d+)?\s*m)\b", txt, re.IGNORECASE)
+        m_pd = re.search(u"\\b(?:h|altura|p[eé][\\s-]*direito)\\s*(?:=|de)?\\s*(\\d+(?:[.,]\\d+)?\\s*(?:cm|m))\\b", txt, re.IGNORECASE)
         if m_pd:
             rec["forro"]["altura_m"] = _extrair_numero_m(m_pd.group(1), 2.60)
+            if not material:
+                rec["forro"]["tipo_nome"] = _limpar_texto_curto(tipo_txt.split(m_pd.group(0), 1)[0]) or u"Forro do Memorial"
     elif categoria == "revestimento":
         rec["revestimento"]["ativo"] = True
         rec["revestimento"]["tipo_nome"] = tipo_txt or u"Revestimento do Memorial"
-        m_h = re.search(r"(?:h|altura|at[eé])\s*(?:=|de)?\s*(\d+(?:[.,]\d+)?\s*(?:m|cm))\b", txt, re.IGNORECASE)
+        m_h = re.search(u"\\b(?:h|altura|at[eé])\\s*(?:=|de)?\\s*(\\d+(?:[.,]\\d+)?\\s*(?:m|cm))\\b", txt, re.IGNORECASE)
         if m_h:
             rec["revestimento"]["altura_m"] = _extrair_numero_m(m_h.group(1), 2.60)
     elif categoria == "rodape":
@@ -190,7 +196,7 @@ def extrair_receitas_heuristica(texto):
             ("piso", r"\bpiso\b"),
             ("revestimento", r"\b(?:revestimento|parede(?:s)?)\b"),
             ("forro", r"\bforro\b"),
-            ("rodape", r"\brodap[eé]\b"),
+            ("rodape", u"\\brodap[eé]\\b"),
         ):
             clausula = _recortar_clausula(corpo, padrao)
             if clausula:
@@ -264,7 +270,8 @@ def _tem_api_key_langextract():
 def executar_extracao_memorial(texto, usar_langextract=True):
     """Executa extração via langextract (.venv) quando disponível, ou fallback local."""
     avisos = []
-    if usar_langextract and os.path.isfile(VENV_PYTHON) and os.path.isfile(LANGEXTRACT_SCRIPT):
+    python = os.environ.get("AUTOBIM_LANGEXTRACT_PYTHON") or VENV_PYTHON
+    if usar_langextract and os.path.isfile(python) and os.path.isfile(LANGEXTRACT_SCRIPT):
         if _tem_api_key_langextract():
             tmp_in = None
             tmp_out = None
@@ -279,7 +286,7 @@ def executar_extracao_memorial(texto, usar_langextract=True):
                 f_out.close()
 
                 cmd = [
-                    VENV_PYTHON,
+                    python,
                     LANGEXTRACT_SCRIPT,
                     "--preset",
                     "acabamentos",
@@ -315,20 +322,26 @@ def executar_extracao_memorial(texto, usar_langextract=True):
         else:
             avisos.append(u"Sem GEMINI_API_KEY/LANGEXTRACT_API_KEY — usando extrator local offline.")
     elif usar_langextract:
-        avisos.append(u"Ambiente .venv/langextract indisponível — usando extrator local offline.")
+        avisos.append(u"LangExtract indisponível. Configure AUTOBIM_LANGEXTRACT_PYTHON com o caminho do Python que tem LangExtract instalado. Usando o extrator local.")
 
     recs = extrair_receitas_heuristica(texto)
     return (recs, u"local", avisos)
 
 
-def salvar_receitas_como_presets(receitas, pasta=None, substituir=True):
+def salvar_receitas_como_presets(receitas, pasta=None, confirmar_substituicao=None):
     """Salva uma lista de receitas revisadas como Presets Locais."""
     salvos = []
     erros = []
     for rec in (receitas or []):
         try:
             nome = (rec.get("meta") or {}).get("nome") or u"Memorial"
-            salvo = pa.salvar_preset(nome, rec, substituir=substituir, pasta=pasta)
+            try:
+                salvo = pa.salvar_preset(nome, rec, pasta=pasta)
+            except pa.PresetExistente:
+                if confirmar_substituicao is None or not confirmar_substituicao(nome):
+                    erros.append(u"{0}: preset existente preservado.".format(nome))
+                    continue
+                salvo = pa.salvar_preset(nome, rec, substituir=True, pasta=pasta)
             salvos.append(salvo)
         except Exception as ex:
             erros.append(unicode(ex))
@@ -567,7 +580,13 @@ class MemorialExtratorWindow(object):
         selecionadas = [rec for ck, rec in self._checks if bool(ck.IsChecked)]
         if not selecionadas:
             return
-        salvos, erros = salvar_receitas_como_presets(selecionadas)
+        def confirmar(nome):
+            return forms is not None and forms.alert(
+                u"Substituir o preset existente ‘{0}’?".format(nome),
+                title=u"Confirmar substituição", yes=True, no=True, ok=False,
+            )
+
+        salvos, erros = salvar_receitas_como_presets(selecionadas, confirmar_substituicao=confirmar)
         msg = u"Presets salvos: {0}\n{1}".format(len(salvos), u", ".join(salvos))
         if erros:
             msg += u"\n\nErros:\n" + u"\n".join(erros[:5])

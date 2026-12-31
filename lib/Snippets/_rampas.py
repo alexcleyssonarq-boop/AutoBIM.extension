@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Calculadora e geometria de Rampas (ABNT NBR 9050:2020 — Tabelas 5 e 6).
+"""Calculadora e geometria de Rampas (ABNT NBR 9050:2020 — Tabelas 4 e 5).
 
 Módulo puro (compatível com IronPython 2.7 e CPython 3, sem dependência de WPF
 ou Revit API). Todas as dimensões são tratadas em centímetros.
@@ -39,7 +39,7 @@ def _num_float(valor, nome, minimo=0.0, maximo=50000.0):
 
 
 def limites_nbr9050(inclinacao_pct, regra=REGRA_OBRA_NOVA):
-    """Retorna os limites da NBR 9050:2020 (Tabela 5: obra nova; Tabela 6: reforma).
+    """Retorna os limites da NBR 9050:2020 (Tabela 4 e exceções da Tabela 5).
 
     Retorna dict: {ok, faixa, h_max_seg_cm, max_segmentos, tabela, motivo}.
     """
@@ -50,7 +50,7 @@ def limites_nbr9050(inclinacao_pct, regra=REGRA_OBRA_NOVA):
             "faixa": u"inválida",
             "h_max_seg_cm": None,
             "max_segmentos": None,
-            "tabela": u"Tabela 5" if regra == REGRA_OBRA_NOVA else u"Tabela 6",
+            "tabela": u"Tabela 4",
             "motivo": u"A inclinação deve ser maior que 0%.",
         }
 
@@ -61,7 +61,7 @@ def limites_nbr9050(inclinacao_pct, regra=REGRA_OBRA_NOVA):
             "faixa": u"até 5,00%",
             "h_max_seg_cm": 150.0,
             "max_segmentos": None,
-            "tabela": u"Tabela 5",
+            "tabela": u"Tabela 4",
             "motivo": u"",
         }
     if inc <= 6.25 + 1e-4:
@@ -70,7 +70,7 @@ def limites_nbr9050(inclinacao_pct, regra=REGRA_OBRA_NOVA):
             "faixa": u"5,00% < i <= 6,25%",
             "h_max_seg_cm": 100.0,
             "max_segmentos": None,
-            "tabela": u"Tabela 5",
+            "tabela": u"Tabela 4",
             "motivo": u"",
         }
     if inc <= 8.33 + 1e-4:
@@ -79,7 +79,7 @@ def limites_nbr9050(inclinacao_pct, regra=REGRA_OBRA_NOVA):
             "faixa": u"6,25% < i <= 8,33%",
             "h_max_seg_cm": 80.0,
             "max_segmentos": 15,
-            "tabela": u"Tabela 5",
+            "tabela": u"Tabela 4",
             "motivo": u"",
         }
 
@@ -90,7 +90,7 @@ def limites_nbr9050(inclinacao_pct, regra=REGRA_OBRA_NOVA):
                 "faixa": u"8,33% < i <= 10,00%",
                 "h_max_seg_cm": 20.0,
                 "max_segmentos": 4,
-                "tabela": u"Tabela 6",
+                "tabela": u"Tabela 5",
                 "motivo": u"",
             }
         if inc <= 12.5 + 1e-4:
@@ -99,7 +99,7 @@ def limites_nbr9050(inclinacao_pct, regra=REGRA_OBRA_NOVA):
                 "faixa": u"10,00% < i <= 12,50%",
                 "h_max_seg_cm": 7.5,
                 "max_segmentos": 1,
-                "tabela": u"Tabela 6",
+                "tabela": u"Tabela 5",
                 "motivo": u"",
             }
         return {
@@ -107,8 +107,8 @@ def limites_nbr9050(inclinacao_pct, regra=REGRA_OBRA_NOVA):
             "faixa": u"acima de 12,50%",
             "h_max_seg_cm": None,
             "max_segmentos": None,
-            "tabela": u"Tabela 6",
-            "motivo": u"Inclinação acima do limite máximo de 12,50% para reforma (NBR 9050:2020, Tabela 6).",
+            "tabela": u"Tabela 5",
+            "motivo": u"Inclinação acima de 12,50% para reforma excepcional (NBR 9050:2020, Tabela 5).",
         }
 
     return {
@@ -116,19 +116,14 @@ def limites_nbr9050(inclinacao_pct, regra=REGRA_OBRA_NOVA):
         "faixa": u"acima de 8,33%",
         "h_max_seg_cm": None,
         "max_segmentos": None,
-        "tabela": u"Tabela 5",
-        "motivo": u"Inclinação acima do limite máximo de 8,33% para obra nova (NBR 9050:2020, Tabela 5).",
+        "tabela": u"Tabela 4",
+        "motivo": u"Inclinação acima de 8,33% para o dimensionamento ordinário (NBR 9050:2020, Tabela 4).",
     }
 
 
 def sugerir_inclinacao_nbr9050(desnivel_cm, regra=REGRA_OBRA_NOVA):
-    """Sugere inclinação conforme NBR 9050:2020 evitando exceder o nº de segmentos."""
+    """Sugere inclinação pela Tabela 4, inclusive para reformas."""
     h = _num_float(desnivel_cm, u"desnível", minimo=1.0, maximo=20000.0)
-    if regra == REGRA_REFORMA:
-        if h <= 7.5:
-            return 12.5
-        if h <= 80.0:
-            return 8.33
     if h <= 1200.0:
         return 8.33
     return 6.25
@@ -163,16 +158,18 @@ def _retangulo_ao_longo(x_ini, y_ini, dx, dy, comp, larg, z0, z1, tipo, indice):
         "z1": float(z1),
         "dir_x": float(dx),
         "dir_y": float(dy),
+        "comprimento_cm": float(comp),
         "pts": [p0, p1, p2, p3],
     }
 
 
 def _gerar_pecas(num_seg, comp_seg, h_seg, largura, patamar, tracado, giro, vao_u):
-    pecas = []
-    x = 0.0
+    pecas = [_retangulo_ao_longo(0.0, 0.0, 1.0, 0.0, patamar, largura, 0.0, 0.0, "patamar", 0)]
+    x = patamar
     y = 0.0
     dx, dy = 1.0, 0.0
     z = 0.0
+    lado_u = 1.0 if giro == GIRO_ESQ else -1.0
 
     # Em L e U, o patamar precisa comportar a largura da rampa na curva
     pat_curva = max(patamar, largura)
@@ -209,28 +206,17 @@ def _gerar_pecas(num_seg, comp_seg, h_seg, largura, patamar, tracado, giro, vao_
                     y += dy * patamar
             else:
                 # Traçado em U: alterna a direção a cada segmento
-                nx, ny = _rot_dir(dx, dy, giro)
                 desl_lat = largura + vao_u
                 larg_pat_u = 2.0 * largura + vao_u
-                # Centro do patamar de retorno deslocado para o lado do giro
-                px_ini = x
-                py_ini = y
-                c_pat_x = px_ini + nx * (desl_lat * 0.5)
-                c_pat_y = py_ini + ny * (desl_lat * 0.5)
+                # Os lances seguintes avançam lateralmente sem voltar à mesma faixa.
+                c_pat_y = y + lado_u * desl_lat * 0.5
                 pecas.append(
-                    _retangulo_ao_longo(c_pat_x, c_pat_y, dx, dy, pat_curva, larg_pat_u, z, z, "patamar", i + 1)
+                    _retangulo_ao_longo(x, c_pat_y, dx, dy, pat_curva, larg_pat_u, z, z, "patamar", i + 1)
                 )
-                # Saída do patamar volta no sentido oposto
-                x = px_ini + nx * desl_lat
-                y = py_ini + ny * desl_lat
+                y += lado_u * desl_lat
                 dx, dy = -dx, -dy
-                # Próximas curvas em U mantêm o retorno no mesmo lado
-                if i % 2 == 1:
-                    giro_next = giro
-                else:
-                    giro_next = GIRO_DIR if giro == GIRO_ESQ else GIRO_ESQ
-                giro = giro_next
 
+    pecas.append(_retangulo_ao_longo(x, y, dx, dy, patamar, largura, z, z, "patamar", num_seg))
     return pecas
 
 
@@ -243,6 +229,7 @@ def calcular_rampa(
     giro=GIRO_ESQ,
     vao_u_cm=20.0,
     regra=REGRA_OBRA_NOVA,
+    reforma_excepcional=False,
 ):
     """Calcula dimensionamento, conformidade NBR 9050:2020 e geometria 2D/3D."""
     h = _num_float(desnivel_cm, u"desnível", minimo=1.0, maximo=20000.0)
@@ -268,14 +255,16 @@ def calcular_rampa(
         erros_norma += 1
     else:
         num_seg = max(1, int(math.ceil(h / lim["h_max_seg_cm"] - 1e-8)))
-        if lim["max_segmentos"] is not None and num_seg > lim["max_segmentos"]:
-            avisos.append(
-                u"Exige {0} segmentos (máximo de {1} para faixa {2} na {3}). "
-                u"Reduza a inclinação para <= 6,25%.".format(
-                    num_seg, lim["max_segmentos"], lim["faixa"], lim["tabela"]
-                )
-            )
-            erros_norma += 1
+
+    if tracado != TRACADO_RETA:
+        num_seg = max(2, num_seg)
+    if lim["max_segmentos"] is not None and num_seg > lim["max_segmentos"]:
+        avisos.append(u"O traçado exige {0} segmentos. O máximo é {1} na faixa {2} ({3}).".format(
+            num_seg, lim["max_segmentos"], lim["faixa"], lim["tabela"]))
+        erros_norma += 1
+    if lim["ok"] and lim["tabela"] == u"Tabela 5" and not reforma_excepcional:
+        avisos.append(u"A Tabela 5 só se aplica após esgotar as soluções da Tabela 4 na reforma.")
+        erros_norma += 1
 
     h_seg = h / float(num_seg)
     comp_seg = (h_seg * 100.0) / inc
@@ -334,7 +323,7 @@ def calcular_rampa(
         "tabela_nbr": lim["tabela"],
         "faixa_nbr": lim["faixa"],
         "num_segmentos": num_seg,
-        "num_patamares": max(0, num_seg - 1),
+        "num_patamares": num_seg + 1,
         "h_seg_cm": round(h_seg, 2),
         "comp_seg_cm": round(comp_seg, 2),
         "comp_total_inclinado_cm": round(comp_total_incl, 2),

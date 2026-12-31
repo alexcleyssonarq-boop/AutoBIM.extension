@@ -20,7 +20,28 @@ PNG_SIG = b"\x89PNG\r\n\x1a\n"
 
 
 class TestRampasNBR9050(unittest.TestCase):
-    def test_limites_tabela_5_e_tabela_6(self):
+    def test_quatro_lances_em_u_ocupam_faixas_distintas(self):
+        for giro in rp.GIROS:
+            dados = rp.calcular_rampa(320.0, tracado=rp.TRACADO_U, giro=giro)
+            lances = [peca for peca in dados["pecas"] if peca["tipo"] == "rampa"]
+            self.assertEqual(len(set((peca["y0"], peca["y1"]) for peca in lances)), 4)
+            self.assertAlmostEqual(dados["total_y_cm"], 540.0)
+
+    def test_reserva_patamares_nas_duas_extremidades_e_mantem_giro(self):
+        reta = rp.calcular_rampa(80.0)
+        self.assertEqual([peca["tipo"] for peca in reta["pecas"]], ["patamar", "rampa", "patamar"])
+        self.assertAlmostEqual(reta["total_x_cm"], 1200.4, places=1)
+        for tracado in (rp.TRACADO_L, rp.TRACADO_U):
+            dados = rp.calcular_rampa(40.0, tracado=tracado)
+            self.assertEqual(dados["num_segmentos"], 2)
+            self.assertEqual(dados["num_patamares"], 3)
+
+    def test_inclinacao_excepcional_exige_confirmacao(self):
+        self.assertFalse(rp.calcular_rampa(6.0, 12.5, regra=rp.REGRA_REFORMA)["conforme_nbr9050"])
+        self.assertTrue(rp.calcular_rampa(
+            6.0, 12.5, regra=rp.REGRA_REFORMA, reforma_excepcional=True)["conforme_nbr9050"])
+
+    def test_limites_tabela_4_e_tabela_5(self):
         self.assertEqual(rp.limites_nbr9050(5.0)["h_max_seg_cm"], 150.0)
         self.assertIsNone(rp.limites_nbr9050(5.0)["max_segmentos"])
         self.assertEqual(rp.limites_nbr9050(6.25)["h_max_seg_cm"], 100.0)
@@ -28,7 +49,7 @@ class TestRampasNBR9050(unittest.TestCase):
         self.assertEqual(rp.limites_nbr9050(8.33)["max_segmentos"], 15)
         self.assertFalse(rp.limites_nbr9050(10.0, regra=rp.REGRA_OBRA_NOVA)["ok"])
 
-        # Reforma (Tabela 6)
+        # Reforma excepcional (Tabela 5)
         lim_10 = rp.limites_nbr9050(10.0, regra=rp.REGRA_REFORMA)
         self.assertTrue(lim_10["ok"])
         self.assertEqual((lim_10["h_max_seg_cm"], lim_10["max_segmentos"]), (20.0, 4))
@@ -40,16 +61,16 @@ class TestRampasNBR9050(unittest.TestCase):
     def test_sugerir_inclinacao(self):
         self.assertEqual(rp.sugerir_inclinacao_nbr9050(160.0), 8.33)
         self.assertEqual(rp.sugerir_inclinacao_nbr9050(1300.0), 6.25)
-        self.assertEqual(rp.sugerir_inclinacao_nbr9050(6.0, regra=rp.REGRA_REFORMA), 12.5)
+        self.assertEqual(rp.sugerir_inclinacao_nbr9050(6.0, regra=rp.REGRA_REFORMA), 8.33)
 
     def test_calculo_reta_l_e_u_com_cotas_e_avisos(self):
-        # Reta 160 cm @ 8,33% => 2 segmentos de 80 cm + 1 patamar de 120 cm
+        # Reta 160 cm @ 8,33% => 2 segmentos de 80 cm e 3 patamares de 120 cm
         r_reta = rp.calcular_rampa(160.0, 8.33, 120.0, 120.0, tracado=rp.TRACADO_RETA)
         self.assertTrue(r_reta["conforme_nbr9050"])
         self.assertEqual(r_reta["num_segmentos"], 2)
-        self.assertEqual(r_reta["num_patamares"], 1)
+        self.assertEqual(r_reta["num_patamares"], 3)
         self.assertAlmostEqual(r_reta["total_y_cm"], 120.0, delta=0.5)
-        self.assertAlmostEqual(r_reta["total_x_cm"], 2 * r_reta["comp_seg_cm"] + 120.0, delta=1.0)
+        self.assertAlmostEqual(r_reta["total_x_cm"], 2 * r_reta["comp_seg_cm"] + 360.0, delta=1.0)
 
         # L e U com ambos os giros
         for trac in (rp.TRACADO_L, rp.TRACADO_U):
@@ -76,7 +97,7 @@ class TestRampasNBR9050(unittest.TestCase):
         png_c, res_c = rpv.renderizar_corte_rampa_png(d)
         self.assertTrue(png_p.startswith(PNG_SIG))
         self.assertTrue(png_c.startswith(PNG_SIG))
-        self.assertIn(u"Conforme NBR 9050", res_p)
+        self.assertIn(u"Dimensões verificadas", res_p)
         self.assertIn(u"2 seg.", res_c)
 
     def test_estrutura_ribbon_xaml_icones_e_regras(self):

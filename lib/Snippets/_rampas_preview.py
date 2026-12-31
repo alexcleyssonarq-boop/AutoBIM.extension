@@ -58,7 +58,7 @@ def _png_minimo_fallback(w, h, rgb=(248, 250, 252)):
 
 
 def _fmt_resumo(dados):
-    status = u"Conforme NBR 9050" if dados.get("conforme_nbr9050") else u"Revisar NBR 9050"
+    status = u"Dimensões verificadas · NBR 9050" if dados.get("conforme_nbr9050") else u"Revisar dimensões · NBR 9050"
     inc_txt = u"{0:.2f}".format(float(dados.get("inclinacao_pct", 0.0))).replace(u".", u",")
     return u"{0} · {1} seg. × {2:.0f} cm · i = {3}% · Planta: {4:.0f}×{5:.0f} cm".format(
         status,
@@ -173,10 +173,9 @@ def renderizar_corte_rampa_png(dados):
 
     desnivel = max(1.0, float(dados.get("desnivel_cm", 80.0)))
     num_seg = max(1, int(dados.get("num_segmentos", 1)))
-    comp_seg = max(10.0, float(dados.get("comp_seg_cm", 960.0)))
     h_seg = desnivel / float(num_seg)
-    pat = max(80.0, float(dados.get("patamar_cm", 120.0)))
-    comp_tot = num_seg * comp_seg + max(0, num_seg - 1) * pat
+    pecas = dados["pecas"]
+    comp_tot = sum(pc["comprimento_cm"] for pc in pecas)
 
     bmp = SD.Bitmap(W, H)
     g = SD.Graphics.FromImage(bmp)
@@ -203,19 +202,14 @@ def renderizar_corte_rampa_png(dados):
         fnt = uit.criar_fonte_sd(8.5) if hasattr(uit, "criar_fonte_sd") else SD.Font("Segoe UI", 8.5)
 
         cx = 0.0
-        cz = 0.0
-        for i in range(num_seg):
+        for pc in pecas:
             x0 = ox + cx * sx
-            y0 = oy_base - cz * sy
-            cx += comp_seg
-            cz += h_seg
+            y0 = oy_base - pc["z0"] * sy
+            cx += pc["comprimento_cm"]
             x1 = ox + cx * sx
-            y1 = oy_base - cz * sy
-            g.DrawLine(pen_rampa, float(x0), float(y0), float(x1), float(y1))
-            if i < num_seg - 1:
-                cx += pat
-                x2 = ox + cx * sx
-                g.DrawLine(pen_pat, float(x1), float(y1), float(x2), float(y1))
+            y1 = oy_base - pc["z1"] * sy
+            pen = pen_rampa if pc["tipo"] == "rampa" else pen_pat
+            g.DrawLine(pen, float(x0), float(y0), float(x1), float(y1))
 
         # Linha vertical do desnível total
         pen_cota = SD.Pen(SD.Color.FromArgb(100, 116, 139), 1.0)

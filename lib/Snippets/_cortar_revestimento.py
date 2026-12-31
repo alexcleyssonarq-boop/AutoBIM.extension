@@ -59,6 +59,7 @@ try:
         LocationCurve,
         SubTransaction,
         Transaction,
+        TransactionStatus,
         Wall,
         WallKind,
     )
@@ -78,6 +79,7 @@ except Exception:
     LocationCurve = None
     SubTransaction = None
     Transaction = None
+    TransactionStatus = None
     Wall = None
     WallKind = None
     HAS_REVIT = False
@@ -300,8 +302,7 @@ class _SilentFailures(IFailuresPreprocessor):
                 if sev == FailureSeverity.Warning:
                     failuresAccessor.DeleteWarning(f)
                 elif sev == FailureSeverity.Error:
-                    failuresAccessor.ResolveFailure(f)
-                    return FailureProcessingResult.ProceedWithCommit
+                    return FailureProcessingResult.ProceedWithRollBack
         except Exception:
             pass
         return FailureProcessingResult.Continue
@@ -408,27 +409,27 @@ def inspecionar_pares_revit(doc, walls, max_esp_cm=6.0, tol_dist_cm=3.0):
             except Exception:
                 pass
 
+            aberturas = dict((_eid_int(iid), iid) for iid in host["inserts"])
+            if InstanceVoidCutUtils.CanBeCutWithVoid(host["el"]):
+                for iid in InstanceVoidCutUtils.GetCuttingVoidInstances(host["el"]):
+                    aberturas[_eid_int(iid)] = iid
+
             vazios_pend = []
-            for iid in host["inserts"]:
-                ins = doc.GetElement(iid)
-                if ins is None:
-                    continue
-                if isinstance(ins, FamilyInstance):
-                    try:
-                        if InstanceVoidCutUtils.CanInstanceCutElement(fin["el"], ins):
-                            if not InstanceVoidCutUtils.InstanceVoidCutExists(fin["el"], ins):
-                                vid = _eid_int(ins.Id)
-                                elems_por_id[vid] = ins
-                                vazios_pend.append(vid)
-                    except Exception:
-                        pass
+            if InstanceVoidCutUtils.CanBeCutWithVoid(fin["el"]):
+                for vid, iid in sorted(aberturas.items()):
+                    ins = doc.GetElement(iid)
+                    if (isinstance(ins, FamilyInstance)
+                            and InstanceVoidCutUtils.IsVoidInstanceCuttingElement(ins)
+                            and not InstanceVoidCutUtils.InstanceVoidCutExists(fin["el"], ins)):
+                        elems_por_id[vid] = ins
+                        vazios_pend.append(vid)
 
             pares.append({
                 "host_id": host["id"],
                 "host_nome": host["nome"],
                 "finish_id": fin["id"],
                 "finish_nome": fin["nome"],
-                "qtd_aberturas": len(host["inserts"]),
+                "qtd_aberturas": len(aberturas),
                 "ja_unido": ja_unido,
                 "ordem_invertida": ordem_inv,
                 "vazios_pendentes": vazios_pend,
@@ -452,14 +453,15 @@ def aplicar_plano_cortes(doc, plano, elems_por_id, executores=None):
         return res
 
     t = Transaction(doc, u"AutoBIM - Cortar Revestimento e Gesso")
+    if t.Start() != TransactionStatus.Started:
+        raise RuntimeError(u"Não foi possível iniciar os cortes.")
     try:
         fho = t.GetFailureHandlingOptions()
         fho.SetFailuresPreprocessor(_SilentFailures())
+        fho.SetClearAfterRollback(True)
         t.SetFailureHandlingOptions(fho)
     except Exception:
         pass
-    t.Start()
-
     try:
         for item in itens:
             hid = item["host_id"]
@@ -471,8 +473,9 @@ def aplicar_plano_cortes(doc, plano, elems_por_id, executores=None):
                 continue
 
             sub = SubTransaction(doc)
-            sub.Start()
             try:
+                if sub.Start() != TransactionStatus.Started:
+                    raise RuntimeError(u"Não foi possível iniciar o corte do par.")
                 u_ok = 0
                 i_ok = 0
                 v_ok = 0
@@ -502,30 +505,35 @@ def aplicar_plano_cortes(doc, plano, elems_por_id, executores=None):
                     for vid in (item.get("vazios_pendentes") or []):
                         inst = elems_por_id.get(vid)
                         if inst is None:
-                            continue
+                            raise RuntimeError(u"A família de corte {0} não foi encontrada.".format(vid))
                         if "cortar_vazio" in execs:
                             execs["cortar_vazio"](doc, fin, inst)
                         else:
+                            if InstanceVoidCutUtils.InstanceVoidCutExists(fin, inst):
+                                continue
                             InstanceVoidCutUtils.AddInstanceVoidCut(doc, fin, inst)
                         v_ok += 1
 
-                sub.Commit()
+                if sub.Commit() != TransactionStatus.Committed:
+                    raise RuntimeError(u"O corte deste par foi revertido pelo Revit.")
                 res["unidos"] += u_ok
                 res["invertidos"] += i_ok
                 res["vazios_cortados"] += v_ok
             except Exception as ex_item:
                 try:
-                    sub.RollBack()
+                    if sub.GetStatus() == TransactionStatus.Started:
+                        sub.RollBack()
                 except Exception:
                     pass
                 res["erros"].append(
                     u"{0} × {1}: {2}".format(item.get("host_nome", hid), item.get("finish_nome", fid), unicode(ex_item))
                 )
 
-        t.Commit()
+        if t.Commit() != TransactionStatus.Committed:
+            raise RuntimeError(u"O Revit reverteu a transação de cortes.")
     except Exception:
         try:
-            if t.HasStarted():
+            if t.GetStatus() == TransactionStatus.Started:
                 t.RollBack()
         except Exception:
             pass

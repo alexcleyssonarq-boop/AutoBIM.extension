@@ -216,8 +216,12 @@ def criar_servidor():
         tracado="reta",
         giro="esquerda",
         regra="obra_nova",
+        reforma_excepcional=False,
     ):
-        """Dimensiona uma rampa conforme NBR 9050:2020 (Tabelas 5 e 6)."""
+        """Verifica as dimensoes da rampa (NBR 9050:2020, Tabelas 4 e 5).
+
+        Ative reforma_excepcional apenas apos esgotar as solucoes da Tabela 4.
+        """
         params = {
             "desnivel_cm": desnivel_cm,
             "inclinacao_pct": inclinacao_pct,
@@ -226,6 +230,7 @@ def criar_servidor():
             "tracado": tracado,
             "giro": giro,
             "regra": regra,
+            "reforma_excepcional": reforma_excepcional,
         }
         return consultar_rota("/rampas/calcular", params=params)
 

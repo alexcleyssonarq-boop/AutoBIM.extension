@@ -5,7 +5,7 @@ import struct
 import sys
 import unittest
 import xml.etree.ElementTree as ET
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 LIB_DIR = os.path.join(ROOT_DIR, "lib")
@@ -16,6 +16,12 @@ if LIB_DIR not in sys.path:
 from Snippets import _cortar_revestimento as cr
 
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
+
+
+class FakeStatus(object):
+    Started = "started"
+    Committed = "committed"
+    RolledBack = "rolled back"
 
 
 class FakeTx(object):
@@ -32,10 +38,12 @@ class FakeTx(object):
     def Start(self):
         self.started = True
         self.doc.eventos.append("tx_start")
+        return FakeStatus.Started
 
     def Commit(self):
         self.started = False
         self.doc.eventos.append("tx_commit")
+        return FakeStatus.Committed
 
     def RollBack(self):
         self.started = False
@@ -45,15 +53,19 @@ class FakeTx(object):
         return self.started
 
 
-class FakeSubTx(object):
-    def __init__(self, doc):
-        self.doc = doc
-
+class FakeSubTx(FakeTx):
     def Start(self):
+        self.started = True
         self.doc.eventos.append("sub_start")
+        return FakeStatus.Started
+
+    def GetStatus(self):
+        return FakeStatus.Started if self.started else FakeStatus.RolledBack
 
     def Commit(self):
+        self.started = False
         self.doc.eventos.append("sub_commit")
+        return FakeStatus.Committed
 
     def RollBack(self):
         self.doc.eventos.append("sub_rollback")
@@ -65,6 +77,29 @@ class FakeDoc(object):
 
 
 class TestCortarRevestimento(unittest.TestCase):
+    def test_previa_encontra_familia_que_ja_corta_a_hospedeira(self):
+        class FamiliaVazia(object):
+            Id = 99
+
+        nicho = FamiliaVazia()
+        parede = {"el": "host", "id": 1, "nome": "h", "inserts": [], "p0": (0, 0),
+                  "p1": (10, 0), "width_ft": 0.5, "width_m": 0.15, "room_bounding": True,
+                  "z_min": 0, "z_max": 9}
+        acabamento = dict(parede, el="fin", id=2, nome="f", width_ft=0.05, width_m=0.015)
+        doc = Mock()
+        doc.GetElement.return_value = nicho
+        cortes = Mock(spec=["GetCuttingVoidInstances", "CanBeCutWithVoid", "IsVoidInstanceCuttingElement", "InstanceVoidCutExists"])
+        cortes.GetCuttingVoidInstances.return_value = [99]
+        cortes.CanBeCutWithVoid.return_value = True
+        cortes.IsVoidInstanceCuttingElement.return_value = True
+        cortes.InstanceVoidCutExists.return_value = False
+        with patch.object(cr, "_coletar_info_parede", side_effect=[parede, acabamento]), \
+                patch.object(cr, "InstanceVoidCutUtils", cortes), patch.object(cr, "FamilyInstance", FamiliaVazia):
+            pares, elementos = cr.inspecionar_pares_revit(doc, ["host", "fin"])
+            plano = cr.planejar_cortes_revestimento(pares)
+        self.assertEqual(plano["itens"][0]["vazios_pendentes"], [99])
+        self.assertIs(elementos[99], nicho)
+
     def test_eh_parede_acabamento(self):
         self.assertTrue(cr.eh_parede_acabamento(0.02, True, max_esp_m=0.06))
         self.assertTrue(cr.eh_parede_acabamento(0.15, False, max_esp_m=0.06))
@@ -136,7 +171,8 @@ class TestCortarRevestimento(unittest.TestCase):
         def _inv(d, h, f):
             raise RuntimeError(u"Erro simulado ao inverter ordem")
 
-        with patch.object(cr, "Transaction", FakeTx), patch.object(cr, "SubTransaction", FakeSubTx):
+        with patch.object(cr, "Transaction", FakeTx), patch.object(cr, "SubTransaction", FakeSubTx), \
+                patch.object(cr, "TransactionStatus", FakeStatus):
             res = cr.aplicar_plano_cortes(
                 doc,
                 plano,

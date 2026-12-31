@@ -239,10 +239,13 @@ ENTREGAS PRIORITARIAS (em ordem)
       Projetos fechados sem salvar. Modelo ativo preservado.
     - A previa bloqueia a criacao de pisos e forros no Revit 2021.
 
-[ ] 2. Paginacao de Revestimento em Paredes
-    - Comecar por paredes planas e padroes de modelo, com alinhamento
-      pelo piso acabado, canto esquerdo/direito ou eixo da parede.
-    - Evoluir para continuidade entre paredes e tratamento de nichos.
+[x] 2. Paginacao de Revestimento em Paredes
+    - Alinhar padroes de modelo em paredes planas pelo piso acabado,
+      pelas bordas ou pelo eixo da parede.
+    - Auditoria: preservar a fase da hachura nas esquinas, obter a cota
+      local na face superior do piso e usar o plano de aplicacao na previa
+      de cada parede. O otimizador considera as aberturas de toda a cadeia.
+    - Validacao adicional pendente: nichos rasos na face oposta.
 
 [ ] 3. Caimento Automatico em Areas Molhadas (SlabShape)
     - Comecar por um piso de acabamento independente, um ralo pontual
@@ -272,34 +275,56 @@ DEMAIS FRENTES (escopo inicial)
     - Usar os presets locais como primeiro conteudo do perfil e ampliar
       a exportacao e a importacao para outras preferencias locais.
 
-[ ] Cortar Revestimento / Gesso em Aberturas e Nichos
-    - Comecar por portas e janelas existentes em paredes sobrepostas.
-      Apos validar esses recortes, evoluir para nichos e para o Gerador
-      de Nichos Parametricos, reaproveitando a base de esquadrias.
+[x] Cortar Revestimento / Gesso em Aberturas e Nichos
+    - Unir as paredes sobrepostas para recortar portas e janelas.
+    - Auditoria: detectar na previa familias de vazio que cortam a
+      hospedeira, replicar o corte no revestimento e contar as operacoes
+      apos a confirmacao da transacao pelo Revit.
+    - Pendente: Gerador de Nichos Parametricos.
+    - Validacao adicional pendente: vazios fora do trecho revestido.
 
-[ ] Gerador de Rampas (NBR 9050:2020)
-    - Comecar pela calculadora e pela previa em planta do espaco
-      ocupado, reaproveitando o fluxo de Escadas.
-    - Pela Tabela 4, o desnivel maximo por segmento e de 1,50 m a 5%,
-      1,00 m acima de 5% ate 6,25% e 0,80 m acima de 6,25% ate
-      8,33%, com maximo de 15 segmentos nessa ultima faixa.
-    - Evoluir para modelagem direta com patamares, guias de balizamento,
-      corrimaos duplos e previa 2D/3D.
+[x] Gerador de Rampas (NBR 9050:2020) - calculo, previa 2D e pisos
+    - Auditoria: manter lances em U em faixas distintas e incluir os
+      patamares de inicio e fim na previa e na modelagem. A verificacao
+      dimensional usa a Tabela 4 e exige confirmacao da condicao
+      excepcional em reformas antes de aplicar a Tabela 5.
+    - Pendente: modelagem de guias de balizamento e corrimaos duplos,
+      e previa 3D.
 
-[ ] Extrator de Memorial Descritivo (langextract-bim na UI do Revit)
-    - Ler .txt/.pdf e gerar uma tabela revisavel de acabamentos por
-      ambiente com referencia ao trecho de origem. Conectar a tabela
-      ao fluxo de acabamentos usado na clonagem e aos comandos de
-      Criador de Materiais, Piso e Revestimento.
+[x] Extrator de Memorial Descritivo - texto e Presets Locais
+    - Extrair acabamentos por ambiente com referencia ao trecho de origem
+      e salvar presets para Clonar Acabamentos.
+    - Auditoria: preservar presets homonimos ate a confirmacao individual
+      e interpretar negacoes e alturas em cm no extrator local. O projeto
+      do instalador inclui a ponte opcional para LangExtract.
+    - Pendente: leitura de PDF e integracoes diretas com Criador de
+      Materiais, Piso e Revestimento.
 
-[ ] Diagnostico e Limpeza Rapida do Modelo
-    - Listar vistas fora de prancha, DWGs importados, familias pesadas
-      e avisos repetidos, com selecao dos elementos encontrados.
-    - Adicionar limpeza em lote apos validar os criterios em projetos reais.
+[x] Diagnostico e Limpeza Rapida do Modelo - inspecao e limpeza em lote
+    - Listar vistas fora de prancha, CADs, ambientes sem area e grupos
+      vazios, com selecao dos elementos encontrados.
+    - Auditoria: mostrar o lote completo, exigir confirmacao e reverter
+      exclusoes que atinjam IDs fora da previa.
+    - Pendente: diagnostico de familias pesadas e avisos repetidos.
 
-[ ] Acoes MCP dos Motores Principais (autobim-revit)
-    - Comecar por consulta e previa para esquadrias, materiais, cotas
-      e auditoria. Evoluir depois para acoes que alterem o modelo.
+[x] Consultas e previas MCP adicionadas (autobim-revit)
+    - Auditoria: ler os parametros HTTP do pyRevit nas consultas de
+      acabamentos, calculo de rampas e previa de cortes. A consulta de
+      diagnostico integra o mesmo conjunto de 15 ferramentas MCP.
+    - Pendente: ampliar a cobertura dos motores e as acoes de automacao.
+
+VALIDACAO DAS SEIS CORRECOES DA AUDITORIA
+
+[x] 237 testes automatizados aprovados.
+[x] Revit 2021.2 e 2026.5.10, com IronPython 2.7.12, em projetos
+    temporarios fechados sem salvar. Modelo ativo preservado.
+    - Limpeza com bloqueio de exclusao em cascata, Memorial local com
+      substituicao confirmada, tres rotas parametrizadas, recorte por
+      familia de vazio real e quatro eixos alinhados em duas paredes.
+    - No Revit 2021, previa de rampas e bloqueio da modelagem por pisos.
+      No Revit 2026, modelagem Reta, L e U com 5, 5 e 9 pisos e patamares,
+      respectivamente. O teste de piso adjacente confirmou o furo e a
+      cota local em uma superficie inclinada.
 
 CICLO POSTERIOR COM ESCOPO PROPRIO
 

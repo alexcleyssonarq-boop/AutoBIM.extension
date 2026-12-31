@@ -20,6 +20,36 @@ PNG_SIG = b"\x89PNG\r\n\x1a\n"
 
 
 class TestMemorialExtrator(unittest.TestCase):
+    def test_preserva_homonimo_e_confirma_substituicao_individual(self):
+        original = me.extrair_receitas_heuristica(u"Cozinha: piso em porcelanato.")
+        nova = me.extrair_receitas_heuristica(u"cozinha: piso em madeira.")
+        with tempfile.TemporaryDirectory() as tmp:
+            me.salvar_receitas_como_presets(original, pasta=tmp)
+            salvos, erros = me.salvar_receitas_como_presets(nova, pasta=tmp)
+            self.assertEqual(salvos, [])
+            self.assertTrue(erros)
+            self.assertEqual(pa.carregar_preset(u"Cozinha", pasta=tmp)["piso"]["tipo_nome"], u"porcelanato")
+            salvos, erros = me.salvar_receitas_como_presets(
+                nova, pasta=tmp, confirmar_substituicao=lambda nome: nome == u"cozinha")
+            self.assertEqual((salvos, erros), ([u"cozinha"], []))
+            self.assertEqual(pa.carregar_preset(u"Cozinha", pasta=tmp)["piso"]["tipo_nome"], u"madeira")
+
+    def test_respeita_ausencia_de_acabamento_e_altura_em_cm(self):
+        recs = me.extrair_receitas_heuristica(
+            u"Sala: piso em porcelanato, sem forro e sem rodapé.\n"
+            u"Cozinha: forro em gesso altura 240 cm.")
+        self.assertEqual(recs[0]["piso"]["tipo_nome"], u"porcelanato")
+        self.assertFalse(recs[0]["forro"]["ativo"])
+        self.assertFalse(recs[0]["rodape"]["ativo"])
+        self.assertEqual(recs[1]["forro"]["altura_m"], 2.4)
+        rec = me.extrair_receitas_heuristica(u"Sala: piso em porcelanato sem rodapé, forro: não previsto.")[0]
+        self.assertEqual(rec["piso"]["tipo_nome"], u"porcelanato")
+        self.assertFalse(rec["rodape"]["ativo"])
+        self.assertFalse(rec["forro"]["ativo"])
+        rec = me.extrair_receitas_heuristica(u"Sala: sem forro existente; forro em gesso altura 240 cm.")[0]
+        self.assertEqual(rec["forro"]["tipo_nome"], u"gesso")
+        self.assertEqual(rec["forro"]["altura_m"], 2.4)
+
     def test_extrair_receitas_heuristica_e_rastreabilidade(self):
         texto = (
             u"Sala de Estar: piso em porcelanato acetinado 90x90 cm, rodapé embutido de 10 cm, "

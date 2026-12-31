@@ -106,6 +106,29 @@ class TestPaginacaoParede(unittest.TestCase):
         self.assertIn(u"Piso acabado", resumo)
         self.assertIn(u"Recorte mín.", resumo)
 
+    def test_continuidade_com_origem_alem_da_esquina(self):
+        base = dict(u_min=0, u_max=10, z_base=0, z_topo=8, mod_h_ft=1)
+        for primeira, modo, deslocamento in (
+            (dict(base, p_ini_xy=(0, 0), p_fim_xy=(10, 0)), pp.MODO_HORIZ_DIR, 0.25),
+            (dict(base, p_ini_xy=(10, 0), p_fim_xy=(0, 0)), pp.MODO_HORIZ_ESQ, -0.25),
+        ):
+            segunda = dict(base, p_ini_xy=(10, 0), p_fim_xy=(10, 10))
+            dados = pp.planejar_cadeia_paredes([primeira, segunda], modo, pp.MODO_VERT_PISO, dx_ft=deslocamento)
+            self.assertAlmostEqual(dados[1]["u_alvo"], 0.25)
+
+    def test_previa_da_segunda_parede_mostra_abertura_e_usa_origem_do_plano(self):
+        base = dict(u_min=0, u_max=10, z_base=0, z_topo=8, mod_h_ft=1)
+        abertura = {"u_ini_m": 0.6, "u_fim_m": 1.2, "z_ini_m": 0.3, "z_fim_m": 1.2}
+        faces = [dict(base, p_ini_xy=(0, 0), p_fim_xy=(10, 0)),
+                 dict(base, p_ini_xy=(10, 0), p_fim_xy=(10, 10), aberturas=[abertura])]
+        for modo, x in ((pp.MODO_ESQUINA_CONTINUAR, 0.25), (pp.MODO_ESQUINA_REINICIAR, 0.0)):
+            plano = pp.planejar_cadeia_paredes(faces, pp.MODO_HORIZ_DIR, pp.MODO_VERT_BASE,
+                                             dx_ft=0.25, modo_esquina=modo)
+            previa = pp.preparar_previas_cadeia(faces, plano)[1]
+            self.assertEqual(previa["aberturas"], [abertura])
+            self.assertAlmostEqual(previa["origem_m"][0], x * 0.3048)
+            self.assertIn(u"Parede 2 · 1 abertura(s)", pp.renderizar_previa_parede_png(previa)[1])
+
     def test_fase2_esquina_e_cadeia_em_u(self):
         # Módulo 0.60m, distância até esquina 1.40m => resto 0.20m => continuação 0.40m
         self.assertAlmostEqual(

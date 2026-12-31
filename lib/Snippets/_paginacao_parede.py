@@ -51,7 +51,10 @@ try:
         FillPatternTarget,
         FilteredElementCollector,
         Floor,
+        HostObjectUtils,
         IFailuresPreprocessor,
+        InstanceVoidCutUtils,
+        IntersectionResultArray,
         Line,
         PlanarFace,
         Reference,
@@ -77,6 +80,9 @@ except Exception:
     FillPatternTarget = None
     FilteredElementCollector = None
     Floor = None
+    HostObjectUtils = None
+    InstanceVoidCutUtils = None
+    IntersectionResultArray = None
     Line = None
     PlanarFace = None
     Reference = None
@@ -403,7 +409,8 @@ def planejar_cadeia_paredes(
         if melhor is not None:
             _, lado_prev, lado_curr = melhor
             u_esq_prev = float(prev_f["u_max"]) if lado_prev == "fim_prev" else float(prev_f["u_min"])
-            dist_esq = abs(u_esq_prev - prev_u)
+            sentido_prev = 1.0 if lado_prev == "fim_prev" else -1.0
+            dist_esq = (u_esq_prev - prev_u) * sentido_prev
             offset_esq = calcular_origem_continuacao_esquina(dist_esq, mod_h_ft, modo_esquina=modo_esquina)
             if lado_curr == "ini_curr":
                 u_curr = float(curr_f["u_min"]) + offset_esq
@@ -576,6 +583,7 @@ def sugerir_melhor_origem_sem_filetes(
     mod_v_m,
     z_piso_rel_m=0.0,
     aberturas=None,
+    avaliar_cadeia=None,
 ):
     """Testa combinações práticas de origem e devolve a que maximiza o menor recorte."""
     larg = max(0.2, float(larg_m))
@@ -602,8 +610,11 @@ def sugerir_melhor_origem_sem_filetes(
         u_m, _ = calcular_ponto_origem_parede(
             0.0, larg, 0.0, alt, z_piso_rel_m, m_h, MODO_VERT_PISO, dx_ft=dx_cm * 0.01
         )
-        av = avaliar_menor_recorte(larg, alt, mh, mv, u_m, 0.0, aberturas=aberturas)
-        chave = (0 if not av["tem_filete_h"] else -1, av["menor_recorte_h_m"])
+        if avaliar_cadeia is None:
+            av = avaliar_menor_recorte(larg, alt, mh, mv, u_m, 0.0, aberturas=aberturas)
+            chave = (not av["tem_filete_h"], av["menor_recorte_h_m"] / mh)
+        else:
+            chave = avaliar_cadeia(m_h, dx_cm, MODO_VERT_PISO, 0.0, "h")
         if melhor_h is None or chave > melhor_h[0]:
             melhor_h = (chave, m_h, round(dx_cm, 1))
 
@@ -612,8 +623,11 @@ def sugerir_melhor_origem_sem_filetes(
         _, z_m = calcular_ponto_origem_parede(
             0.0, larg, 0.0, alt, z_piso_rel_m, MODO_HORIZ_ESQ, m_v, dz_ft=dz_cm * 0.01
         )
-        av = avaliar_menor_recorte(larg, alt, mh, mv, 0.0, z_m, aberturas=aberturas)
-        chave = (0 if not av["tem_filete_v"] else -1, av["menor_recorte_v_m"])
+        if avaliar_cadeia is None:
+            av = avaliar_menor_recorte(larg, alt, mh, mv, 0.0, z_m, aberturas=aberturas)
+            chave = (not av["tem_filete_v"], av["menor_recorte_v_m"] / mv)
+        else:
+            chave = avaliar_cadeia(melhor_h[1], melhor_h[2], m_v, dz_cm, "v")
         if melhor_v is None or chave > melhor_v[0]:
             melhor_v = (chave, m_v, round(dz_cm, 1))
 
@@ -672,18 +686,13 @@ def renderizar_previa_parede_png(dados):
     aberturas = dados.get("aberturas") or []
     ab_alvo = dados.get("abertura_alvo")
 
-    u_alvo_m, z_alvo_m = calcular_ponto_origem_parede(
-        0.0,
-        larg_m,
-        0.0,
-        alt_m,
-        z_piso_rel_m,
-        modo_h,
-        modo_v,
-        dx_ft=dx_cm * 0.01,
-        dz_ft=dz_cm * 0.01,
-        abertura_alvo=ab_alvo,
-    )
+    origem = dados.get("origem_m")
+    if origem is None:
+        origem = calcular_ponto_origem_parede(
+            0.0, larg_m, 0.0, alt_m, z_piso_rel_m, modo_h, modo_v,
+            dx_ft=dx_cm * 0.01, dz_ft=dz_cm * 0.01, abertura_alvo=ab_alvo,
+        )
+    u_alvo_m, z_alvo_m = origem
     grade = calcular_grade_previa_2d(larg_m, alt_m, mod_h_m, mod_v_m, u_alvo_m, z_alvo_m)
     av = avaliar_menor_recorte(larg_m, alt_m, mod_h_m, mod_v_m, u_alvo_m, z_alvo_m, aberturas=aberturas)
 
@@ -693,6 +702,8 @@ def renderizar_previa_parede_png(dados):
         av["menor_recorte_h_m"] * 100.0,
         av["menor_recorte_v_m"] * 100.0,
     )
+    if dados.get("parede_num"):
+        resumo = u"Parede {0} · {1} abertura(s) · {2}".format(dados["parede_num"], len(aberturas), resumo)
     if av["tem_filete_h"] or av["tem_filete_v"]:
         resumo += u" · ⚠ Filete (<20%)"
     if abs(dx_cm) >= 0.05 or abs(dz_cm) >= 0.05:
@@ -789,6 +800,27 @@ def renderizar_previa_parede_png(dados):
     finally:
         g.Dispose()
         bmp.Dispose()
+
+
+def preparar_previas_cadeia(faces_info, plano):
+    """Entrega a mesma origem usada na aplicação, em coordenadas locais da elevação."""
+    previas = []
+    for item in plano:
+        idx = item["indice"]
+        face = faces_info[idx]
+        u_min, z_base = face["u_min"], face["z_base"]
+        z_piso = face.get("z_piso")
+        previas.append({
+            "parede_num": idx + 1,
+            "larg_m": (face["u_max"] - u_min) * FT_TO_M,
+            "alt_m": (face["z_topo"] - z_base) * FT_TO_M,
+            "mod_h_m": face.get("mod_h_m", 0.60),
+            "mod_v_m": face.get("mod_v_m", 0.60),
+            "z_piso_rel_m": ((z_piso if z_piso is not None else z_base) - z_base) * FT_TO_M,
+            "origem_m": ((item["u_alvo"] - u_min) * FT_TO_M, (item["z_alvo"] - z_base) * FT_TO_M),
+            "aberturas": face.get("aberturas", []),
+        })
+    return previas
 
 
 # =============================================================================
@@ -960,22 +992,30 @@ def detectar_z_piso_adjacente(doc, normal, pt_mid, z_base):
     z_max = float(z_base) + 0.50 * FT
     melhor_z = None
     melhor_dist = 1e9
-    try:
-        for fl in FilteredElementCollector(doc).OfClass(Floor).WhereElementIsNotElementType():
+    raio = Line.CreateBound(XYZ(px, py, z_min), XYZ(px, py, z_max))
+    for fl in FilteredElementCollector(doc).OfClass(Floor).WhereElementIsNotElementType():
+        try:
             bb = fl.get_BoundingBox(None)
             if bb is None:
                 continue
             if px < bb.Min.X - 0.05 or px > bb.Max.X + 0.05 or py < bb.Min.Y - 0.05 or py > bb.Max.Y + 0.05:
                 continue
-            top_z = float(bb.Max.Z)
-            if top_z < z_min or top_z > z_max:
+            if bb.Max.Z < z_min or bb.Min.Z > z_max:
                 continue
-            d = abs(top_z - float(z_base))
-            if d < melhor_dist:
-                melhor_dist = d
-                melhor_z = top_z
-    except Exception:
-        pass
+            for ref in HostObjectUtils.GetTopFaces(fl):
+                face = fl.GetGeometryObjectFromReference(ref)
+                pontos = clr.Reference[IntersectionResultArray]()
+                face.Intersect(raio, pontos)
+                if pontos.Value is None:
+                    continue
+                for ponto in pontos.Value:
+                    z = float(ponto.XYZPoint.Z)
+                    d = abs(z - float(z_base))
+                    if z_min <= z <= z_max and d < melhor_dist:
+                        melhor_dist = d
+                        melhor_z = z
+        except Exception:
+            continue
     if melhor_z is not None:
         return (melhor_z, True)
     return (float(z_base), False)
@@ -992,12 +1032,18 @@ def detectar_aberturas_na_face(doc, wall, info_face):
     u_min = float(info_face["u_min"])
     z_base = float(info_face["z_base"])
     try:
-        ins_ids = wall.FindInserts(True, True, False, False)
+        ins_ids = list(wall.FindInserts(True, True, False, False))
+        if InstanceVoidCutUtils.CanBeCutWithVoid(wall):
+            ins_ids.extend(InstanceVoidCutUtils.GetCuttingVoidInstances(wall))
     except Exception:
         return aberturas
 
     idx = 0
+    vistos = set()
     for iid in ins_ids:
+        if iid in vistos:
+            continue
+        vistos.add(iid)
         el = doc.GetElement(iid)
         if el is None:
             continue
@@ -1284,7 +1330,8 @@ def alinhar_cadeia_faces_parede(doc, active_view, faces_info, plano_cadeia):
     """Alinha uma ou mais paredes em um único TransactionGroup (1 Ctrl+Z)."""
     res = {"paredes_ok": 0, "paredes_falha": 0, "eixos_total": 0}
     tg = TransactionGroup(doc, u"AutoBIM - Paginação de Revestimento")
-    tg.Start()
+    if tg.Start() != TransactionStatus.Started:
+        raise RuntimeError(u"Não foi possível iniciar o alinhamento das paredes.")
     try:
         for item in plano_cadeia:
             idx = int(item["indice"])
@@ -1300,7 +1347,8 @@ def alinhar_cadeia_faces_parede(doc, active_view, faces_info, plano_cadeia):
                 res["eixos_total"] += eixos
             else:
                 res["paredes_falha"] += 1
-        tg.Assimilate()
+        if tg.Assimilate() != TransactionStatus.Committed:
+            raise RuntimeError(u"O Revit não confirmou o alinhamento das paredes.")
     except Exception:
         if tg.HasStarted():
             tg.RollBack()
@@ -1349,10 +1397,12 @@ XAML_PAGINACAO_PAREDE = uit.montar_janela_duas_colunas_xaml(
         <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10">
             <StackPanel>
                 <TextBlock Text="ESQUINAS, NICHOS E OTIMIZADOR" Style="{StaticResource SecTitle}"/>
-                <TextBlock Text="Nicho ou abertura de referência" Style="{StaticResource FieldLabel}"/>
+                <TextBlock Text="Nicho ou abertura de referência da primeira parede" Style="{StaticResource FieldLabel}" TextWrapping="Wrap"/>
                 <ComboBox x:Name="cb_abertura" Height="26" Margin="0,0,0,8"/>
                 <TextBlock Text="Continuidade nas esquinas (2+ paredes)" Style="{StaticResource FieldLabel}"/>
                 <ComboBox x:Name="cb_esquina" Height="26" Margin="0,0,0,10"/>
+                <TextBlock Text="Parede na prévia" Style="{StaticResource FieldLabel}"/>
+                <ComboBox x:Name="cb_parede_previa" Height="26" Margin="0,0,0,10"/>
                 <Button x:Name="btn_otimizar" Content="Sugerir origem sem filetes" Height="28"
                         Background="#E0F2FE" BorderBrush="#0284C7" Foreground="#0C4A6E"
                         FontWeight="SemiBold" Cursor="Hand"/>
@@ -1367,34 +1417,26 @@ XAML_PAGINACAO_PAREDE = uit.montar_janela_duas_colunas_xaml(
 )
 
 
-def _abrir_janela(faces_info, aberturas, piso_ok, prefs):
+def _abrir_janela(faces_info, prefs):
     win = forms.WPFWindow(XAML_PAGINACAO_PAREDE, literal_string=True)
     estado = {"confirmado": False, "resultado": {}}
     f0 = faces_info[0]
-    z_piso_ft = f0["z_piso"] if f0.get("z_piso") is not None else f0["z_base"]
+    aberturas = f0["aberturas"]
 
     cb_h = win.FindName("cb_modo_h")
     cb_v = win.FindName("cb_modo_v")
     cb_ab = win.FindName("cb_abertura")
     cb_esq = win.FindName("cb_esquina")
+    cb_parede = win.FindName("cb_parede_previa")
     tb_dx = win.FindName("tb_dx")
     tb_dz = win.FindName("tb_dz")
     tx_info = win.FindName("tx_info_face")
     btn_otimizar = win.FindName("btn_otimizar")
 
-    larg_m = max(0.5, abs(f0["u_max"] - f0["u_min"]) * FT_TO_M)
-    alt_m = max(0.5, abs(f0["z_topo"] - f0["z_base"]) * FT_TO_M)
-    z_piso_rel_m = (float(z_piso_ft) - float(f0["z_base"])) * FT_TO_M
-
-    status_piso = u"piso detectado" if piso_ok else u"sem piso adjacente"
-    tx_info.Text = u"{0} parede(s) · Material: {1}\nHachura: {2} ({3:.2f} × {4:.2f} m · {5})".format(
-        len(faces_info),
-        f0["material_nome"],
-        f0["pattern_nome"],
-        larg_m,
-        alt_m,
-        status_piso,
-    ).replace(u".", u",")
+    for i, face in enumerate(faces_info, 1):
+        cb_parede.Items.Add(u"Parede {0} · {1}".format(i, face["material_nome"]))
+    cb_parede.SelectedIndex = 0
+    cb_parede.IsEnabled = len(faces_info) > 1
 
     for m in MODOS_HORIZ:
         cb_h.Items.Add(ROTULOS_HORIZ[m])
@@ -1424,45 +1466,56 @@ def _abrir_janela(faces_info, aberturas, piso_ok, prefs):
     tb_dx.Text = unicode(prefs.get("dx_cm", u"0"))
     tb_dz.Text = unicode(prefs.get("dz_cm", u"0"))
 
-    def _ab_alvo_previa():
-        if not aberturas:
-            return None
-        idx = cb_ab.SelectedIndex
-        if 0 <= idx < len(aberturas):
-            ab = aberturas[idx]
-            return {
-                "u_ini": ab["u_ini_m"],
-                "u_fim": ab["u_fim_m"],
-                "z_ini": ab["z_ini_m"],
-                "z_fim": ab["z_fim_m"],
-            }
-        return None
-
-    def _render_previa():
-        idx_h = cb_h.SelectedIndex
-        idx_v = cb_v.SelectedIndex
-        return renderizar_previa_parede_png({
-            "larg_m": larg_m,
-            "alt_m": alt_m,
-            "mod_h_m": f0.get("mod_h_m", 0.60),
-            "mod_v_m": f0.get("mod_v_m", 0.60),
-            "z_piso_rel_m": z_piso_rel_m,
-            "modo_h": MODOS_HORIZ[idx_h] if 0 <= idx_h < len(MODOS_HORIZ) else MODO_HORIZ_ESQ,
-            "modo_v": MODOS_VERT[idx_v] if 0 <= idx_v < len(MODOS_VERT) else MODO_VERT_PISO,
+    def _opcoes():
+        return {
+            "modo_h": MODOS_HORIZ[max(0, cb_h.SelectedIndex)],
+            "modo_v": MODOS_VERT[max(0, cb_v.SelectedIndex)],
+            "modo_esquina": MODOS_ESQUINA[max(0, cb_esq.SelectedIndex)],
             "dx_cm": uit.parse_float_br(tb_dx.Text, 0.0),
             "dz_cm": uit.parse_float_br(tb_dz.Text, 0.0),
-            "aberturas": aberturas,
-            "abertura_alvo": _ab_alvo_previa(),
-        })
+        }
+
+    def _plano(opcoes):
+        idx = cb_ab.SelectedIndex
+        return planejar_cadeia_paredes(
+            faces_info, opcoes["modo_h"], opcoes["modo_v"],
+            dx_ft=opcoes["dx_cm"] * CM_TO_FT, dz_ft=opcoes["dz_cm"] * CM_TO_FT,
+            modo_esquina=opcoes["modo_esquina"],
+            abertura_alvo=aberturas[idx] if 0 <= idx < len(aberturas) else None,
+        )
+
+    def _render_previa():
+        opcoes = _opcoes()
+        idx = max(0, cb_parede.SelectedIndex)
+        face = faces_info[idx]
+        dados = preparar_previas_cadeia(faces_info, _plano(opcoes))[idx]
+        dados.update(opcoes)
+        tx_info.Text = u"Parede {0} de {1} · {2}\n{3} · {4}".format(
+            idx + 1, len(faces_info), face["material_nome"], face["pattern_nome"],
+            u"piso adjacente detectado" if face.get("piso_ok") else u"sem piso adjacente",
+        )
+        return renderizar_previa_parede_png(dados)
 
     def _on_otimizar(sender, args):
+        opcoes = _opcoes()
+        primeira = preparar_previas_cadeia(faces_info, _plano(opcoes))[0]
+
+        def _avaliar(modo_h, dx_cm, modo_v, dz_cm, eixo):
+            candidata = dict(opcoes, modo_h=modo_h, dx_cm=dx_cm, modo_v=modo_v, dz_cm=dz_cm)
+            fracoes = []
+            for dados in preparar_previas_cadeia(faces_info, _plano(candidata)):
+                u, z = dados["origem_m"]
+                av = avaliar_menor_recorte(dados["larg_m"], dados["alt_m"], dados["mod_h_m"], dados["mod_v_m"],
+                                          u, z, aberturas=dados["aberturas"])
+                fracao = av["menor_recorte_{0}_m".format(eixo)] / max(0.05, dados["mod_{0}_m".format(eixo)])
+                fracoes.append((not av["tem_filete_{0}".format(eixo)], fracao))
+            return min(fracoes)
+
         sug = sugerir_melhor_origem_sem_filetes(
-            larg_m,
-            alt_m,
-            f0.get("mod_h_m", 0.60),
-            f0.get("mod_v_m", 0.60),
-            z_piso_rel_m=z_piso_rel_m,
+            primeira["larg_m"], primeira["alt_m"], primeira["mod_h_m"], primeira["mod_v_m"],
+            z_piso_rel_m=primeira["z_piso_rel_m"],
             aberturas=aberturas,
+            avaliar_cadeia=_avaliar,
         )
         cb_h.SelectedIndex = MODOS_HORIZ.index(sug["modo_h"])
         cb_v.SelectedIndex = MODOS_VERT.index(sug["modo_v"])
@@ -1475,22 +1528,12 @@ def _abrir_janela(faces_info, aberturas, piso_ok, prefs):
         win,
         _render_previa,
         controles_texto=(tb_dx, tb_dz),
-        controles_combo=(cb_h, cb_v, cb_ab),
+        controles_combo=(cb_h, cb_v, cb_ab, cb_esq, cb_parede),
     )
 
     def _on_ok(sender, args):
-        idx_h = cb_h.SelectedIndex
-        idx_v = cb_v.SelectedIndex
-        idx_e = cb_esq.SelectedIndex
-        idx_a = cb_ab.SelectedIndex
-        estado["resultado"] = {
-            "modo_h": MODOS_HORIZ[idx_h] if 0 <= idx_h < len(MODOS_HORIZ) else MODO_HORIZ_ESQ,
-            "modo_v": MODOS_VERT[idx_v] if 0 <= idx_v < len(MODOS_VERT) else MODO_VERT_PISO,
-            "modo_esquina": MODOS_ESQUINA[idx_e] if 0 <= idx_e < len(MODOS_ESQUINA) else MODO_ESQUINA_CONTINUAR,
-            "dx_cm": uit.parse_float_br(tb_dx.Text, 0.0),
-            "dz_cm": uit.parse_float_br(tb_dz.Text, 0.0),
-            "abertura_idx": idx_a if (aberturas and 0 <= idx_a < len(aberturas)) else -1,
-        }
+        estado["resultado"] = _opcoes()
+        estado["plano"] = _plano(estado["resultado"])
         estado["confirmado"] = True
         win.Close()
 
@@ -1537,14 +1580,14 @@ def run(doc, uidoc, view):
         z_piso_ft, piso_ok = detectar_z_piso_adjacente(doc, info["normal"], pt_mid, info["z_base"])
         info["z_piso"] = z_piso_ft
         info["piso_ok"] = piso_ok
+        info["aberturas"] = detectar_aberturas_na_face(doc, wall, info)
         faces_info.append(info)
 
     if not faces_info:
         return
 
-    aberturas = detectar_aberturas_na_face(doc, faces_info[0]["wall"], faces_info[0])
     prefs = carregar_preferencias()
-    estado = _abrir_janela(faces_info, aberturas, faces_info[0]["piso_ok"], prefs)
+    estado = _abrir_janela(faces_info, prefs)
     if not estado["confirmado"]:
         return
 
@@ -1557,19 +1600,7 @@ def run(doc, uidoc, view):
         "dz_cm": unicode(res["dz_cm"]).replace(u".", u","),
     })
 
-    ab_idx = res["abertura_idx"]
-    ab_alvo = aberturas[ab_idx] if (0 <= ab_idx < len(aberturas)) else None
-    plano = planejar_cadeia_paredes(
-        faces_info,
-        res["modo_h"],
-        res["modo_v"],
-        dx_ft=res["dx_cm"] * CM_TO_FT,
-        dz_ft=res["dz_cm"] * CM_TO_FT,
-        modo_esquina=res["modo_esquina"],
-        abertura_alvo=ab_alvo,
-    )
-
-    out = alinhar_cadeia_faces_parede(doc, view, faces_info, plano)
+    out = alinhar_cadeia_faces_parede(doc, view, faces_info, estado["plano"])
     if out["paredes_ok"] == 0:
         forms.alert(
             u"Não foi possível alinhar automaticamente os eixos desta hachura nas faces selecionadas.",
