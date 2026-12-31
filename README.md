@@ -29,7 +29,7 @@ Conjunto com **70 ferramentas automatizadas** divididas em 6 painéis no Revit (
 
 ## Requisitos
 
-- **Autodesk Revit** (compatível com 2021–2027)
+- **Autodesk Revit** (compatível com 2021–2027; *criação automática de pisos, forros e modelagem de rampas requer Revit 2022 ou superior*)
 - **pyRevit** instalado ([pyrevitlabs.io](https://www.pyrevitlabs.io/))
 
 ---
