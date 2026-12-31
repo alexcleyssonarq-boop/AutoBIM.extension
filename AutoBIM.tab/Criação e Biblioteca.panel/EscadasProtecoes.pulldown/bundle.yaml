@@ -1,0 +1,5 @@
+title: "Escadas e\nProteções"
+tooltip: "Dimensione escadas e configure guarda-corpos e corrimãos."
+layout:
+  - GeradorEscadas
+  - GeradorGuardaCorpos

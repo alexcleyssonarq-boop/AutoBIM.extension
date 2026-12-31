@@ -1,0 +1,5 @@
+title: "Conversor de\nBlocos"
+tooltip: "Converta modelos 3D em famílias do Revit ou aplique o vazio de um bloco em uma superfície."
+layout:
+  - ConversorBlocos
+  - FurarComBloco

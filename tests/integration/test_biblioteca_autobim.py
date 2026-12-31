@@ -71,9 +71,25 @@ class TestBibliotecaAutoBIM(unittest.TestCase):
         self.assertTrue(os.path.isdir(painel_dir))
         with open(os.path.join(painel_dir, "bundle.yaml"), "r", encoding="utf-8") as fp_b:
             painel_txt = fp_b.read()
-        for cmd in ("BibliotecaAutoBIM", "GeradorEsquadrias", "CriadorMateriais", "ConversorBlocos", "FurarComBloco"):
+        for cmd in ("BibliotecaAutoBIM", "GeradorEsquadrias", "CriadorMateriais"):
             self.assertIn(cmd, painel_txt)
             self.assertTrue(os.path.isdir(os.path.join(painel_dir, cmd + ".pushbutton")))
+
+        for menu, comandos in (
+            ("ConversaoBlocos", ("ConversorBlocos", "FurarComBloco")),
+            ("EscadasProtecoes", ("GeradorEscadas", "GeradorGuardaCorpos")),
+        ):
+            self.assertIn("  - " + menu, painel_txt.splitlines())
+            menu_dir = os.path.join(painel_dir, menu + ".pulldown")
+            with open(os.path.join(menu_dir, "bundle.yaml"), "r", encoding="utf-8") as fm:
+                layout = [linha.strip()[2:] for linha in fm if linha.strip().startswith("- ")]
+            self.assertEqual(layout, list(comandos))
+            for cmd in comandos:
+                self.assertNotIn("  - " + cmd, painel_txt.splitlines())
+                self.assertTrue(os.path.isfile(os.path.join(menu_dir, cmd + ".pushbutton", "script.py")))
+            for icone in ("icon.png", "icon.dark.png"):
+                with open(os.path.join(menu_dir, icone), "rb") as imagem:
+                    self.assertEqual(imagem.read(8), b"\x89PNG\r\n\x1a\n")
 
         # Compatibilidade IronPython 2.7 + XAML + sem marcas externas
         btn_dir = os.path.join(painel_dir, "BibliotecaAutoBIM.pushbutton")

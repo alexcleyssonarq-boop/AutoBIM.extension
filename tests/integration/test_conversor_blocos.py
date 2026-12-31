@@ -70,18 +70,22 @@ class TestConversorBlocos(unittest.TestCase):
         cls.vp3d = vp3d
 
     def test_estrutura_pushbutton_e_compatibilidade_ironpython_xaml(self):
-        pasta_btn = os.path.join(REPO_ROOT, "AutoBIM.tab", "Criação e Biblioteca.panel", "ConversorBlocos.pushbutton")
+        painel = os.path.join(REPO_ROOT, "AutoBIM.tab", "Criação e Biblioteca.panel")
+        menu = os.path.join(painel, "ConversaoBlocos.pulldown")
+        pasta_btn = os.path.join(menu, "ConversorBlocos.pushbutton")
         script_p = os.path.join(pasta_btn, "script.py")
         icon_p = os.path.join(pasta_btn, "icon.png")
         icon_d = os.path.join(pasta_btn, "icon.dark.png")
-        bundle_p = os.path.join(REPO_ROOT, "AutoBIM.tab", "Criação e Biblioteca.panel", "bundle.yaml")
+        bundle_p = os.path.join(painel, "bundle.yaml")
         mod_p = os.path.join(LIB_DIR, "Snippets", "_conversor_blocos.py")
 
         for p in (script_p, icon_p, icon_d, bundle_p, mod_p):
             self.assertTrue(os.path.exists(p), "Arquivo ausente: " + p)
 
         with open(bundle_p, "r", encoding="utf-8") as fb:
-            self.assertIn("ConversorBlocos", fb.read())
+            self.assertIn("  - ConversaoBlocos\n", fb.read())
+        with open(os.path.join(menu, "bundle.yaml"), "r", encoding="utf-8") as fb:
+            self.assertIn("  - ConversorBlocos\n", fb.read())
 
         for p_icon in (icon_p, icon_d):
             with open(p_icon, "rb") as fi:
@@ -421,16 +425,20 @@ class TestConversorBlocos(unittest.TestCase):
                     os.remove(p)
 
     def test_fase2_estrutura_furar_e_controles_xaml(self):
-        pasta_furar = os.path.join(REPO_ROOT, "AutoBIM.tab", "Criação e Biblioteca.panel", "FurarComBloco.pushbutton")
+        painel = os.path.join(REPO_ROOT, "AutoBIM.tab", "Criação e Biblioteca.panel")
+        menu = os.path.join(painel, "ConversaoBlocos.pulldown")
+        pasta_furar = os.path.join(menu, "FurarComBloco.pushbutton")
         script_f = os.path.join(pasta_furar, "script.py")
         icon_f = os.path.join(pasta_furar, "icon.png")
         icon_fd = os.path.join(pasta_furar, "icon.dark.png")
-        bundle_p = os.path.join(REPO_ROOT, "AutoBIM.tab", "Criação e Biblioteca.panel", "bundle.yaml")
+        bundle_p = os.path.join(menu, "bundle.yaml")
 
         for p in (script_f, icon_f, icon_fd):
             self.assertTrue(os.path.exists(p), "Ausente: " + p)
         with open(bundle_p, "r", encoding="utf-8") as fb:
             self.assertIn("FurarComBloco", fb.read())
+        with open(os.path.join(painel, "bundle.yaml"), "r", encoding="utf-8") as fb:
+            self.assertNotIn("FurarComBloco", fb.read())
         with open(script_f, "rb") as fs:
             raw = fs.read()
         self.assertFalse(raw.startswith(b"\xef\xbb\xbf"))
