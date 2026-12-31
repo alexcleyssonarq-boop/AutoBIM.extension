@@ -24,7 +24,7 @@ python -m py_compile "G:\Downloads\AutoBIM.extension\lib\Snippets\_materiais_gen
 python -m unittest discover -s "G:\Downloads\AutoBIM.extension\tests\integration" -p "test_*.py" -v
 ```
 
-**225 de 225 testes automatizados aprovados** com **Diagnóstico e Limpeza Rápida do Modelo**, **Extrator de Memorial Descritivo**, **Gerador de Rampas (NBR 9050:2020)**, **Cortar Revestimento e Gesso**, o painel `Modelagem` enxugado (7 itens) e Paginação de Revestimento em Paredes (Fases 1–3). A validação prática da Fase 2 de Escadas e Guarda-Corpos no Revit 2021, 2023 e 2025 está concluída. Os 10 cenários passaram em cada versão. No Revit 2026.5, a validação inclui as janelas com as correções do SearchableCombo, esquadrias (`Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`), tipos de circulação, escadas `Reta`/`L`/`U`, importação de presets e aplicação à seleção.
+**226 de 226 testes automatizados aprovados** com as **15 ações MCP (`autobim-revit`)**, **Diagnóstico e Limpeza Rápida do Modelo**, **Extrator de Memorial Descritivo**, **Gerador de Rampas (NBR 9050:2020)**, **Cortar Revestimento e Gesso**, o painel `Modelagem` enxugado (7 itens) e Paginação de Revestimento em Paredes (Fases 1–3). A validação prática da Fase 2 de Escadas e Guarda-Corpos no Revit 2021, 2023 e 2025 está concluída. Os 10 cenários passaram em cada versão. No Revit 2026.5, a validação inclui as janelas com as correções do SearchableCombo, esquadrias (`Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`), tipos de circulação, escadas `Reta`/`L`/`U`, importação de presets e aplicação à seleção.
 
 Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `pyrevit-stubs-26`, `langextract` (`scripts/langextract_bim.py`, skill `langextract-bim`), servidor MCP `autobim-revit` via pyRevit Routes (`lib/Snippets/_routes_api.py`, `scripts/autobim_mcp_server.py`, `docs/routes-mcp.md`) e bridge MCP `codex` (`scripts/codex_mcp_server.py`).
 
@@ -108,6 +108,11 @@ Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `p
 
 - Em **Auditoria e Visualização → Diagnóstico e Limpeza** (`lib/Snippets/_diagnostico_modelo.py`), inspeciona em modo somente leitura CADs importados/vinculados, ambientes sem área, vistas fora de prancha e grupos vazios, calcula índice de saúde (`0–100`) e permite selecionar ou limpar em lote com confirmação e `SubTransaction` isolada.
 - Ao alterar o fluxo, rode `tests/integration/test_diagnostico_modelo.py`. No Revit 2026.5.10 (`Teste AutoBIM.rvt`, somente leitura), detectou `122` achados (`3` CADs importados, `1` grupo vazio e `118` vistas fora de prancha) e validou o parsing WPF no IronPython 2.7.12.
+
+### Ações MCP (`autobim-revit`) — 15 ferramentas
+
+- `lib/Snippets/_routes_api.py` e `scripts/autobim_mcp_server.py` expõem **15 rotas/tools** incluindo as 4 novas consultas somente leitura da v1.2.0: `GET /diagnostico` (`autobim_diagnostico_modelo`), `GET /acabamentos/ambientes` (`autobim_acabamentos_ambientes`), `GET /rampas/calcular` (`autobim_calcular_rampa`) e `GET /revestimentos/cortes-previa` (`autobim_previa_cortes_revestimento`).
+- Ao alterar rotas, rode `tests/integration/test_routes_mcp.py`. As 4 funções foram validadas no Revit 2026.5.10 (`Teste AutoBIM.rvt`, somente leitura no IronPython 2.7.12).
 
 ### Outros
 Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), auditoria/visualização (colorir, conflitos, modo fantasma, section box 3D), paredes, pisos por ambiente, forros e telhados. Painéis e pulldowns padronizados sem `&` (usando `e`). O repositório reúne **70 ferramentas** em 6 painéis (painel `Modelagem` consolidado em 7 itens).

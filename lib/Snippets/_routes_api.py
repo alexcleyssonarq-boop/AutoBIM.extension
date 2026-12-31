@@ -189,6 +189,29 @@ def obter_catalogo_ferramentas():
                 "path": "/autobim/auditoria/resetar-graficos",
                 "description": u"Limpa todos os overrides graficos por elemento na vista ativa.",
             },
+            {
+                "method": "GET",
+                "path": "/autobim/diagnostico",
+                "description": u"Diagnostico somente leitura do modelo (CADs, ambientes vazios, vistas soltas e grupos vazios).",
+            },
+            {
+                "method": "GET",
+                "path": "/autobim/acabamentos/ambientes",
+                "query_params": ["limite"],
+                "description": u"Inspeciona os acabamentos detectados (piso, forro, revestimento e rodape) dos ambientes.",
+            },
+            {
+                "method": "GET",
+                "path": "/autobim/rampas/calcular",
+                "query_params": ["desnivel_cm", "inclinacao_pct", "largura_cm", "patamar_cm", "tracado", "giro", "regra"],
+                "description": u"Dimensiona uma rampa conforme NBR 9050:2020 (Tabelas 5 e 6).",
+            },
+            {
+                "method": "GET",
+                "path": "/autobim/revestimentos/cortes-previa",
+                "query_params": ["max_esp_cm", "tol_dist_cm"],
+                "description": u"Previa de pares parede hospedeira x revestimento/gesso pendentes de uniao ou corte.",
+            },
         ],
         "capabilities": [
             {"id": "esquadrias", "status": "ativo", "description": u"Consulta de modelos de portas e janelas parametricas."},
@@ -196,7 +219,9 @@ def obter_catalogo_ferramentas():
             {"id": "conversor_blocos", "status": "planejado", "description": u"Conversao de blocos 3D para familias .rfa."},
             {"id": "biblioteca", "status": "ativo", "description": u"Consulta, varredura e carregamento de familias da Biblioteca AutoBIM."},
             {"id": "produtividade", "status": "ativo", "description": u"Automacoes de documentacao (afastador de bolhas de nivel)."},
-            {"id": "auditoria", "status": "ativo", "description": u"Reset de overrides graficos da vista ativa."},
+            {"id": "auditoria", "status": "ativo", "description": u"Diagnostico do modelo e reset de overrides graficos da vista ativa."},
+            {"id": "acabamentos", "status": "ativo", "description": u"Inspecao de receitas de acabamentos e previa de cortes de revestimento."},
+            {"id": "rampas", "status": "ativo", "description": u"Calculadora e verificacao NBR 9050:2020 para rampas."},
         ],
     }
 
@@ -655,6 +680,119 @@ def _resolver_doc(doc_arg=None, revit_mod=None):
         return None
 
 
+def obter_diagnostico_modelo(doc=None, diag_mod=None):
+    """Retorna diagnostico somente leitura do modelo ativo."""
+    if doc is None:
+        return {"connected": False, "error": u"Nenhum documento ativo no Revit."}
+    mod = diag_mod if diag_mod is not None else _importar_snippet("_diagnostico_modelo")
+    if mod is None:
+        return {"connected": True, "ok": False, "error": u"Modulo _diagnostico_modelo indisponivel."}
+    achados = mod.inspecionar_modelo_revit(doc, getattr(doc, "ActiveView", None))
+    resumo = mod.resumir_diagnostico(achados)
+    return {
+        "connected": True,
+        "ok": True,
+        "title": _titulo_documento(doc),
+        "resumo": resumo,
+        "amostra": achados[:50],
+    }
+
+
+def obter_acabamentos_ambientes(doc=None, limite=25, clonar_mod=None, db_mod=None):
+    """Inspeciona receitas de acabamentos dos ambientes do documento ativo."""
+    if doc is None:
+        return {"connected": False, "ambientes": []}
+    mod = clonar_mod if clonar_mod is not None else _importar_snippet("_clonar_acabamentos")
+    db = db_mod if db_mod is not None else _REVIT_DB
+    if mod is None or db is None:
+        return {"connected": True, "ok": False, "ambientes": []}
+
+    try:
+        lim = max(1, min(100, int(limite or 25)))
+    except Exception:
+        lim = 25
+
+    cache = mod.construir_cache_documento(doc)
+    rooms = [
+        r for r in db.FilteredElementCollector(doc)
+        .OfCategory(db.BuiltInCategory.OST_Rooms)
+        .WhereElementIsNotElementType()
+        if getattr(r, "Area", 0.0) > 1e-4
+    ][:lim]
+
+    itens = []
+    for r in rooms:
+        insp = mod.inspecionar_ambiente_revit(doc, r, cache=cache)
+        rec = mod.receita_de_inspecao(insp)
+        itens.append({
+            "room_id": insp.get("room_id"),
+            "nome": insp.get("nome"),
+            "area_m2": round(float(insp.get("area_m2", 0.0)), 2),
+            "receita": rec,
+        })
+    return {"connected": True, "ok": True, "total": len(itens), "ambientes": itens}
+
+
+def obter_calculo_rampa(
+    desnivel_cm=80.0,
+    inclinacao_pct=8.33,
+    largura_cm=120.0,
+    patamar_cm=120.0,
+    tracado="reta",
+    giro="esquerda",
+    regra="obra_nova",
+    rampas_mod=None,
+):
+    """Calcula dimensionamento NBR 9050:2020 de uma rampa (sem lista pesada de vertices)."""
+    mod = rampas_mod if rampas_mod is not None else _importar_snippet("_rampas")
+    if mod is None:
+        return {"ok": False, "error": u"Modulo _rampas indisponivel."}
+    try:
+        dados = mod.calcular_rampa(
+            desnivel_cm=desnivel_cm,
+            inclinacao_pct=inclinacao_pct,
+            largura_cm=largura_cm,
+            patamar_cm=patamar_cm,
+            tracado=_texto(tracado or u"reta"),
+            giro=_texto(giro or u"esquerda"),
+            regra=_texto(regra or u"obra_nova"),
+        )
+        enxuto = dict((k, v) for k, v in dados.items() if k != "pecas")
+        enxuto["ok"] = True
+        enxuto["qtd_pecas"] = len(dados.get("pecas") or [])
+        return enxuto
+    except Exception as exc:
+        return {"ok": False, "error": _texto(exc)}
+
+
+def obter_previa_cortes_revestimento(doc=None, max_esp_cm=6.0, tol_dist_cm=3.0, corte_mod=None, db_mod=None):
+    """Retorna previa somente leitura dos pares hospedeira x revestimento/gesso."""
+    if doc is None:
+        return {"connected": False, "ok": False}
+    mod = corte_mod if corte_mod is not None else _importar_snippet("_cortar_revestimento")
+    db = db_mod if db_mod is not None else _REVIT_DB
+    if mod is None or db is None:
+        return {"connected": True, "ok": False}
+    view = getattr(doc, "ActiveView", None)
+    if view is None:
+        return {"connected": True, "ok": False, "error": u"Nenhuma vista ativa."}
+    walls = list(
+        db.FilteredElementCollector(doc, view.Id)
+        .OfCategory(db.BuiltInCategory.OST_Walls)
+        .WhereElementIsNotElementType()
+    )
+    pares, _ = mod.inspecionar_pares_revit(doc, walls, max_esp_cm=float(max_esp_cm), tol_dist_cm=float(tol_dist_cm))
+    plano = mod.planejar_cortes_revestimento(pares, {"somente_com_aberturas": False})
+    return {
+        "connected": True,
+        "ok": True,
+        "view": _nome_vista(view),
+        "total_pares": len(pares),
+        "resumo": plano["resumo"],
+        "itens": plano["itens"][:50],
+    }
+
+
 def registrar_rotas(routes_mod=None, revit_mod=None):
     """Registra as rotas experimentais do AutoBIM no servidor pyRevit Routes.
 
@@ -723,5 +861,37 @@ def registrar_rotas(routes_mod=None, revit_mod=None):
     def handle_resetar_graficos(doc=None):
         active_doc = _resolver_doc(doc, revit_mod)
         return routes_mod.make_response(data=resetar_graficos_via_rota(active_doc))
+
+    @api.route("/diagnostico")
+    def handle_diagnostico(doc=None):
+        active_doc = _resolver_doc(doc, revit_mod)
+        return routes_mod.make_response(data=obter_diagnostico_modelo(active_doc))
+
+    @api.route("/acabamentos/ambientes")
+    def handle_acabamentos_ambientes(doc=None, request=None):
+        active_doc = _resolver_doc(doc, revit_mod)
+        limite = _extrair_param(request, "limite") or 25
+        return routes_mod.make_response(data=obter_acabamentos_ambientes(active_doc, limite=limite))
+
+    @api.route("/rampas/calcular")
+    def handle_rampas_calcular(request=None):
+        return routes_mod.make_response(data=obter_calculo_rampa(
+            desnivel_cm=_extrair_param(request, "desnivel_cm") or 80.0,
+            inclinacao_pct=_extrair_param(request, "inclinacao_pct") or 8.33,
+            largura_cm=_extrair_param(request, "largura_cm") or 120.0,
+            patamar_cm=_extrair_param(request, "patamar_cm") or 120.0,
+            tracado=_extrair_param(request, "tracado") or "reta",
+            giro=_extrair_param(request, "giro") or "esquerda",
+            regra=_extrair_param(request, "regra") or "obra_nova",
+        ))
+
+    @api.route("/revestimentos/cortes-previa")
+    def handle_cortes_previa(doc=None, request=None):
+        active_doc = _resolver_doc(doc, revit_mod)
+        max_esp = _extrair_param(request, "max_esp_cm") or 6.0
+        tol_dist = _extrair_param(request, "tol_dist_cm") or 3.0
+        return routes_mod.make_response(data=obter_previa_cortes_revestimento(
+            active_doc, max_esp_cm=max_esp, tol_dist_cm=tol_dist
+        ))
 
     return api

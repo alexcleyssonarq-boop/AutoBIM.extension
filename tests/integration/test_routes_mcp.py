@@ -394,8 +394,12 @@ class TestRoutesAndMcp(unittest.TestCase):
             "/biblioteca/carregar": ["POST"],
             "/produtividade/afastar-bolhas": ["POST"],
             "/auditoria/resetar-graficos": ["POST"],
+            "/diagnostico": ["GET"],
+            "/acabamentos/ambientes": ["GET"],
+            "/rampas/calcular": ["GET"],
+            "/revestimentos/cortes-previa": ["GET"],
         }
-        self.assertEqual(len(api.routes), 11)
+        self.assertEqual(len(api.routes), 15)
         for rota, metodos in esperadas.items():
             self.assertIn(rota, api.routes)
             self.assertEqual(api.methods[rota], metodos)
@@ -450,7 +454,24 @@ class TestRoutesAndMcp(unittest.TestCase):
             self.assertIn("hint", err)
             self.assertIn("48884", err["hint"])
 
-        self.assertEqual(len(autobim_mcp_server.REGISTERED_TOOLS), 11)
+        self.assertEqual(len(autobim_mcp_server.REGISTERED_TOOLS), 15)
+
+    def test_novas_rotas_consulta_v120(self):
+        fake_diag = mock.Mock()
+        fake_diag.inspecionar_modelo_revit.return_value = [{"id": 1, "categoria": "cad_importados"}]
+        fake_diag.resumir_diagnostico.return_value = {"total": 1, "indice_saude": 88}
+        res_diag = _routes_api.obter_diagnostico_modelo(_FakeDoc("Modelo.rvt"), diag_mod=fake_diag)
+        self.assertTrue(res_diag["ok"])
+        self.assertEqual(res_diag["resumo"]["total"], 1)
+
+        res_rampa = _routes_api.obter_calculo_rampa(160.0, 8.33, 120.0, 120.0, "U", "esquerda", "obra_nova")
+        self.assertTrue(res_rampa["ok"])
+        self.assertTrue(res_rampa["conforme_nbr9050"])
+        self.assertEqual(res_rampa["qtd_pecas"], 3)
+        self.assertNotIn("pecas", res_rampa)
+
+        self.assertFalse(_routes_api.obter_acabamentos_ambientes(None)["connected"])
+        self.assertFalse(_routes_api.obter_previa_cortes_revestimento(None)["connected"])
 
 
 if __name__ == "__main__":

@@ -25,6 +25,10 @@ REGISTERED_TOOLS = (
     "autobim_biblioteca_carregar",
     "autobim_afastar_bolhas",
     "autobim_resetar_graficos",
+    "autobim_diagnostico_modelo",
+    "autobim_acabamentos_ambientes",
+    "autobim_calcular_rampa",
+    "autobim_previa_cortes_revestimento",
 )
 
 
@@ -192,6 +196,46 @@ def criar_servidor():
     def autobim_resetar_graficos():
         """Limpa todos os overrides graficos por elemento na vista ativa."""
         return enviar_rota("/auditoria/resetar-graficos", payload={})
+
+    @mcp.tool()
+    def autobim_diagnostico_modelo():
+        """Retorna diagnostico somente leitura do modelo (CADs, ambientes vazios, vistas soltas e grupos)."""
+        return consultar_rota("/diagnostico")
+
+    @mcp.tool()
+    def autobim_acabamentos_ambientes(limite=25):
+        """Inspeciona receitas de acabamentos (piso, forro, revestimento e rodape) dos ambientes."""
+        return consultar_rota("/acabamentos/ambientes", params={"limite": limite})
+
+    @mcp.tool()
+    def autobim_calcular_rampa(
+        desnivel_cm=80.0,
+        inclinacao_pct=8.33,
+        largura_cm=120.0,
+        patamar_cm=120.0,
+        tracado="reta",
+        giro="esquerda",
+        regra="obra_nova",
+    ):
+        """Dimensiona uma rampa conforme NBR 9050:2020 (Tabelas 5 e 6)."""
+        params = {
+            "desnivel_cm": desnivel_cm,
+            "inclinacao_pct": inclinacao_pct,
+            "largura_cm": largura_cm,
+            "patamar_cm": patamar_cm,
+            "tracado": tracado,
+            "giro": giro,
+            "regra": regra,
+        }
+        return consultar_rota("/rampas/calcular", params=params)
+
+    @mcp.tool()
+    def autobim_previa_cortes_revestimento(max_esp_cm=6.0, tol_dist_cm=3.0):
+        """Retorna previa somente leitura dos pares hospedeira x revestimento/gesso pendentes de corte."""
+        return consultar_rota(
+            "/revestimentos/cortes-previa",
+            params={"max_esp_cm": max_esp_cm, "tol_dist_cm": tol_dist_cm},
+        )
 
     return mcp
 
