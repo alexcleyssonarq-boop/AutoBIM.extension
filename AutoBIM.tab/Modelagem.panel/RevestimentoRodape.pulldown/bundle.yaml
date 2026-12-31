@@ -3,3 +3,4 @@ tooltip: "Modela revestimentos de parede (parede fina com Join) ou rodapés por 
 layout:
   - RevestimentoParede
   - RodapesFamilia
+  - CortarRevestimento
