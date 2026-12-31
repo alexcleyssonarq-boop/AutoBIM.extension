@@ -136,6 +136,27 @@ class TestDiagnosticoModelo(unittest.TestCase):
         self.assertIn("sub_rollback", doc.eventos)
         self.assertEqual(doc.eventos[-1], "tx_commit")
 
+    def test_filtro_vistas_sistema_fora_prancha(self):
+        for vt in (
+            u"ProjectBrowser",
+            u"SystemBrowser",
+            u"Internal",
+            u"Undefined",
+            u"PanelSchedule",
+            u"",
+        ):
+            self.assertFalse(dm._eh_vista_auditavel_fora_prancha(vt), vt)
+        for vt in (
+            u"FloorPlan",
+            u"CeilingPlan",
+            u"Section",
+            u"Elevation",
+            u"ThreeD",
+            u"DraftingView",
+            u"Legend",
+        ):
+            self.assertTrue(dm._eh_vista_auditavel_fora_prancha(vt), vt)
+
     def test_estrutura_ribbon_xaml_bom_e_marcas(self):
         painel = os.path.join(TAB_DIR, "Auditoria e Visualização.panel")
         with open(os.path.join(painel, "bundle.yaml"), "r", encoding="utf-8") as fb:

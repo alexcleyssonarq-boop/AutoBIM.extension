@@ -170,6 +170,28 @@ def resumir_diagnostico(achados):
     }
 
 
+VIEW_TYPES_SISTEMA_IGNORADOS = set([
+    u"projectbrowser",
+    u"systembrowser",
+    u"internal",
+    u"undefined",
+    u"drawingsheet",
+    u"schedule",
+    u"columnschedule",
+    u"panelschedule",
+    u"costreport",
+    u"loadsreport",
+    u"presurelossreport",
+    u"systemsanalysisreport",
+])
+
+
+def _eh_vista_auditavel_fora_prancha(view_type_nome):
+    """Retorna True apenas para tipos de vista auditáveis fora de prancha."""
+    vt = unicode(view_type_nome or u"").strip().lower()
+    return bool(vt) and (vt not in VIEW_TYPES_SISTEMA_IGNORADOS)
+
+
 def planejar_limpeza(achados, categorias_marcadas, incluir_vinculos=False):
     """Filtra de forma segura os itens elegíveis para remoção em lote."""
     cats = set(categorias_marcadas or [])
@@ -263,6 +285,9 @@ def inspecionar_modelo_revit(doc, active_view=None):
         for v in FilteredElementCollector(doc).OfClass(View).WhereElementIsNotElementType():
             try:
                 if v.IsTemplate or isinstance(v, (ViewSheet, ViewSchedule)):
+                    continue
+                vt_nome = unicode(getattr(v, "ViewType", u"") or u"")
+                if not _eh_vista_auditavel_fora_prancha(vt_nome):
                     continue
                 vid = _eid_int(v.Id)
                 if vid in em_prancha or vid == active_view_id:
