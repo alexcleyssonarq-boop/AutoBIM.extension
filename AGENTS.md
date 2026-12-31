@@ -16,6 +16,7 @@ Extensão **pyRevit** (Revit 2021–2027) com identidade visual própria **AutoB
 - **WPF/XAML no pyRevit**: nunca usar `FontWeight`, `FontSize`, `Foreground` ou `FontFamily` direto em `StackPanel`, `WrapPanel`, `Grid`, `Border` ou `ScrollViewer` (causa erro em runtime). Use `TextElement.*` ou aplique em `TextBlock`/`Button`. Os testes validam isso.
 - Identidade visual AutoBIM: cabeçalho `#0F172A`, destaque `#0284C7`, cards `#FFFFFF` com borda `#E2E8F0`.
 - **Windows PowerShell 5.1**: encadear com `;` (nunca `&&`).
+- **`README.md` enxuto**: ao concluir uma entrega, atualize no `README.md` apenas a contagem total e o resumo em linha do painel correspondente. **Não adicione seções detalhadas de changelog, passo a passo de uso ou relatórios de validação no `README.md`** — registre esses detalhes apenas no `AGENTS.md` e nas notas da Release no GitHub.
 
 ## Verificação
 
