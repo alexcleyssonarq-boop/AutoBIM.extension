@@ -144,7 +144,12 @@ Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), audit
    - **Aplicar à seleção** — selecione os guarda-corpos no Revit antes de abrir **Guarda-Corpos e Corrimãos**. Escolha a operação, revise os IDs e tipos atuais na prévia e confirme. Em `_escadas_ui.py`, mantenha a prévia 2D/3D disponível mesmo com o botão desativado por falta de alvos. Em `_escadas_selecao.py`, aplique somente aos guarda-corpos listados e agrupe a criação do tipo e a troca das instâncias para reverter todo o lote em caso de falha. Ao alterar esse fluxo, rode `tests/integration/test_escadas_selecao.py` na suíte completa e valide confirmação, cancelamento e reversão em um projeto temporário.
    - **Pacote v1.1.5 validado** — o SHA-256 do instalador baixado confere com o publicado no GitHub. Os 279 arquivos verificados após a extração correspondem à tag `v1.1.5`. Em uma sessão separada no Revit 2026.5.10, o pyRevit reconheceu 6 painéis e 62 comandos. Foram verificadas as janelas de Escadas e Guarda-Corpos e a miniatura de Cacos. O projeto temporário foi fechado sem salvar.
    - **Instalação em ambiente limpo pendente** — execute o `AutoBIM_Setup_v1.1.5.exe` em uma VM ou em um perfil Windows descartável com Revit e pyRevit. Depois abra o Revit e confirme se a aba AutoBIM aparece automaticamente.
-2. **Futuro (pós-v1.1.0)**: expor motores do AutoBIM (esquadrias, materiais, cotas, auditoria) como ações/skills MCP para automação assistida por IA.
+2. **Próximo ciclo (v1.2.1 / v1.3.0)**:
+   - **Tipografia e redesign de janelas (`_ui_theme.py`)**: adotar oficialmente **Plus Jakarta Sans** (`lib/assets/fonts/plus_jakarta_sans/`, já testada no Revit 2026), adicionar ícone do comando (`icon.png`) ao lado do título/descrição no cabeçalho e aplicar os micro-refinamentos da **Opção C** (bordas arredondadas, foco `#0284C7`, toggles em pílulas e grade de cards com slider na Biblioteca AutoBIM).
+   - **Linha de cota temporária ao vivo (`CotaPorLinha` e `CotarCorteLinha`)**: overlay WPF transparente (`IsHitTestVisible=False`) ancorado em `UIView.GetWindowRectangle()` + `GetZoomCorners()` exibindo a linha elástica e comprimento em tempo real durante o 2º `PickPoint`.
+   - **Expansão MCP (`autobim-revit`) e Perfil do Escritório**: evoluir ações de escrita seguras/prévias assistidas por IA (esquadrias, materiais, cotas, auditoria) e sincronização de padrões do escritório.
+   - **Catálogo Online da Biblioteca AutoBIM**: ciclo próprio de sincronização e permissões.
+   - **Instalação em ambiente limpo**: validar o instalador `.exe` em VM/perfil Windows descartável com Revit e pyRevit.
 
 ## Agent skills
 

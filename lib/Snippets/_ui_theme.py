@@ -68,15 +68,15 @@ COR_TEXTO = u"#0F172A"
 COR_TEXTO_SEC = u"#334155"
 COR_TEXTO_MUTED = u"#64748B"
 
-FONTS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "assets", "fonts", "geist"))
-FONT_FAMILY_NAME = u"Geist"
+FONTS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "assets", "fonts", "plus_jakarta_sans"))
+FONT_FAMILY_NAME = u"Plus Jakarta Sans"
 _SD_FONT_COLLECTION = None
 _SD_FONT_FAMILY = None
 
 
 def obter_font_family_xaml():
     """Retorna URI file:/// para a fonte embutida com fallback para Segoe UI."""
-    reg = os.path.join(FONTS_DIR, "Geist-Regular.ttf")
+    reg = os.path.join(FONTS_DIR, "PlusJakartaSans-Regular.ttf")
     if not os.path.isfile(reg):
         return u"Segoe UI"
     pasta = FONTS_DIR.rstrip("\\/") + os.sep
@@ -99,8 +99,10 @@ def _obter_sd_font_family():
     try:
         import System.Drawing.Text as SDT
         arquivos = [
-            os.path.join(FONTS_DIR, "Geist-Regular.ttf"),
-            os.path.join(FONTS_DIR, "Geist-Bold.ttf"),
+            os.path.join(FONTS_DIR, "PlusJakartaSans-Regular.ttf"),
+            os.path.join(FONTS_DIR, "PlusJakartaSans-Medium.ttf"),
+            os.path.join(FONTS_DIR, "PlusJakartaSans-SemiBold.ttf"),
+            os.path.join(FONTS_DIR, "PlusJakartaSans-Bold.ttf"),
         ]
         existentes = [p for p in arquivos if os.path.isfile(p)]
         if not existentes:
