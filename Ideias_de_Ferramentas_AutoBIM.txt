@@ -1,19 +1,19 @@
 ===========================================================================
               AUTOBIM (pyRevit) — ROTEIRO E IDEIAS DE FERRAMENTAS
-        Atualizado com Clonar Acabamentos e Presets Locais da v1.2.0
+        Atualizado com Clonar Acabamentos, Presets Locais e Texturas
 ===========================================================================
 
 RESUMO ATUAL:
-  - 63 ferramentas organizadas em 6 paineis (Revit 2021-2027).
+  - 65 ferramentas organizadas em 6 paineis (Revit 2021-2027).
   - Identidade visual AutoBIM (#0F172A / #0284C7 / cards #FFFFFF) com
     fonte embutida Geist (Regular, Medium, SemiBold, Bold) e previas 2D/3D
     ao vivo em WPF (_ui_theme.py / _viewport3d_wpf.py).
   - Suporte local a ruff, pyrevit-stubs-26, RevitLookup, langextract-bim
     e servidor MCP autobim-revit via pyRevit Routes.
-  - 198 de 198 testes automatizados de integracao aprovados.
+  - 200 de 200 testes automatizados de integracao aprovados.
 
 
-FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (63 ferramentas / 6 paineis):
+FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (65 ferramentas / 6 paineis):
 ---------------------------------------------------------------------------
 [Painel: AutoBIM]
   1. Sobre e Atualizacoes (_updater.py)
@@ -250,6 +250,16 @@ ENTREGAS PRIORITARIAS (em ordem)
     - Tratar ralo linear e rebaixo da laje em etapas posteriores.
 
 DEMAIS FRENTES (escopo inicial)
+
+[x] Portabilidade de Texturas
+    - Exportar Texturas empacota as imagens referenciadas pelos materiais,
+      incluindo os do Conversor de Blocos e do Criador de Materiais.
+    - Religar Texturas mostra a previa de materiais, caminhos e imagens
+      indisponiveis. A confirmacao aplica os vinculos validos.
+    - No Revit 2021.2 e 2026.5.10, projetos descartaveis validaram a
+      transferencia simulada, o cancelamento, a religacao e a persistencia
+      dos vinculos apos salvar e reabrir. Modelo ativo preservado.
+    - 200 testes automatizados aprovados.
 
 [x] Presets Locais de Acabamento
     - Salvar e carregar receitas JSON pelos botoes de Clonar Acabamentos.

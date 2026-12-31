@@ -1,16 +1,17 @@
 # AutoBIM — Extensão pyRevit para Autodesk Revit
 
-Conjunto com **63 ferramentas automatizadas** divididas em 6 painéis no Revit (**2021 a 2027**), com tema visual unificado **AutoBIM** e prévias ao vivo nas janelas:
+Conjunto com **65 ferramentas automatizadas** divididas em 6 painéis no Revit (**2021 a 2027**), com tema visual unificado **AutoBIM** e prévias ao vivo nas janelas:
 
 - **AutoBIM (1)**: Sobre e Atualizações (visual renovado, verificação automática no GitHub e atualização em 1 clique).
 - **Modelagem (25)**: **Clonar Acabamentos** com Presets Locais, Piso por Ambiente (Sem Tratamento / Soleira / Contínuo, prévia atualizada), Forros por Ambiente (+ **Planta de Forro Automática** com `View Range` pela altura do forro), **Luminárias por Ambiente** (grade uniforme com prévia 2D usando famílias do projeto), Soleiras e Peitoris, Paginação de Piso, Altura de Paredes em Lote, Revestimento e Rodapés (perfis paramétricos AutoBIM e famílias lineares do projeto com corte por vazio e corte esquemático ao vivo), Gesso e Molduras (**Tabicas (Pé Solto)**, Cortineiros, Sancas e Rodameios com prévia em corte ao vivo), Estrutura de Cobertura (Trama, Vidraça Inclinada, Tesouras, Pontaletes, Estrutura Metálica 3D/Vidraça, Treliças e Lista de Corte/Quantitativo com diagrama + prévia 3D e Tabela Revit/CSV) e Unir Geometria.
-- **Criação e Biblioteca (7)**:
+- **Criação e Biblioteca (9)**:
   - **Tipos de Escada** cria e edita tipos e modela escadas retas, em L ou em U entre níveis.
   - **Guarda-Corpos e Corrimãos** configura perfis, materiais e alturas, com travessas horizontais, montantes metálicos ou vidro modular.
   - **Gerador de Esquadrias**: **10 portas e 21 janelas** paramétricas com subfamílias 3D compartilhadas (`Correr`, `Maxim-ar`, `Giro`, `Fixa`, `Guilhotina`, `Pivotante`, `Oscilobatente` e `Basculante`), molduras monolíticas sem emendas, `Recuo Interno`, pingadeira externa, guarnição sobreposta, aberturas de instância (`Ângulo de Abertura 2D/3D` com arco tracejado e `Porcentagem de Abertura`), projeção em corte/elevação/planta ABNT e prévia ao vivo em Elevação, Planta 2D e 3D interativo;
   - **Criador de Materiais**: 34 paginações geométricas, hachura `.pat` exata (motor Bezout), texturas PBR *seamless* (Cor, Relevo e Normal), 4 bordas de peça, 10 texturas procedurais monolíticas, 20 tons de microcimento e modo **Pintar à mão** (supercélula 1×1 a 6×6);
   - **Conversor de Blocos**: leitura de `.SKP`, `.OBJ`, `.STL`, `.3DM` e `.GLB` com prévia 3D/Planta/Frente, edição de partes e cores PBR (50–240), rotação nos 3 eixos, hospedagem livre/tampo/parede/forro/face, simplificação de malha, conversão em lote e geração de `.rfa` suave (`DirectShape`) com planta 2D limpa, arcos de porta e conectores hidráulicos;
   - **Furar Bancada**: corte automático de tampos, pisos e paredes em 1 clique com o vazio da peça;
+  - **Exportar Texturas** e **Religar Texturas** transferem as imagens dos materiais entre computadores com prévia antes de religar.
   - **Biblioteca AutoBIM**: catálogo visual unificado com miniaturas, filtros, favoritos, inserção rápida e edição das famílias geradas.
 - **Cotas Automáticas (10)**: Cota por Linha, Cotar por Ambiente, Cotar Paredes Selecionadas, Cotar Parede e Aberturas, **Cotar Luminárias** (eixos X/Y referenciados às paredes) e menu *Cotas em Corte* com diagrama visual (Cota Automática no Corte em 1 clique na vertical, Cotar Seleção no Corte levando alturas para fora do desenho, Cota Rápida no Corte, Pé-Direito por Ambiente/Vão com suporte a telhado/madeiramento e Cotas de Esquadrias).
 - **Documentação (16)** *(reorganizado em 6 botões com menus suspensos)*:
@@ -34,6 +35,14 @@ Use **Salvar preset** para guardar as categorias selecionadas e o modo de portas
 
 No **Revit 2026.5.10**, dois projetos descartáveis validaram o fluxo de piso entre projetos. O teste cobriu salvar e carregar, restaurar o modo de portas, conferir a prévia, criar o piso em projeto com um único ambiente, preservá-lo e substituí-lo por escolha explícita. Os projetos foram fechados sem salvar e a suíte passou com **198 testes**.
 
+
+## Portabilidade de texturas
+
+Em **Criação e Biblioteca → Texturas**, use **Exportar Texturas** e leve a pasta inteira junto com o projeto. O pacote reúne as imagens referenciadas pelos materiais, incluindo as do **Conversor de Blocos** e do **Criador de Materiais**.
+
+No destino, abra o projeto e escolha **Religar Texturas**. Selecione a pasta exportada, confira os materiais afetados, os caminhos e as imagens indisponíveis, e confirme. Mantenha o pacote no local escolhido e salve o projeto.
+
+Em projetos descartáveis no **Revit 2021.2 e 2026.5.10**, a transferência simulada confirmou que cancelar preserva os vínculos e que religar mantém os novos caminhos após salvar e reabrir. Os **200 testes automatizados** passaram.
 
 ## Requisitos
 

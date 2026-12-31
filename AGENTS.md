@@ -24,7 +24,7 @@ python -m py_compile "G:\Downloads\AutoBIM.extension\lib\Snippets\_materiais_gen
 python -m unittest discover -s "G:\Downloads\AutoBIM.extension\tests\integration" -p "test_*.py" -v
 ```
 
-**198 de 198 testes automatizados aprovados** com Clonar Acabamentos e Presets Locais. A validação prática da Fase 2 de Escadas e Guarda-Corpos no Revit 2021, 2023 e 2025 está concluída. Os 10 cenários passaram em cada versão. No Revit 2026.5, a validação inclui as janelas com as correções do SearchableCombo, esquadrias (`Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`), tipos de circulação, escadas `Reta`/`L`/`U`, importação de presets e aplicação à seleção.
+**200 de 200 testes automatizados aprovados** com a portabilidade de texturas. A validação prática da Fase 2 de Escadas e Guarda-Corpos no Revit 2021, 2023 e 2025 está concluída. Os 10 cenários passaram em cada versão. No Revit 2026.5, a validação inclui as janelas com as correções do SearchableCombo, esquadrias (`Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`), tipos de circulação, escadas `Reta`/`L`/`U`, importação de presets e aplicação à seleção.
 
 Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `pyrevit-stubs-26`, `langextract` (`scripts/langextract_bim.py`, skill `langextract-bim`), servidor MCP `autobim-revit` via pyRevit Routes (`lib/Snippets/_routes_api.py`, `scripts/autobim_mcp_server.py`, `docs/routes-mcp.md`) e bridge MCP `codex` (`scripts/codex_mcp_server.py`).
 
@@ -77,8 +77,14 @@ Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `p
 - Mantenha o contrato compartilhado em `_receita_ambiente.py`. Os presets salvam receitas JSON em `%LOCALAPPDATA%\AutoBIM\Presets\Acabamentos`, com referências por nome e confirmação antes de sobrescrever. Ao carregar, restaure as categorias e o modo de portas e recalcule a prévia com os tipos do projeto de destino. A prévia bloqueia a criação de pisos e forros no Revit 2021.
 - Ao alterar o fluxo, rode `test_clonar_acabamentos.py` e `test_presets_acabamentos.py`. No Revit 2026.5.10, dois projetos descartáveis validaram salvar e carregar pelo comando, restaurar o modo de portas, criar o piso em projeto com um único ambiente, preservar o piso na segunda execução e substituí-lo por escolha explícita. Os projetos foram fechados sem salvar e o modelo ativo foi preservado.
 
+### Portabilidade de texturas — concluída
+
+- Em **Criação e Biblioteca → Texturas**, **Exportar Texturas** empacota as imagens referenciadas nos materiais, incluindo os do Conversor de Blocos e do Criador de Materiais. **Religar Texturas** mostra os materiais afetados, os caminhos e as cópias indisponíveis antes de solicitar confirmação.
+- Em `_texturas_portateis.py`, preserve a associação pelo caminho original no manifesto `texturas.json` e confira o conteúdo das imagens. Mantenha a exportação e a prévia fora da transação do Revit. Atualize os vínculos em uma transação após confirmação.
+- Ao alterar o fluxo, rode `tests/integration/test_texturas_portateis.py`. No Revit 2021.2 e 2026.5.10, projetos descartáveis validaram os dois geradores, a relocação do pacote com a origem indisponível, o cancelamento e a persistência dos vínculos após salvar e reabrir. O modelo ativo foi preservado.
+
 ### Outros
-Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), auditoria/visualização (colorir, conflitos, modo fantasma, section box 3D), paredes, pisos por ambiente, forros e telhados. Painéis e pulldowns padronizados sem `&` (usando `e`). O repositório reúne **63 ferramentas** em 6 painéis.
+Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), auditoria/visualização (colorir, conflitos, modo fantasma, section box 3D), paredes, pisos por ambiente, forros e telhados. Painéis e pulldowns padronizados sem `&` (usando `e`). O repositório reúne **65 ferramentas** em 6 painéis.
 
 ## Roadmap acordado (v1.1.5 / v1.2.0)
 

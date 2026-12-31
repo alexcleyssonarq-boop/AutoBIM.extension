@@ -6,4 +6,5 @@ layout:
   - GeradorGuardaCorpos
   - CriadorMateriais
   - ConversorBlocos
+  - TexturasPortateis
   - FurarComBloco
