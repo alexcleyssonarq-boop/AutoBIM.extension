@@ -1,5 +1,6 @@
-title: "Escadas e\nProteções"
-tooltip: "Dimensione escadas e configure guarda-corpos e corrimãos."
+title: "Circulação\ne Proteções"
+tooltip: "Dimensione escadas e rampas (NBR 9050) e configure guarda-corpos e corrimãos."
 layout:
   - GeradorEscadas
+  - GeradorRampas
   - GeradorGuardaCorpos

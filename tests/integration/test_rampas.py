@@ -1,0 +1,122 @@
+# -*- coding: utf-8 -*-
+import os
+import re
+import struct
+import sys
+import unittest
+import xml.etree.ElementTree as ET
+
+ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+LIB_DIR = os.path.join(ROOT_DIR, "lib")
+TAB_DIR = os.path.join(ROOT_DIR, "AutoBIM.tab")
+if LIB_DIR not in sys.path:
+    sys.path.insert(0, LIB_DIR)
+
+from Snippets import _rampas as rp
+from Snippets import _rampas_preview as rpv
+from Snippets import _rampas_ui as rui
+
+PNG_SIG = b"\x89PNG\r\n\x1a\n"
+
+
+class TestRampasNBR9050(unittest.TestCase):
+    def test_limites_tabela_5_e_tabela_6(self):
+        self.assertEqual(rp.limites_nbr9050(5.0)["h_max_seg_cm"], 150.0)
+        self.assertIsNone(rp.limites_nbr9050(5.0)["max_segmentos"])
+        self.assertEqual(rp.limites_nbr9050(6.25)["h_max_seg_cm"], 100.0)
+        self.assertEqual(rp.limites_nbr9050(8.33)["h_max_seg_cm"], 80.0)
+        self.assertEqual(rp.limites_nbr9050(8.33)["max_segmentos"], 15)
+        self.assertFalse(rp.limites_nbr9050(10.0, regra=rp.REGRA_OBRA_NOVA)["ok"])
+
+        # Reforma (Tabela 6)
+        lim_10 = rp.limites_nbr9050(10.0, regra=rp.REGRA_REFORMA)
+        self.assertTrue(lim_10["ok"])
+        self.assertEqual((lim_10["h_max_seg_cm"], lim_10["max_segmentos"]), (20.0, 4))
+        lim_125 = rp.limites_nbr9050(12.5, regra=rp.REGRA_REFORMA)
+        self.assertTrue(lim_125["ok"])
+        self.assertEqual((lim_125["h_max_seg_cm"], lim_125["max_segmentos"]), (7.5, 1))
+        self.assertFalse(rp.limites_nbr9050(13.0, regra=rp.REGRA_REFORMA)["ok"])
+
+    def test_sugerir_inclinacao(self):
+        self.assertEqual(rp.sugerir_inclinacao_nbr9050(160.0), 8.33)
+        self.assertEqual(rp.sugerir_inclinacao_nbr9050(1300.0), 6.25)
+        self.assertEqual(rp.sugerir_inclinacao_nbr9050(6.0, regra=rp.REGRA_REFORMA), 12.5)
+
+    def test_calculo_reta_l_e_u_com_cotas_e_avisos(self):
+        # Reta 160 cm @ 8,33% => 2 segmentos de 80 cm + 1 patamar de 120 cm
+        r_reta = rp.calcular_rampa(160.0, 8.33, 120.0, 120.0, tracado=rp.TRACADO_RETA)
+        self.assertTrue(r_reta["conforme_nbr9050"])
+        self.assertEqual(r_reta["num_segmentos"], 2)
+        self.assertEqual(r_reta["num_patamares"], 1)
+        self.assertAlmostEqual(r_reta["total_y_cm"], 120.0, delta=0.5)
+        self.assertAlmostEqual(r_reta["total_x_cm"], 2 * r_reta["comp_seg_cm"] + 120.0, delta=1.0)
+
+        # L e U com ambos os giros
+        for trac in (rp.TRACADO_L, rp.TRACADO_U):
+            for giro in (rp.GIRO_ESQ, rp.GIRO_DIR):
+                d = rp.calcular_rampa(160.0, 8.33, 120.0, 120.0, tracado=trac, giro=giro, vao_u_cm=20.0)
+                self.assertTrue(d["conforme_nbr9050"])
+                xs = [p["x0"] for p in d["pecas"]] + [p["x1"] for p in d["pecas"]]
+                ys = [p["y0"] for p in d["pecas"]] + [p["y1"] for p in d["pecas"]]
+                self.assertAlmostEqual(d["total_x_cm"], max(xs) - min(xs), delta=0.2)
+                self.assertAlmostEqual(d["total_y_cm"], max(ys) - min(ys), delta=0.2)
+
+        # Em U: largura total em Y = 2*120 + 20 = 260 cm
+        r_u = rp.calcular_rampa(160.0, 8.33, 120.0, 120.0, tracado=rp.TRACADO_U, vao_u_cm=20.0)
+        self.assertAlmostEqual(r_u["total_y_cm"], 260.0, delta=0.5)
+
+        # Avisos quando viola largura, patamar ou máximo de segmentos
+        r_ruin = rp.calcular_rampa(1300.0, 8.33, 100.0, 100.0)
+        self.assertFalse(r_ruin["conforme_nbr9050"])
+        self.assertGreaterEqual(len(r_ruin["avisos"]), 3)
+
+    def test_previas_planta_e_corte(self):
+        d = rp.calcular_rampa(160.0, 8.33, 120.0, 120.0, tracado=rp.TRACADO_U)
+        png_p, res_p = rpv.renderizar_planta_rampa_png(d)
+        png_c, res_c = rpv.renderizar_corte_rampa_png(d)
+        self.assertTrue(png_p.startswith(PNG_SIG))
+        self.assertTrue(png_c.startswith(PNG_SIG))
+        self.assertIn(u"Conforme NBR 9050", res_p)
+        self.assertIn(u"2 seg.", res_c)
+
+    def test_estrutura_ribbon_xaml_icones_e_regras(self):
+        menu_dir = os.path.join(TAB_DIR, "Criação e Biblioteca.panel", "EscadasProtecoes.pulldown")
+        with open(os.path.join(menu_dir, "bundle.yaml"), "r", encoding="utf-8") as fb:
+            btxt = fb.read()
+        self.assertNotIn("&", btxt)
+        layout = [ln.strip()[2:].strip() for ln in btxt.splitlines() if ln.strip().startswith("- ")]
+        self.assertEqual(layout, ["GeradorEscadas", "GeradorRampas", "GeradorGuardaCorpos"])
+
+        rampa_dir = os.path.join(menu_dir, "GeradorRampas.pushbutton")
+        for d_ic in (menu_dir, rampa_dir):
+            for ic in ("icon.png", "icon.dark.png"):
+                with open(os.path.join(d_ic, ic), "rb") as fi:
+                    hdr = fi.read(26)
+                self.assertEqual(hdr[:8], PNG_SIG)
+                self.assertEqual(struct.unpack(">II", hdr[16:24]), (96, 96))
+
+        for path in (
+            os.path.join(LIB_DIR, "Snippets", "_rampas.py"),
+            os.path.join(LIB_DIR, "Snippets", "_rampas_preview.py"),
+            os.path.join(LIB_DIR, "Snippets", "_rampas_ui.py"),
+            os.path.join(rampa_dir, "script.py"),
+        ):
+            with open(path, "rb") as f:
+                raw = f.read()
+            self.assertFalse(raw.startswith(b"\xef\xbb\xbf"), path)
+            txt = raw.decode("utf-8")
+            self.assertIsNone(re.search(r"\bOC_", txt), path)
+            self.assertNotIn(u"Oficina Criativa", txt, path)
+
+        root = ET.fromstring(rui.XAML_RAMPAS.encode("utf-8"))
+        proib_tags = set(["StackPanel", "WrapPanel", "Grid", "Border", "ScrollViewer"])
+        proib_attrs = set(["FontWeight", "FontSize", "Foreground", "FontFamily"])
+        for elem in root.iter():
+            tag = elem.tag.split("}")[-1]
+            if tag in proib_tags:
+                for attr in elem.attrib:
+                    self.assertNotIn(attr, proib_attrs, u"{0} com {1}".format(tag, attr))
+
+
+if __name__ == "__main__":
+    unittest.main()

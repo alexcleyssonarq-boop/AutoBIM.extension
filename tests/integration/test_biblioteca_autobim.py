@@ -77,7 +77,7 @@ class TestBibliotecaAutoBIM(unittest.TestCase):
 
         for menu, comandos in (
             ("ConversaoBlocos", ("ConversorBlocos", "FurarComBloco")),
-            ("EscadasProtecoes", ("GeradorEscadas", "GeradorGuardaCorpos")),
+            ("EscadasProtecoes", ("GeradorEscadas", "GeradorRampas", "GeradorGuardaCorpos")),
         ):
             self.assertIn("  - " + menu, painel_txt.splitlines())
             menu_dir = os.path.join(painel_dir, menu + ".pulldown")

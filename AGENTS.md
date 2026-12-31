@@ -24,7 +24,7 @@ python -m py_compile "G:\Downloads\AutoBIM.extension\lib\Snippets\_materiais_gen
 python -m unittest discover -s "G:\Downloads\AutoBIM.extension\tests\integration" -p "test_*.py" -v
 ```
 
-**213 de 213 testes automatizados aprovados** com **Cortar Revestimento e Gesso**, o painel `Modelagem` enxugado (7 itens) e Paginação de Revestimento em Paredes (Fases 1–3). A validação prática da Fase 2 de Escadas e Guarda-Corpos no Revit 2021, 2023 e 2025 está concluída. Os 10 cenários passaram em cada versão. No Revit 2026.5, a validação inclui as janelas com as correções do SearchableCombo, esquadrias (`Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`), tipos de circulação, escadas `Reta`/`L`/`U`, importação de presets e aplicação à seleção.
+**218 de 218 testes automatizados aprovados** com **Gerador de Rampas (NBR 9050:2020)**, **Cortar Revestimento e Gesso**, o painel `Modelagem` enxugado (7 itens) e Paginação de Revestimento em Paredes (Fases 1–3). A validação prática da Fase 2 de Escadas e Guarda-Corpos no Revit 2021, 2023 e 2025 está concluída. Os 10 cenários passaram em cada versão. No Revit 2026.5, a validação inclui as janelas com as correções do SearchableCombo, esquadrias (`Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`), tipos de circulação, escadas `Reta`/`L`/`U`, importação de presets e aplicação à seleção.
 
 Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `pyrevit-stubs-26`, `langextract` (`scripts/langextract_bim.py`, skill `langextract-bim`), servidor MCP `autobim-revit` via pyRevit Routes (`lib/Snippets/_routes_api.py`, `scripts/autobim_mcp_server.py`, `docs/routes-mcp.md`) e bridge MCP `codex` (`scripts/codex_mcp_server.py`).
 
@@ -94,8 +94,13 @@ Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `p
 - Em **Modelagem → Revestimento e Rodapé → Cortar Revestimento e Gesso** (`lib/Snippets/_cortar_revestimento.py`), detecta paredes finas (`<= espessura máx.` ou `Room Bounding = False`) paralelas e sobrepostas às hospedeiras, exibe prévia por par e executa `JoinGeometry`, correção de ordem invertida e `InstanceVoidCutUtils` para nichos/vazios.
 - Ao alterar o fluxo, rode `tests/integration/test_cortar_revestimento.py`. No Revit 2026.5.10 (`Teste AutoBIM.rvt`, revertido ao final), a 1ª passada uniu `3/3` pares com aberturas (2 portas e 1 janela), a 2ª passada retornou `0` ações pendentes (`3/3 ja_ok`) e o modo completo fechou `4/4 ja_ok` incluindo o par sem aberturas.
 
+### Gerador de Rampas (NBR 9050:2020) — concluído
+
+- Em **Criação e Biblioteca → Circulação e Proteções → Gerador de Rampas** (`lib/Snippets/_rampas.py`, `_rampas_preview.py`, `_rampas_ui.py`), dimensiona rampas segundo a NBR 9050:2020 (Tabela 5 obra nova e Tabela 6 reforma), com traçados `Reta`, `L` e `U`, ambos os giros, prévia 2D em planta/corte e modelagem opcional por pisos inclinados (`Floor.Create` com `slope_arrow` e `slope`) + patamares.
+- Ao alterar o fluxo, rode `tests/integration/test_rampas.py` e `tests/integration/test_biblioteca_autobim.py`. No Revit 2026.5.10 (`Teste AutoBIM.rvt`, revertido ao final), os 3 traçados (`reta`, `L_esq`, `U_dir`, 160 cm @ 8,33%) criaram `3/3` peças com cota máxima exata de `160,0 cm` (`conforme: true`), além da validação WPF e renderização PNG de planta e corte no IronPython 2.7.12.
+
 ### Outros
-Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), auditoria/visualização (colorir, conflitos, modo fantasma, section box 3D), paredes, pisos por ambiente, forros e telhados. Painéis e pulldowns padronizados sem `&` (usando `e`). O repositório reúne **67 ferramentas** em 6 painéis (painel `Modelagem` consolidado em 7 itens).
+Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), auditoria/visualização (colorir, conflitos, modo fantasma, section box 3D), paredes, pisos por ambiente, forros e telhados. Painéis e pulldowns padronizados sem `&` (usando `e`). O repositório reúne **68 ferramentas** em 6 painéis (painel `Modelagem` consolidado em 7 itens).
 
 ## Roadmap acordado (v1.1.5 / v1.2.0)
 
