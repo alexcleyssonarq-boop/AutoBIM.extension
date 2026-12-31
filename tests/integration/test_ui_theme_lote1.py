@@ -29,6 +29,7 @@ ARQUIVOS_LOTE1 = [
         ROOT_DIR,
         "AutoBIM.tab",
         "Modelagem.panel",
+        "PisoPorAmbiente.pulldown",
         "SoleirasPeitoris.pushbutton",
         "script.py",
     ),
@@ -101,7 +102,7 @@ class TestUiThemeLote1(unittest.TestCase):
             ROOT_DIR, "AutoBIM.tab", "Modelagem.panel", "RevestimentoRodape.pulldown", "RevestimentoParede.pushbutton", "script.py"
         )
         sol_path = os.path.join(
-            ROOT_DIR, "AutoBIM.tab", "Modelagem.panel", "SoleirasPeitoris.pushbutton", "script.py"
+            ROOT_DIR, "AutoBIM.tab", "Modelagem.panel", "PisoPorAmbiente.pulldown", "SoleirasPeitoris.pushbutton", "script.py"
         )
 
         alvos = [

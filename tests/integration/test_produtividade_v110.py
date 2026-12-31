@@ -182,8 +182,8 @@ class TestProdutividadeV110(unittest.TestCase):
         caminhos = [
             os.path.join(LIB_DIR, "Snippets", "_ui_theme.py"),
             os.path.join(LIB_DIR, "Snippets", "_produtividade_v110.py"),
-            os.path.join(TAB_DIR, "Modelagem.panel", "ForrosPorAmbiente.pushbutton", "script.py"),
-            os.path.join(TAB_DIR, "Modelagem.panel", "LuminariasPorAmbiente.pushbutton", "script.py"),
+            os.path.join(TAB_DIR, "Modelagem.panel", "GessoMolduras.pulldown", "ForrosPorAmbiente.pushbutton", "script.py"),
+            os.path.join(TAB_DIR, "Modelagem.panel", "GessoMolduras.pulldown", "LuminariasPorAmbiente.pushbutton", "script.py"),
             os.path.join(TAB_DIR, "Cotas Automáticas.panel", "CotarLuminarias.pushbutton", "script.py"),
             os.path.join(TAB_DIR, "Documentação.panel", "CotasNivelAuto.pulldown", "AfastadorBolhasNivel.pushbutton", "script.py"),
             os.path.join(TAB_DIR, "Documentação.panel", "AmbientesVistas.pulldown", "CortePronto.pushbutton", "script.py"),
@@ -218,7 +218,7 @@ class TestProdutividadeV110(unittest.TestCase):
                         self.assertNotIn("&", fb.read(), "Caractere '&' em: " + fp)
 
         novos_btns = [
-            os.path.join(TAB_DIR, "Modelagem.panel", "LuminariasPorAmbiente.pushbutton"),
+            os.path.join(TAB_DIR, "Modelagem.panel", "GessoMolduras.pulldown", "LuminariasPorAmbiente.pushbutton"),
             os.path.join(TAB_DIR, "Cotas Automáticas.panel", "CotarLuminarias.pushbutton"),
             os.path.join(TAB_DIR, "Documentação.panel", "CotasNivelAuto.pulldown", "AfastadorBolhasNivel.pushbutton"),
             os.path.join(TAB_DIR, "Documentação.panel", "AmbientesVistas.pulldown", "CortePronto.pushbutton"),

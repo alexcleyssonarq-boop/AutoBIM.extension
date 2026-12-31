@@ -1,12 +1,8 @@
 layout:
-  - PisoPorAmbiente
-  - ForrosPorAmbiente
-  - LuminariasPorAmbiente
-  - RevestimentoRodape
   - ClonarAcabamentos
+  - PisoPorAmbiente
   - GessoMolduras
-  - SoleirasPeitoris
-  - PaginacaoPiso
-  - AlturaParedes
+  - RevestimentoRodape
+  - Paginacao
   - MadeiramentoTelhado
   - AutoJoin

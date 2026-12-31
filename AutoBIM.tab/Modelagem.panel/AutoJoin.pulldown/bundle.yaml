@@ -1,5 +1,6 @@
-title: "Unir\nGeometria"
-tooltip: Une e corrige a ordem de corte automaticamente entre Estrutura, Pisos, Paredes e Forros (na vista ativa ou por seleção).
+title: "Ajustes e\nUnião"
+tooltip: "Ajusta altura de paredes em lote e une a geometria entre Estrutura, Pisos, Paredes e Forros."
 layout:
+  - AlturaParedes
   - UnirVista
   - UnirSelecionados

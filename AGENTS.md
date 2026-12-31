@@ -24,7 +24,7 @@ python -m py_compile "G:\Downloads\AutoBIM.extension\lib\Snippets\_materiais_gen
 python -m unittest discover -s "G:\Downloads\AutoBIM.extension\tests\integration" -p "test_*.py" -v
 ```
 
-**200 de 200 testes automatizados aprovados** com a portabilidade de texturas. A validação prática da Fase 2 de Escadas e Guarda-Corpos no Revit 2021, 2023 e 2025 está concluída. Os 10 cenários passaram em cada versão. No Revit 2026.5, a validação inclui as janelas com as correções do SearchableCombo, esquadrias (`Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`), tipos de circulação, escadas `Reta`/`L`/`U`, importação de presets e aplicação à seleção.
+**208 de 208 testes automatizados aprovados** com o painel `Modelagem` enxugado (7 itens) e Paginação de Revestimento em Paredes (Fases 1–3). A validação prática da Fase 2 de Escadas e Guarda-Corpos no Revit 2021, 2023 e 2025 está concluída. Os 10 cenários passaram em cada versão. No Revit 2026.5, a validação inclui as janelas com as correções do SearchableCombo, esquadrias (`Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`), tipos de circulação, escadas `Reta`/`L`/`U`, importação de presets e aplicação à seleção.
 
 Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `pyrevit-stubs-26`, `langextract` (`scripts/langextract_bim.py`, skill `langextract-bim`), servidor MCP `autobim-revit` via pyRevit Routes (`lib/Snippets/_routes_api.py`, `scripts/autobim_mcp_server.py`, `docs/routes-mcp.md`) e bridge MCP `codex` (`scripts/codex_mcp_server.py`).
 
@@ -83,8 +83,14 @@ Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `p
 - Em `_texturas_portateis.py`, preserve a associação pelo caminho original no manifesto `texturas.json` e confira o conteúdo das imagens. Mantenha a exportação e a prévia fora da transação do Revit. Atualize os vínculos em uma transação após confirmação.
 - Ao alterar o fluxo, rode `tests/integration/test_texturas_portateis.py`. No Revit 2021.2 e 2026.5.10, projetos descartáveis validaram os dois geradores, a relocação do pacote com a origem indisponível, o cancelamento e a persistência dos vínculos após salvar e reabrir. O modelo ativo foi preservado.
 
+### Paginação de Revestimento em Paredes (Fases 1–3) — concluída
+
+- Em **Modelagem → Paginação → Paginação de Parede** (`lib/Snippets/_paginacao_parede.py`), alinha hachuras de modelo (`Model Pattern`) em 1 ou mais paredes planas verticais em sequência, rejeitando `Drafting Pattern` e detectando automaticamente o piso acabado adjacente e aberturas/nichos hospedados.
+- Suporta continuidade nas esquinas (dobra contínua ou reinício, com mesma cota vertical `Z` em um único `TransactionGroup`), prévia 2D ao vivo com nichos/aberturas e otimizador anti-filetes (`< 20%`).
+- Ao alterar o fluxo, rode `tests/integration/test_paginacao_parede.py`. No Revit 2026.5.10 (`Teste AutoBIM.rvt`, revertido ao final), a cadeia de 2 paredes adjacentes alinhou `2/2` eixos em cada parede (`esquina_continua`) e validou o parsing WPF e o otimizador no IronPython 2.7.12.
+
 ### Outros
-Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), auditoria/visualização (colorir, conflitos, modo fantasma, section box 3D), paredes, pisos por ambiente, forros e telhados. Painéis e pulldowns padronizados sem `&` (usando `e`). O repositório reúne **65 ferramentas** em 6 painéis.
+Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), auditoria/visualização (colorir, conflitos, modo fantasma, section box 3D), paredes, pisos por ambiente, forros e telhados. Painéis e pulldowns padronizados sem `&` (usando `e`). O repositório reúne **66 ferramentas** em 6 painéis (painel `Modelagem` consolidado em 7 itens).
 
 ## Roadmap acordado (v1.1.5 / v1.2.0)
 

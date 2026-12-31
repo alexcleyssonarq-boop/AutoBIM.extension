@@ -1,0 +1,5 @@
+title: "Paginação"
+tooltip: "Alinha a hachura de modelo em pisos e em paredes planas."
+layout:
+  - PaginacaoPiso
+  - PaginacaoParede
