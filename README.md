@@ -1,6 +1,6 @@
 # AutoBIM — Extensão pyRevit para Autodesk Revit
 
-Conjunto com **68 ferramentas automatizadas** divididas em 6 painéis no Revit (**2021 a 2027**), com tema visual unificado **AutoBIM** e prévias ao vivo nas janelas:
+Conjunto com **69 ferramentas automatizadas** divididas em 6 painéis no Revit (**2021 a 2027**), com tema visual unificado **AutoBIM** e prévias ao vivo nas janelas:
 
 - **AutoBIM (1)**: Sobre e Atualizações (visual renovado, verificação automática no GitHub e atualização em 1 clique).
 - **Modelagem (27, em 7 itens na barra)**: **Clonar Acabamentos** com Presets Locais, **Pisos e Soleiras** (Sem Tratamento / Soleira / Contínuo + Soleiras e Peitoris), **Forros e Gesso** (Forros por Ambiente + **Planta de Forro Automática**, **Luminárias por Ambiente**, **Tabicas (Pé Solto)**, Cortineiros, Sancas e Rodameios), **Revestimento e Rodapé** (perfis paramétricos AutoBIM, famílias lineares do projeto com corte por vazio, corte esquemático ao vivo e **Cortar Revestimento e Gesso** em portas, janelas e nichos), **Paginação (Piso e Parede)** (hachura de modelo em pisos e em paredes planas com continuidade nas esquinas, nichos/aberturas e otimizador anti-filetes), **Estrutura de Cobertura** (Trama, Vidraça Inclinada, Tesouras, Pontaletes, Estrutura Metálica 3D/Vidraça, Treliças e Lista de Corte/Quantitativo com diagrama + prévia 3D e Tabela Revit/CSV) e **Ajustes e União** (Altura de Paredes em Lote + Unir Geometria).
@@ -18,7 +18,7 @@ Conjunto com **68 ferramentas automatizadas** divididas em 6 painéis no Revit (
   - **Ambientes e Vistas**: Centralizar Tags, Pé-Direito Automático para Tags (`PD = 2,80m` / `PD = 2,60 / 3,40m`), Vistas por Ambiente (2D/3D/Elevações com miniatura) e **Modo Corte Pronto** (no corte ou na elevação ativa, aplica um template de vista opcional, insere cotas, indicações de nível e tags e ajusta as bolhas de nível conforme as opções selecionadas).
   - **Cotas de Nível**: em Planta, em Corte e **Afastador de Bolhas de Nível** (ajuste automático de *elbow* em níveis próximos);
   - **Renumerar**: Por Clique e em Lote;
-  - **Quadros e Tabelas**: Quadro de Acabamentos (+ Legenda Gráfica 1:1) e **Quadro de Áreas de Prefeitura** (TO, CA, TP e Taxa de Impermeabilidade com Vista de Desenho + CSV Excel BR);
+  - **Quadros e Tabelas**: Quadro de Acabamentos (+ Legenda Gráfica 1:1), **Quadro de Áreas de Prefeitura** (TO, CA, TP e Taxa de Impermeabilidade com Vista de Desenho + CSV Excel BR) e **Extrator de Memorial Descritivo** (rastreabilidade do texto + exportação para Presets Locais);
   - **Pranchas e Plotagem**: Pranchas Auto (Duplicar/Auto-Montagem com miniatura da folha), **Alinhar Vistas e Títulos (Viewports)**, **Carimbo e Revisões em Lote** e **Exportar Pranchas** (DWG Único via AutoCAD `accoreconsole.exe` + Lote PDF/DWG padronizado).
 - **Auditoria e Visualização (4)**: **Colorir Elementos** por Parâmetro/Tipo (paletas clicáveis com amostras, legenda e reset), **Section Box 3D Rápido** (por Seleção, Ambiente ou Pavimento), **Modo Fantasma (Ghost Mode)** e **Detector Rápido de Conflitos** na vista ativa (com destaque em vermelho e abertura direta do conflito no 3D).
 

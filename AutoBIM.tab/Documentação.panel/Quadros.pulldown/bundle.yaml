@@ -3,3 +3,4 @@ tooltip: "Geração automática de quadros e tabelas técnicas: Quadro de Acabam
 layout:
   - QuadroAcabamentos
   - QuadroAreasPrefeitura
+  - ExtratorMemorial
