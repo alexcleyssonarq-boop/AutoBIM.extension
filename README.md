@@ -42,10 +42,6 @@ Conjunto com **70 ferramentas automatizadas** divididas em 6 painéis no Revit (
 3. Dê duplo clique no `.exe` e siga o assistente (*ele verifica automaticamente a versão do pyRevit instalada no computador e instala na pasta correta*).
 4. Abra o Revit (ou clique em **pyRevit → Reload**). A aba **AutoBIM** aparecerá automaticamente.
 
-**Validação do pacote v1.1.5.** O SHA-256 do instalador confere com o publicado no GitHub, e os 279 arquivos verificados após a extração correspondem à tag da versão. Em um projeto temporário no Revit 2026.5.10, o pyRevit reconheceu 6 painéis e 62 comandos do pacote. Também foram verificadas as janelas de Escadas e Guarda-Corpos e a miniatura de Cacos. O projeto foi fechado sem salvar.
-
-**Teste pendente.** Executar o instalador publicado em um ambiente limpo com Revit e pyRevit e confirmar que a aba AutoBIM aparece automaticamente ao abrir o Revit.
-
 ### Opção B — Instalador em 1 Clique (`.bat`, sem `.exe`)
 1. Clique em **Code → Download ZIP** e extraia os arquivos (ou baixe a pasta `installer/`).
 2. Execute **`installer/Instalar_AutoBIM.bat`** (duplo clique).
