@@ -25,13 +25,13 @@ python -m py_compile "G:\Downloads\AutoBIM.extension\lib\Snippets\_materiais_gen
 python -m unittest discover -s "G:\Downloads\AutoBIM.extension\tests\integration" -p "test_*.py" -v
 ```
 
-**238 de 238 testes automatizados aprovados**, incluindo as regressões da auditoria de Limpeza, Memorial, Rampas, consultas MCP, corte por vazios e Paginação de Revestimento em Paredes. A validação prática da Fase 2 de Escadas e Guarda-Corpos no Revit 2021, 2023 e 2025 está concluída. Os 10 cenários passaram em cada versão. No Revit 2026.5, a validação inclui as janelas com as correções do SearchableCombo, esquadrias (`Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`), tipos de circulação, escadas `Reta`/`L`/`U`, importação de presets e aplicação à seleção.
+**239 de 239 testes automatizados aprovados**, incluindo as regressões da auditoria de Limpeza, Memorial, Rampas, consultas MCP, corte por vazios e Paginação de Revestimento em Paredes. A validação prática da Fase 2 de Escadas e Guarda-Corpos no Revit 2021, 2023 e 2025 está concluída. Os 10 cenários passaram em cada versão. No Revit 2026.5, a validação inclui as janelas com as correções do SearchableCombo, esquadrias (`Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`), tipos de circulação, escadas `Reta`/`L`/`U`, importação de presets e aplicação à seleção.
 
 As seis correções da auditoria passaram em projetos descartáveis no Revit 2021.2 e 2026.5.10 com IronPython 2.7.12. Foram verificados a proteção contra exclusão em cascata, o Memorial local com substituição confirmada, as três rotas parametrizadas com `Request` do pyRevit, o recorte com uma família de vazio real e quatro eixos alinhados em duas paredes. No Revit 2026, a modelagem criou 5, 5 e 9 pisos e patamares nos traçados reto, L e U, com topos a 160, 160 e 320 cm. A detecção de piso distinguiu um furo e mediu a cota local em um piso inclinado. No Revit 2021, foram verificadas as prévias de rampas e a indisponibilidade da modelagem por `Floor.Create`. O modelo ativo foi preservado.
 
 Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `pyrevit-stubs-26`, `langextract` (`scripts/langextract_bim.py`, skill `langextract-bim`), servidor MCP `autobim-revit` via pyRevit Routes (`lib/Snippets/_routes_api.py`, `scripts/autobim_mcp_server.py`, `docs/routes-mcp.md`) e bridge MCP `codex` (`scripts/codex_mcp_server.py`).
 
-## Estado dos módulos (v1.1.0)
+## Estado dos módulos (v1.2.0)
 
 ### Criador de Materiais — `lib/Snippets/_materiais_gen.py` (concluído)
 - 34 paginações, 4 bordas de peça (reta, bisotada, quebrada, natural), 10 texturas procedurais de parede/monolítico, paleta de 20 cores de microcimento.

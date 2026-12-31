@@ -1,8 +1,8 @@
 {
-    "version": "1.1.8",
-    "release_date": "2026-12-30",
+    "version": "1.2.0",
+    "release_date": "2026-12-31",
     "repo_owner": "alexcleyssonarq-boop",
     "repo_name": "AutoBIM.extension",
     "branch": "main",
-    "notes": "O atualizador preserva fontes idênticas que estão em uso. O seletor de cota de nível do Corte Pronto volta a listar os estilos carregados no projeto."
+    "notes": "v1.2.0: Clonar Acabamentos com Presets Locais, Portabilidade de Texturas, Paginação de Parede, Cortar Revestimento e Gesso, Gerador de Rampas (NBR 9050:2020), Extrator de Memorial Descritivo, Diagnóstico e Limpeza do Modelo e 15 ferramentas MCP (autobim-revit)."
 }
