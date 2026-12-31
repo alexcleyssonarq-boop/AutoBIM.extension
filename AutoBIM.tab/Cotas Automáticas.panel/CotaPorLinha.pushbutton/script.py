@@ -2,10 +2,10 @@
 __title__ = "Cota Rápida\npor Linha"
 __author__ = "AutoBIM"
 __version__ = "Versão 2.0"
-__doc__ = """Posiciona uma cadeia contínua de cotas a partir de dois pontos clicados na planta ativa.
+__doc__ = u"""Posiciona uma cadeia contínua de cotas a partir de dois pontos clicados na planta ativa.
 
 Dois cliques:
-Clique no 1º ponto (antes da primeira parede) e depois no 2º ponto (após a última parede). Um marcador temporário aparece no 1º ponto enquanto você escolhe o 2º. Durante o comando o snap fica desligado, então hachuras e pisos não prendem o cursor.
+Clique no 1º ponto (antes da primeira parede) e depois no 2º ponto (após a última parede). Uma linha temporária indica o comprimento da varredura enquanto você escolhe o 2º ponto. Durante o comando o snap fica desligado, então hachuras e pisos não prendem o cursor.
 
 O comando detecta todas as paredes cruzadas pela linha entre os dois pontos e posiciona uma cota em cadeia medindo espessuras e vãos livres."""
 
@@ -16,6 +16,7 @@ clr.AddReference("System")
 from Autodesk.Revit.DB import *
 from Autodesk.Revit.UI.Selection import ObjectSnapTypes
 from pyrevit import forms, script
+from Snippets._cota_ao_vivo import segundo_ponto
 from Snippets._walls import WallGeometry
 
 doc   = __revit__.ActiveUIDocument.Document
@@ -125,9 +126,9 @@ try:
         except Exception:
             marker_ids = []
 
-    pt2 = uidoc.Selection.PickPoint(
-        SNAP_NENHUM,
-        "Clique no 2º ponto (após a última parede)"
+    pt2 = segundo_ponto(
+        uidoc, view, pt1, SNAP_NENHUM,
+        u"Clique no 2º ponto (após a última parede)"
     )
 except Exception:
     # Esc ou cancelamento

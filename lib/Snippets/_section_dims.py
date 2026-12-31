@@ -19,6 +19,7 @@ from Autodesk.Revit.DB import *
 from Autodesk.Revit.DB.Architecture import Room, RoomTag
 from Autodesk.Revit.UI.Selection import ObjectType, ObjectSnapTypes, ISelectionFilter
 from pyrevit import forms, script
+from Snippets._cota_ao_vivo import segundo_ponto
 import Snippets._doc_extra as de
 import Snippets._ui_search as uis
 try:
@@ -901,9 +902,9 @@ def run_cotar_corte_linha():
             except Exception:
                 marker_ids = []
 
-        pt2 = uidoc.Selection.PickPoint(
-            SNAP_NENHUM,
-            u"Clique no 2º ponto para criar a cadeia de cotas no Corte"
+        pt2 = segundo_ponto(
+            uidoc, view, pt1, SNAP_NENHUM,
+            u"Clique no 2º ponto para criar a cadeia de cotas no Corte", corte=True
         )
     except Exception:
         cancelado = True

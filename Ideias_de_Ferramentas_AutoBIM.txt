@@ -10,7 +10,7 @@ RESUMO ATUAL:
     ao vivo em WPF (_ui_theme.py / _viewport3d_wpf.py).
   - Suporte local a ruff, pyrevit-stubs-26, RevitLookup, langextract-bim
     e servidor MCP autobim-revit via pyRevit Routes.
-  - 200 de 200 testes automatizados de integracao aprovados.
+  - 242 de 242 testes automatizados de integracao aprovados.
 
 
 FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (65 ferramentas / 6 paineis):
@@ -333,6 +333,18 @@ VALIDACAO DAS SEIS CORRECOES DA AUDITORIA
       No Revit 2026, modelagem Reta, L e U com 5, 5 e 9 pisos e patamares,
       respectivamente. O teste de piso adjacente confirmou o furo e a
       cota local em uma superficie inclinada.
+
+MELHORIAS NAS COTAS AUTOMATICAS
+
+[x] Linha temporaria em WPF nas cotas rapidas em planta e corte
+    - Entre os dois cliques, a linha tracejada acompanha o cursor.
+      Em planta, a etiqueta mostra o comprimento da varredura. Em corte,
+      mostra a medida no eixo dominante (horizontal ou vertical).
+    - Validada no Revit 2021.2 e 2026.5.10 em projetos temporarios,
+      com o modelo ativo preservado. Os testes usaram posicoes simuladas
+      e verificaram zoom, atualizacao durante o segundo PickPoint e remocao
+      da janela e do temporizador ao confirmar o ponto ou pressionar Esc.
+    - 242 de 242 testes automatizados aprovados.
 
 CICLO POSTERIOR COM ESCOPO PROPRIO
 
