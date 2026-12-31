@@ -1022,27 +1022,17 @@ def detectar_z_piso_adjacente(doc, normal, pt_mid, z_base):
     return (float(z_base), False)
 
 
-def _limites_arestas_de_corte(wall, info):
-    """Projeta as arestas do recorte e ignora o perímetro externo da face."""
-    face = wall.GetGeometryObjectFromReference(info["face_ref"])
-    origin, u_vec = info["face_origin"], info["u_vec"]
-    tol = 1e-4
-    arestas = []
-    for loop in face.GetEdgesAsCurveLoops():
-        for curva in loop:
-            pontos = list(curva.Tessellate())
-            us = [float((p - origin).DotProduct(u_vec)) for p in pontos]
-            zs = [float(p.Z) for p in pontos]
-            u_ini, u_fim = min(us), max(us)
-            z_ini, z_fim = min(zs), max(zs)
-            if any(abs(u_ini - borda) < tol and abs(u_fim - borda) < tol
-                   for borda in (info["u_min"], info["u_max"])):
+def _ids_geradores_das_arestas(wall, face_ref):
+    """Consulta os elementos que geraram as arestas da face selecionada."""
+    face = wall.GetGeometryObjectFromReference(face_ref)
+    ids = set()
+    for loop in face.EdgeLoops:
+        for aresta in loop:
+            try:
+                ids.update(wall.GetGeneratingElementIds(aresta))
+            except Exception:
                 continue
-            if any(abs(z_ini - borda) < tol and abs(z_fim - borda) < tol
-                   for borda in (info["z_base"], info["z_topo"])):
-                continue
-            arestas.append((u_ini, u_fim, z_ini, z_fim))
-    return arestas
+    return ids
 
 
 def detectar_aberturas_na_face(doc, wall, info_face):
@@ -1060,14 +1050,14 @@ def detectar_aberturas_na_face(doc, wall, info_face):
     except Exception:
         ins_ids = []
     vazios_ids = set()
-    arestas_de_corte = []
+    ids_geradores = set()
     try:
         if InstanceVoidCutUtils.CanBeCutWithVoid(wall):
             vazios = list(InstanceVoidCutUtils.GetCuttingVoidInstances(wall))
             vazios_ids.update(vazios)
             ins_ids.extend(vazios)
         if vazios_ids:
-            arestas_de_corte = _limites_arestas_de_corte(wall, info_face)
+            ids_geradores = _ids_geradores_das_arestas(wall, info_face["face_ref"])
     except Exception:
         pass
 
@@ -1077,6 +1067,8 @@ def detectar_aberturas_na_face(doc, wall, info_face):
         if iid in vistos:
             continue
         vistos.add(iid)
+        if iid in vazios_ids and iid not in ids_geradores:
+            continue
         el = doc.GetElement(iid)
         if el is None:
             continue
@@ -1099,14 +1091,6 @@ def detectar_aberturas_na_face(doc, wall, info_face):
         z_ini = float(bb.Min.Z)
         z_fim = float(bb.Max.Z)
         if (u_fim - u_ini) < 0.15 or (z_fim - z_ini) < 0.15:
-            continue
-        # A caixa pode passar pela face oposta por causa de planos de referência da família.
-        # Exija uma aresta de corte dentro da projeção para confirmar a abertura nessa face.
-        tol = 1e-4
-        if iid in vazios_ids and not any(
-            u0 <= u_fim + tol and u1 >= u_ini - tol and z0 <= z_fim + tol and z1 >= z_ini - tol
-            for u0, u1, z0, z1 in arestas_de_corte
-        ):
             continue
         idx += 1
         cat_nome = u"Abertura"

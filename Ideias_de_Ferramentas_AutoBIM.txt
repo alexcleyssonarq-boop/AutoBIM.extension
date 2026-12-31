@@ -247,6 +247,10 @@ ENTREGAS PRIORITARIAS (em ordem)
       de cada parede. O otimizador considera as aberturas de toda a cadeia.
     - Nicho raso validado no Revit 2021.2 e 2026.5.10. A previa mostra
       a abertura apenas na face atingida, conforme o contorno real.
+    - Aberturas coincidentes em faces opostas validadas no Revit 2021.2
+      e 2026.5.10. Cada face mostrou apenas o recorte da sua familia.
+      O controle com um nicho isolado manteve zero aberturas na face
+      oposta. Projetos temporarios fechados sem salvar.
 
 [ ] 3. Caimento Automatico em Areas Molhadas (SlabShape)
     - Comecar por um piso de acabamento independente, um ralo pontual

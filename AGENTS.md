@@ -91,7 +91,7 @@ Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `p
 - Em **Modelagem → Paginação → Paginação de Parede** (`lib/Snippets/_paginacao_parede.py`), alinha hachuras de modelo (`Model Pattern`) em 1 ou mais paredes planas verticais em sequência, rejeitando `Drafting Pattern` e detectando automaticamente o piso acabado adjacente e aberturas/nichos hospedados.
 - Suporta continuidade nas esquinas (dobra contínua ou reinício, com mesma cota vertical `Z` em um único `TransactionGroup`), prévia 2D ao vivo com nichos/aberturas e otimizador anti-filetes (`< 20%`).
 - Propague a fase com a distância orientada até a esquina. Use a interseção vertical com a face superior do piso para obter a cota local e respeitar vazios. Use o mesmo plano para aplicar e renderizar cada parede selecionada. O otimizador considera as bordas e aberturas de todas as paredes da cadeia.
-- Para famílias de vazio, confirme o recorte pelas arestas da face selecionada. No Revit 2021.2 e 2026.5.10, um nicho raso real gerou uma abertura na prévia da face atingida e zero na oposta. Os projetos temporários foram fechados sem salvar.
+- Para famílias de vazio, associe cada recorte aos IDs retornados por `Wall.GetGeneratingElementIds` nas arestas da face selecionada. A projeção da caixa da família serve para dimensionar a prévia após confirmar essa associação.
 - Ao alterar o fluxo, rode `tests/integration/test_paginacao_parede.py`. No Revit 2026.5.10 (`Teste AutoBIM.rvt`, revertido ao final), a cadeia de 2 paredes adjacentes alinhou `2/2` eixos em cada parede (`esquina_continua`) e validou o parsing WPF e o otimizador no IronPython 2.7.12.
 
 ### Cortar Revestimento e Gesso — concluído
