@@ -245,7 +245,8 @@ ENTREGAS PRIORITARIAS (em ordem)
     - Auditoria: preservar a fase da hachura nas esquinas, obter a cota
       local na face superior do piso e usar o plano de aplicacao na previa
       de cada parede. O otimizador considera as aberturas de toda a cadeia.
-    - Validacao adicional pendente: nichos rasos na face oposta.
+    - Nicho raso validado no Revit 2021.2 e 2026.5.10. A previa mostra
+      a abertura apenas na face atingida, conforme o contorno real.
 
 [ ] 3. Caimento Automatico em Areas Molhadas (SlabShape)
     - Comecar por um piso de acabamento independente, um ralo pontual
@@ -281,7 +282,9 @@ DEMAIS FRENTES (escopo inicial)
       hospedeira, replicar o corte no revestimento e contar as operacoes
       apos a confirmacao da transacao pelo Revit.
     - Pendente: Gerador de Nichos Parametricos.
-    - Validacao adicional pendente: vazios fora do trecho revestido.
+    - Vazios fora do trecho revestido validados no Revit 2021.2 e 2026.5.10.
+      O trecho distante fica fora da previa padrao e o modo completo
+      permite a uniao com zero cortes. O trecho atingido recebe o corte.
 
 [x] Gerador de Rampas (NBR 9050:2020) - calculo, previa 2D e pisos
     - Auditoria: manter lances em U em faixas distintas e incluir os
@@ -315,7 +318,8 @@ DEMAIS FRENTES (escopo inicial)
 
 VALIDACAO DAS SEIS CORRECOES DA AUDITORIA
 
-[x] 237 testes automatizados aprovados.
+[x] 238 testes automatizados aprovados, incluindo a validacao de nicho
+    raso e os testes de aberturas fora do trecho revestido.
 [x] Revit 2021.2 e 2026.5.10, com IronPython 2.7.12, em projetos
     temporarios fechados sem salvar. Modelo ativo preservado.
     - Limpeza com bloqueio de exclusao em cascata, Memorial local com

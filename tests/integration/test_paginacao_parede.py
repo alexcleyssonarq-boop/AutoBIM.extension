@@ -5,6 +5,8 @@ import struct
 import sys
 import unittest
 import xml.etree.ElementTree as ET
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 LIB_DIR = os.path.join(ROOT_DIR, "lib")
@@ -18,6 +20,39 @@ PNG_SIG = b"\x89PNG\r\n\x1a\n"
 
 
 class TestPaginacaoParede(unittest.TestCase):
+    def test_nicho_raso_respeita_o_contorno_da_face_selecionada(self):
+        class Vetor(object):
+            def __init__(self, x, y, z):
+                self.X, self.Y, self.Z = x, y, z
+
+            def __sub__(self, outro):
+                return Vetor(self.X - outro.X, self.Y - outro.Y, self.Z - outro.Z)
+
+            def DotProduct(self, outro):
+                return self.X * outro.X + self.Y * outro.Y + self.Z * outro.Z
+
+        def contorno(x0, z0, x1, z1):
+            vertices = [Vetor(x0, 0, z0), Vetor(x1, 0, z0), Vetor(x1, 0, z1), Vetor(x0, 0, z1)]
+            return [Mock(**{"Tessellate.return_value": [p, q]})
+                    for p, q in zip(vertices, vertices[1:] + vertices[:1])]
+
+        parede = Mock(**{"FindInserts.return_value": []})
+        documento = Mock()
+        caixa = SimpleNamespace(Min=Vetor(3, -1, 2), Max=Vetor(5, 1, 4))
+        documento.GetElement.return_value.get_BoundingBox.return_value = caixa
+        api = Mock(**{"CanBeCutWithVoid.return_value": True, "GetCuttingVoidInstances.return_value": [42]})
+        info = dict(face_ref="ref", face_origin=Vetor(0, 0, 0), u_vec=Vetor(1, 0, 0),
+                    u_min=0, u_max=10, z_base=0, z_topo=8)
+        face = parede.GetGeometryObjectFromReference.return_value
+        borda = contorno(0, 0, 10, 8)
+        with patch.object(pp, "XYZ", Vetor), patch.object(pp, "InstanceVoidCutUtils", api):
+            face.GetEdgesAsCurveLoops.return_value = [borda]
+            self.assertEqual(pp.detectar_aberturas_na_face(documento, parede, info), [])
+            face.GetEdgesAsCurveLoops.return_value = [borda, contorno(3, 2, 5, 4)]
+            aberturas = pp.detectar_aberturas_na_face(documento, parede, info)
+        self.assertEqual(len(aberturas), 1)
+        self.assertEqual((aberturas[0]["u_ini"], aberturas[0]["u_fim"]), (3, 5))
+
     def test_validar_face_e_padrao(self):
         base = {
             "eh_planar": True,

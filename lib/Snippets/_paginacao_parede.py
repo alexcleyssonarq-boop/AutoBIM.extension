@@ -897,6 +897,7 @@ def obter_info_face_parede(doc, wall, face_ref):
         "p_ini_xy": None,
         "p_fim_xy": None,
         "face_origin": None,
+        "face_ref": face_ref,
         "normal": None,
         "u_vec": None,
         "stable_bases": [],
@@ -1021,6 +1022,29 @@ def detectar_z_piso_adjacente(doc, normal, pt_mid, z_base):
     return (float(z_base), False)
 
 
+def _limites_arestas_de_corte(wall, info):
+    """Projeta as arestas do recorte e ignora o perímetro externo da face."""
+    face = wall.GetGeometryObjectFromReference(info["face_ref"])
+    origin, u_vec = info["face_origin"], info["u_vec"]
+    tol = 1e-4
+    arestas = []
+    for loop in face.GetEdgesAsCurveLoops():
+        for curva in loop:
+            pontos = list(curva.Tessellate())
+            us = [float((p - origin).DotProduct(u_vec)) for p in pontos]
+            zs = [float(p.Z) for p in pontos]
+            u_ini, u_fim = min(us), max(us)
+            z_ini, z_fim = min(zs), max(zs)
+            if any(abs(u_ini - borda) < tol and abs(u_fim - borda) < tol
+                   for borda in (info["u_min"], info["u_max"])):
+                continue
+            if any(abs(z_ini - borda) < tol and abs(z_fim - borda) < tol
+                   for borda in (info["z_base"], info["z_topo"])):
+                continue
+            arestas.append((u_ini, u_fim, z_ini, z_fim))
+    return arestas
+
+
 def detectar_aberturas_na_face(doc, wall, info_face):
     """Detecta portas, janelas, nichos e aberturas hospedadas na parede."""
     aberturas = []
@@ -1033,10 +1057,19 @@ def detectar_aberturas_na_face(doc, wall, info_face):
     z_base = float(info_face["z_base"])
     try:
         ins_ids = list(wall.FindInserts(True, True, False, False))
-        if InstanceVoidCutUtils.CanBeCutWithVoid(wall):
-            ins_ids.extend(InstanceVoidCutUtils.GetCuttingVoidInstances(wall))
     except Exception:
-        return aberturas
+        ins_ids = []
+    vazios_ids = set()
+    arestas_de_corte = []
+    try:
+        if InstanceVoidCutUtils.CanBeCutWithVoid(wall):
+            vazios = list(InstanceVoidCutUtils.GetCuttingVoidInstances(wall))
+            vazios_ids.update(vazios)
+            ins_ids.extend(vazios)
+        if vazios_ids:
+            arestas_de_corte = _limites_arestas_de_corte(wall, info_face)
+    except Exception:
+        pass
 
     idx = 0
     vistos = set()
@@ -1066,6 +1099,14 @@ def detectar_aberturas_na_face(doc, wall, info_face):
         z_ini = float(bb.Min.Z)
         z_fim = float(bb.Max.Z)
         if (u_fim - u_ini) < 0.15 or (z_fim - z_ini) < 0.15:
+            continue
+        # A caixa pode passar pela face oposta por causa de planos de referência da família.
+        # Exija uma aresta de corte dentro da projeção para confirmar a abertura nessa face.
+        tol = 1e-4
+        if iid in vazios_ids and not any(
+            u0 <= u_fim + tol and u1 >= u_ini - tol and z0 <= z_fim + tol and z1 >= z_ini - tol
+            for u0, u1, z0, z1 in arestas_de_corte
+        ):
             continue
         idx += 1
         cat_nome = u"Abertura"

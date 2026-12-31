@@ -353,6 +353,23 @@ def _coletar_info_parede(doc, wall):
         return None
 
 
+def _abertura_no_trecho(abertura, acabamento):
+    """Descarta aberturas com extensão longitudinal ou vertical fora do revestimento."""
+    caixa = abertura.get_BoundingBox(None)
+    if caixa is None:
+        return True
+    tol = 1e-4
+    if min(caixa.Max.Z, acabamento["z_max"]) - max(caixa.Min.Z, acabamento["z_min"]) <= tol:
+        return False
+    x0, y0 = acabamento["p0"]
+    x1, y1 = acabamento["p1"]
+    dx, dy = x1 - x0, y1 - y0
+    comp = math.hypot(dx, dy)
+    projecoes = [((x - x0) * dx + (y - y0) * dy) / comp
+                 for x in (caixa.Min.X, caixa.Max.X) for y in (caixa.Min.Y, caixa.Max.Y)]
+    return min(comp, max(projecoes)) - max(0.0, min(projecoes)) > tol
+
+
 def inspecionar_pares_revit(doc, walls, max_esp_cm=6.0, tol_dist_cm=3.0):
     """Detecta pares (parede hospedeira × revestimento/gesso) e vazios pendentes."""
     max_esp_m = max(0.01, float(max_esp_cm) * 0.01)
@@ -415,21 +432,25 @@ def inspecionar_pares_revit(doc, walls, max_esp_cm=6.0, tol_dist_cm=3.0):
                     aberturas[_eid_int(iid)] = iid
 
             vazios_pend = []
-            if InstanceVoidCutUtils.CanBeCutWithVoid(fin["el"]):
-                for vid, iid in sorted(aberturas.items()):
-                    ins = doc.GetElement(iid)
-                    if (isinstance(ins, FamilyInstance)
-                            and InstanceVoidCutUtils.IsVoidInstanceCuttingElement(ins)
-                            and not InstanceVoidCutUtils.InstanceVoidCutExists(fin["el"], ins)):
-                        elems_por_id[vid] = ins
-                        vazios_pend.append(vid)
+            qtd_aberturas = 0
+            aceita_vazios = InstanceVoidCutUtils.CanBeCutWithVoid(fin["el"])
+            for vid, iid in sorted(aberturas.items()):
+                ins = doc.GetElement(iid)
+                if ins is None or not _abertura_no_trecho(ins, fin):
+                    continue
+                qtd_aberturas += 1
+                if (aceita_vazios and isinstance(ins, FamilyInstance)
+                        and InstanceVoidCutUtils.IsVoidInstanceCuttingElement(ins)
+                        and not InstanceVoidCutUtils.InstanceVoidCutExists(fin["el"], ins)):
+                    elems_por_id[vid] = ins
+                    vazios_pend.append(vid)
 
             pares.append({
                 "host_id": host["id"],
                 "host_nome": host["nome"],
                 "finish_id": fin["id"],
                 "finish_nome": fin["nome"],
-                "qtd_aberturas": len(aberturas),
+                "qtd_aberturas": qtd_aberturas,
                 "ja_unido": ja_unido,
                 "ordem_invertida": ordem_inv,
                 "vazios_pendentes": vazios_pend,
