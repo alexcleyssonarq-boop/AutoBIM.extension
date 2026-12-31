@@ -27,23 +27,6 @@ Conjunto com **70 ferramentas automatizadas** divididas em 6 painéis no Revit (
 
 ---
 
-## Clonar Acabamentos e Presets Locais
-
-Em **Modelagem → Clonar Acabamentos**, selecione um ambiente de origem ou carregue um preset local. Confira a prévia por destino e categoria antes de aplicar piso, forro, revestimento ou rodapé. O comando preserva os acabamentos existentes por padrão. A substituição exige uma escolha explícita.
-
-Use **Salvar preset** para guardar as categorias selecionadas e o modo de portas. Use **Carregar preset** para reutilizar a receita em outro projeto. O comando procura os tipos por nome no destino e sinaliza os que estiverem indisponíveis. A prévia bloqueia a criação de pisos e forros no Revit 2021.
-
-No **Revit 2026.5.10**, dois projetos descartáveis validaram o fluxo de piso entre projetos. O teste cobriu salvar e carregar, restaurar o modo de portas, conferir a prévia, criar o piso em projeto com um único ambiente, preservá-lo e substituí-lo por escolha explícita. Os projetos foram fechados sem salvar e a suíte passou com **198 testes**.
-
-
-## Portabilidade de texturas
-
-Em **Criação e Biblioteca → Texturas**, use **Exportar Texturas** e leve a pasta inteira junto com o projeto. O pacote reúne as imagens referenciadas pelos materiais, incluindo as do **Conversor de Blocos** e do **Criador de Materiais**.
-
-No destino, abra o projeto e escolha **Religar Texturas**. Selecione a pasta exportada, confira os materiais afetados, os caminhos e as imagens indisponíveis, e confirme. Mantenha o pacote no local escolhido e salve o projeto.
-
-Em projetos descartáveis no **Revit 2021.2 e 2026.5.10**, a transferência simulada confirmou que cancelar preserva os vínculos e que religar mantém os novos caminhos após salvar e reabrir. Os **200 testes automatizados** passaram.
-
 ## Requisitos
 
 - **Autodesk Revit** (compatível com 2021–2027)
