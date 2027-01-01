@@ -463,6 +463,14 @@ CICLO POSTERIOR COM ESCOPO PROPRIO
       2021/2026 (projetos descartaveis, 309 testes aprovados). Segunda
       entrega completa (2a+2b, sem 2c); item concluido.
 
+    - Menores, lote 1 concluido: passada no padrao LoadFamily nos
+      modulos antigos (_conversor_blocos, _esquadrias_gen e
+      _finishes_ceilings via carregar_e_resolver_familia; False com
+      familia ja presente nao e recusa) e view_id explicito opcional
+      na acao afastar_bolhas (sem depender da vista ativa). Validado
+      no Revit 2021/2026 (projetos descartaveis, 313 testes
+      aprovados). Topicos baixados das pendencias menores.
+
 [ ] 5. Busca universal de comandos
     - Pesquisar ferramentas por nome ou finalidade, favoritos e recentes.
       Avaliar disponibilidade de atalho Ctrl+K no contexto do Revit.

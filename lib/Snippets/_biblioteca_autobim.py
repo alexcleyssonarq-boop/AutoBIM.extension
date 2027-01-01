@@ -1448,6 +1448,31 @@ def _familia_apos_load(doc, caminho, fam, opts, diagnostico=None):
     return fam
 
 
+def familia_apos_load(doc, caminho, fam, opts=None):
+    """Resolve a Family apos um LoadFamily ja executado (uso externo).
+
+    Mesmo criterio de carregar_familia_no_documento: o retorno
+    booleano do LoadFamily nao decide sucesso (False = familia ja
+    estava carregada e o .rfa inalterado nem chama as opcoes); vale
+    a familia presente no documento apos a chamada.
+    """
+    return _familia_apos_load(doc, caminho, fam, opts)
+
+
+def carregar_e_resolver_familia(doc, caminho, opts, fam_ref):
+    """LoadFamily + resolucao da familia presente (uso externo).
+
+    Para os geradores (blocos, esquadrias, perfis de acabamento)
+    que carregam a familia recem-gerada para posicionar: recarregar
+    homonima inalterada devolve False e out-param vazio, mas a
+    familia esta no documento e deve ser usada. Devolve a Family
+    ou None se ela realmente nao estiver no documento depois.
+    """
+    doc.LoadFamily(caminho, opts, fam_ref)
+    fam = getattr(fam_ref, "Value", None) if fam_ref is not None else None
+    return _familia_apos_load(doc, caminho, fam, opts)
+
+
 def carregar_familia_no_documento(doc, caminho_rfa):
     """Carrega um .rfa no documento sobrescrevendo valores da homonima.
 

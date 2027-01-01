@@ -8018,15 +8018,18 @@ def _aplicar_formulas_vao_bruto_porta(fdoc, info_abert=None):
 def _carregar_e_obter_simbolos(fdoc, rfa_path):
     """Carrega uma subfamilia no fdoc e retorna lista de FamilySymbols ativados."""
     fam_ref = clr.Reference[Family]()
-    ok = False
     try:
-        ok = fdoc.LoadFamily(rfa_path, _FamLoadOpts(), fam_ref)
+        # False = subfamilia ja carregada e .rfa inalterado; vale a
+        # familia presente apos a chamada, nao o retorno booleano.
+        from Snippets._biblioteca_autobim import carregar_e_resolver_familia
+        fam = carregar_e_resolver_familia(
+            fdoc, rfa_path, _FamLoadOpts(), fam_ref)
     except Exception:
-        ok = False
-    if not ok or fam_ref.Value is None:
+        fam = None
+    if fam is None:
         return []
     syms = []
-    for sid in fam_ref.Value.GetFamilySymbolIds():
+    for sid in fam.GetFamilySymbolIds():
         sym = fdoc.GetElement(sid)
         if sym is not None:
             try:
@@ -13502,8 +13505,12 @@ def run_gerador_esquadrias(prefs_override=None):
         _configurar_silenciador_avisos(t)
         t.Start()
         fam_ref = clr.Reference[Family]()
-        if doc.LoadFamily(out_rfa, _FamLoadOpts(), fam_ref):
-            fam = fam_ref.Value
+        # False = esquadria ja carregada e .rfa inalterado; vale a
+        # familia presente apos a chamada, nao o retorno booleano.
+        from Snippets._biblioteca_autobim import carregar_e_resolver_familia
+        fam = carregar_e_resolver_familia(
+            doc, out_rfa, _FamLoadOpts(), fam_ref)
+        if fam is not None:
             for sid in fam.GetFamilySymbolIds():
                 sym = doc.GetElement(sid)
                 if sym is not None:

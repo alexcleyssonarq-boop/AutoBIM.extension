@@ -509,6 +509,22 @@ def carregar_familia_biblioteca(doc, payload, bib_mod=None, _confirmado=False):
     }
 
 
+def _obter_elemento_por_id(doc, elem_id, db_mod=None):
+    db = db_mod if db_mod is not None else _REVIT_DB
+    if db is not None and hasattr(db, "ElementId"):
+        for tipo_int in ("Int64", "Int32"):
+            try:
+                from System import Int64, Int32
+                return doc.GetElement(db.ElementId(
+                    (Int64 if tipo_int == "Int64" else Int32)(int(elem_id))))
+            except Exception:
+                pass
+    try:
+        return doc.GetElement(int(elem_id))
+    except Exception:
+        return None
+
+
 def afastar_bolhas_via_rota(doc, payload=None, view=None, prod_mod=None, db_mod=None, _confirmado=False):
     """Aplica ou realinha desvios (elbows) em niveis proximos na vista ativa.
 
@@ -520,7 +536,15 @@ def afastar_bolhas_via_rota(doc, payload=None, view=None, prod_mod=None, db_mod=
     if doc is None:
         return {"ok": False, "error": u"Nenhum documento ativo no Revit."}
 
-    vista_alvo = view if view is not None else getattr(doc, "ActiveView", None)
+    dados_iniciais = payload if isinstance(payload, dict) else {}
+    vista_alvo = view
+    if vista_alvo is None and dados_iniciais.get("view_id") is not None:
+        vista_alvo = _obter_elemento_por_id(doc, dados_iniciais["view_id"], db_mod)
+        if vista_alvo is None:
+            return {"ok": False, "error": u"Vista {0} nao encontrada no documento.".format(
+                dados_iniciais.get("view_id"))}
+    if vista_alvo is None:
+        vista_alvo = getattr(doc, "ActiveView", None)
     if vista_alvo is None:
         return {"ok": False, "error": u"Nenhuma vista ativa no documento."}
 
@@ -549,6 +573,7 @@ def afastar_bolhas_via_rota(doc, payload=None, view=None, prod_mod=None, db_mod=
         return {
             "ok": not resultado.get("erros"),
             "view": _nome_vista(vista_alvo),
+            "view_id": _eid_int(getattr(vista_alvo, "Id", None)),
             "resultado": int(resultado.get("aplicados") or 0),
             "erros": [_texto(e) for e in (resultado.get("erros") or [])],
             "itens": list(resultado.get("itens") or []),

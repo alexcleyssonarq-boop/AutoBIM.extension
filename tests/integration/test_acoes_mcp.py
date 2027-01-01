@@ -511,6 +511,65 @@ class TestAcoesMcp(unittest.TestCase):
         self.assertEqual(res["aplicados"], 1)
         self.assertEqual(res["view"], "Planta 01")
 
+    def test_afastar_bolhas_view_id_explicito(self):
+        # Lote 1 (menores): view_id indica o corte/elevacao alvo sem
+        # depender da vista ativa; previa/hash/relatorio usam essa
+        # vista, mesmo se a ativa mudar entre previa e execucao.
+        prod = self._prod_fake()
+        vistas_usadas = []
+        planejar_original = prod.planejar_afastador_bolhas.side_effect
+
+        def _planejar(doc, view, **kw):
+            vistas_usadas.append(view)
+            plano = planejar_original(doc, view, **kw)
+            plano["resumo"]["view"] = view.Name
+            plano["estado"]["view_id"] = view.Id
+            return plano
+        prod.planejar_afastador_bolhas.side_effect = _planejar
+        corte = _FakeView(view_id=901, name="Corte 01")
+        self.doc.elementos[901] = corte
+        motores = {"produtividade": prod}
+        previa = acoes.criar_previa(
+            self.doc, "afastar_bolhas", {"view_id": 901}, motores=motores)
+        self.assertTrue(previa["ok"], previa)
+        self.assertEqual(previa["resumo"]["view"], "Corte 01")
+        self.assertEqual(previa["resumo"]["view_id"], 901)
+        self.assertIs(vistas_usadas[-1], corte)
+        self.doc.ActiveView = _FakeView(view_id=902, name="Planta 02")
+        res = acoes.executar_previa(
+            self.doc, previa["previa_id"], confirmar=True, motores=motores)
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(res["view"], "Corte 01")
+        self.assertEqual(res["view_id"], 901)
+        prod.aplicar_plano_bolhas.assert_called_once()
+        self.assertIs(prod.aplicar_plano_bolhas.call_args[0][1], corte)
+
+    def test_afastar_bolhas_view_id_invalido(self):
+        prod = self._prod_fake()
+        motores = {"produtividade": prod}
+        inexistente = acoes.criar_previa(
+            self.doc, "afastar_bolhas", {"view_id": 9999}, motores=motores)
+        self.assertFalse(inexistente["ok"])
+        self.assertIn("9999", inexistente["error"])
+        nao_numerico = acoes.criar_previa(
+            self.doc, "afastar_bolhas", {"view_id": "abc"}, motores=motores)
+        self.assertFalse(nao_numerico["ok"])
+        self.assertIn("view_id", nao_numerico["error"])
+        # Elemento existe mas nao e corte/elevacao (ViewSection fake).
+        class _ViewSectionFake(object):
+            pass
+        motores_db = {
+            "produtividade": prod,
+            "obter_elemento": lambda doc, elem_id: doc.GetElement(elem_id),
+            "db": mock.Mock(ViewSection=_ViewSectionFake),
+        }
+        self.doc.elementos[903] = _FakeView(view_id=903, name="Planta 03")
+        nao_corte = acoes.criar_previa(
+            self.doc, "afastar_bolhas", {"view_id": 903}, motores=motores_db)
+        self.assertFalse(nao_corte["ok"])
+        self.assertIn("corte/elevacao", nao_corte["error"])
+        prod.planejar_afastador_bolhas.assert_not_called()
+
     def test_afastar_bolhas_erro_por_extremidade_no_relatorio(self):
         prod = self._prod_fake(erros=[u"P1 (direita): falhou"])
         motores = {"produtividade": prod}

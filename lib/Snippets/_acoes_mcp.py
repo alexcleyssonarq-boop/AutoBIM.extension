@@ -70,8 +70,8 @@ _CATALOGO = (
     },
     {
         "id": ACAO_AFASTAR_BOLHAS,
-        "descricao": u"Aplica ou realinha desvios (elbows) nas bolhas de nivel da vista de corte/elevacao ativa.",
-        "parametros": ["dist_min_mm", "recuo_mm", "lado_bolha", "modo_reset"],
+        "descricao": u"Aplica ou realinha desvios (elbows) nas bolhas de nivel de um corte/elevacao (view_id opcional; sem ele, a vista ativa).",
+        "parametros": ["view_id", "dist_min_mm", "recuo_mm", "lado_bolha", "modo_reset"],
     },
     {
         "id": ACAO_CLONAR,
@@ -715,13 +715,51 @@ def _transacao(doc, motores, nome):
     return None
 
 
+def _resolver_vista_bolhas(doc, parametros, motores):
+    """Vista alvo das bolhas: view_id explicito ou a vista ativa.
+
+    Com view_id, nao depende da vista que o usuario esta vendo:
+    valida existencia e que e corte/elevacao (ViewSection), com
+    erro legivel. Sem view_id, comportamento anterior (vista ativa;
+    a validacao de ViewSection fica no planejador do motor).
+    """
+    view_id = parametros.get("view_id")
+    if view_id is None:
+        view = getattr(doc, "ActiveView", None)
+        if view is None:
+            raise ValueError(u"Nenhuma vista ativa no documento.")
+        return view
+    try:
+        view_id_int = int(view_id)
+    except Exception:
+        raise ValueError(
+            u"Parametro 'view_id' invalido: {0!r}. Informe o ID "
+            u"numerico de um corte/elevacao.".format(view_id))
+    view = _obter_elemento(doc, view_id_int, motores)
+    if view is None:
+        raise ValueError(
+            u"Vista {0} nao encontrada no documento.".format(view_id_int))
+    db = _motor(motores, "db")
+    view_section = getattr(db, "ViewSection", None) if db is not None else None
+    if view_section is None:
+        try:
+            from Autodesk.Revit.DB import ViewSection as view_section
+        except Exception:
+            view_section = None
+    if view_section is not None and not isinstance(view, view_section):
+        raise ValueError(
+            u"Vista {0} ({1}) nao e corte/elevacao; informe o "
+            u"view_id de um corte ou elevacao.".format(
+                view_id_int, _nome_elemento(view) or u"sem nome"))
+    return view
+
+
 def _planejar_afastar_bolhas(doc, parametros, motores):
     prod = _motor(motores, "produtividade", "_produtividade_v110")
     if prod is None:
         raise ValueError(u"Modulo _produtividade_v110 indisponivel.")
-    view = getattr(doc, "ActiveView", None)
-    if view is None:
-        raise ValueError(u"Nenhuma vista ativa no documento.")
+    view = _resolver_vista_bolhas(doc, parametros, motores)
+    view_id = _eid_int(getattr(view, "Id", None))
     plano = prod.planejar_afastador_bolhas(
         doc,
         view,
@@ -747,7 +785,9 @@ def _planejar_afastar_bolhas(doc, parametros, motores):
         })
 
     def executar(doc_exec):
-        view_exec = getattr(doc_exec, "ActiveView", None)
+        # Mesma vista da previa (view_id explicito ou a ativa de
+        # entao), mesmo se o usuario trocou de vista no meio tempo.
+        view_exec = view
         tx = _transacao(doc_exec, motores, u"AutoBIM MCP - Afastar Bolhas de Nivel")
         try:
             if tx is not None:
@@ -766,14 +806,20 @@ def _planejar_afastar_bolhas(doc, parametros, motores):
             "aplicados": int(res.get("aplicados") or 0),
             "erros": [_texto(e) for e in (res.get("erros") or [])],
             "view": _nome_elemento(view_exec),
+            "view_id": view_id,
             "modo_reset": bool((plano.get("resumo") or {}).get("modo_reset")),
             "itens": list(res.get("itens") or []),
         }
 
+    resumo = dict(plano.get("resumo") or {})
+    resumo.setdefault("view", _nome_elemento(view))
+    resumo["view_id"] = view_id
+    estado = dict(plano.get("estado") or {})
+    estado.setdefault("view_id", view_id)
     return {
-        "resumo": dict(plano.get("resumo") or {}),
+        "resumo": resumo,
         "itens": itens,
-        "estado": dict(plano.get("estado") or {}),
+        "estado": estado,
         "executar": executar,
     }
 

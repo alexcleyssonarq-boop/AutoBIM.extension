@@ -5064,8 +5064,14 @@ def run_conversor_blocos(arquivo_inicial=None, prefs_override=None):
             with Transaction(doc, u"AutoBIM - Carregar Bloco 3D") as t:
                 t.Start()
                 fam_ref = clr.Reference[Family]()
-                if doc.LoadFamily(out_rfa, _FamLoadOptsBloco(), fam_ref):
-                    fam = fam_ref.Value
+                # False = bloco ja carregado e .rfa inalterado; vale a
+                # familia presente apos a chamada, nao o retorno.
+                from Snippets._biblioteca_autobim import (
+                    carregar_e_resolver_familia,
+                )
+                fam = carregar_e_resolver_familia(
+                    doc, out_rfa, _FamLoadOptsBloco(), fam_ref)
+                if fam is not None:
                     for sid in fam.GetFamilySymbolIds():
                         sym = doc.GetElement(sid)
                         if sym is not None:

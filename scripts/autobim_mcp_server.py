@@ -200,12 +200,13 @@ def criar_servidor():
         )
 
     @mcp.tool()
-    def autobim_afastar_bolhas(dist_min_mm=7.5, recuo_mm=10.0, lado_bolha=0, modo_reset=False):
+    def autobim_afastar_bolhas(dist_min_mm=7.5, recuo_mm=10.0, lado_bolha=0, modo_reset=False, view_id=None):
         """Gera a PREVIA de afastar/realinhar bolhas de nivel (nao escreve).
 
-        Exige corte/elevacao ativo. Mostre a previa ao usuario e, com a
-        aprovacao dele, execute com autobim_acao_executar(previa_id).
-        Escrita direta e recusada.
+        view_id opcional indica o corte/elevacao alvo; sem ele, vale a
+        vista ativa. Mostre a previa ao usuario e, com a aprovacao
+        dele, execute com autobim_acao_executar(previa_id). Escrita
+        direta e recusada.
         """
         payload = {
             "dist_min_mm": dist_min_mm,
@@ -213,6 +214,8 @@ def criar_servidor():
             "lado_bolha": lado_bolha,
             "modo_reset": modo_reset,
         }
+        if view_id is not None:
+            payload["view_id"] = view_id
         return enviar_rota(
             "/acoes/previa",
             payload={"acao": "afastar_bolhas", "parametros": payload},

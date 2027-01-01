@@ -2533,8 +2533,11 @@ def _obter_ou_criar_familia_autobim(doc, fam_name, perfil_kind, params_dict):
         fdoc.Close(False)
 
     loaded_fam = clr.Reference[Family]()
-    doc.LoadFamily(rfa_path, _FamilyLoadOptions(), loaded_fam)
-    fam_obj = loaded_fam.Value
+    # False = familia ja carregada e .rfa inalterado (out-param pode
+    # vir vazio); vale a familia presente apos a chamada.
+    from Snippets._biblioteca_autobim import carregar_e_resolver_familia
+    fam_obj = carregar_e_resolver_familia(
+        doc, rfa_path, _FamilyLoadOptions(), loaded_fam)
     if fam_obj is None:
         # Procurar pelo nome recem-carregado
         for sym in FilteredElementCollector(doc).OfClass(FamilySymbol).OfCategory(BuiltInCategory.OST_GenericModel):

@@ -826,6 +826,86 @@ class TestBibliotecaAutoBIM(unittest.TestCase):
         self.assertIn("falha simulada", diag["excecao"])
         self.assertIsNone(diag["retorno_loadfamily"])
 
+    def test_carregar_e_resolver_familia_false_mas_presente(self):
+        # Lote 1 (menores): geradores que recarregam a familia recem-
+        # gerada (blocos, esquadrias, perfis) nao podem tratar o
+        # False do LoadFamily como falha quando a familia esta no
+        # documento (homonima inalterada, out-param vazio).
+        bib = self.bib
+
+        class FakeId(object):
+            def __init__(self, v):
+                self.Value = v
+
+        class FakeFam(object):
+            Id = FakeId(42)
+            Name = u"Bloco Teste"
+
+            def GetFamilySymbolIds(self):
+                return []
+
+        fam = FakeFam()
+
+        class FakeCollector(object):
+            def __init__(self, doc):
+                pass
+
+            def OfClass(self, cls):
+                return self
+
+            def ToElements(self):
+                return [fam]
+
+            def __iter__(self):
+                return iter([fam])
+
+        class FakeRef(object):
+            Value = None
+
+        class FakeDoc(object):
+            def LoadFamily(self, caminho, opts, fam_ref):
+                return False  # ja carregada, .rfa inalterado
+
+        class FakeDocAusente(object):
+            def LoadFamily(self, caminho, opts, fam_ref):
+                return False
+
+        originais = (bib.FilteredElementCollector, bib.Family,
+                     bib.Element, bib.BuiltInParameter)
+        bib.FilteredElementCollector = FakeCollector
+        bib.Family = object
+        bib.Element = None
+        bib.BuiltInParameter = None
+        try:
+            achada = bib.carregar_e_resolver_familia(
+                FakeDoc(), "Bloco Teste.rfa", None, FakeRef())
+            self.assertIs(achada, fam)
+            bib.FilteredElementCollector = type(
+                "Vazio", (object,), {
+                    "__init__": lambda self, doc: None,
+                    "OfClass": lambda self, cls: self,
+                    "ToElements": lambda self: [],
+                    "__iter__": lambda self: iter([]),
+                })
+            ausente = bib.carregar_e_resolver_familia(
+                FakeDocAusente(), "Bloco Teste.rfa", None, FakeRef())
+            self.assertIsNone(ausente)
+        finally:
+            (bib.FilteredElementCollector, bib.Family,
+             bib.Element, bib.BuiltInParameter) = originais
+
+    def test_geradores_usam_carregar_e_resolver_familia(self):
+        # Fiacao do lote 1: nenhum gerador decide sucesso pelo retorno
+        # booleano do LoadFamily; todos resolvem a familia presente.
+        for nome in ("_conversor_blocos.py", "_esquadrias_gen.py",
+                     "_finishes_ceilings.py"):
+            caminho = os.path.join(LIB_DIR, "Snippets", nome)
+            with open(caminho, "r", encoding="utf-8") as fh:
+                fonte = fh.read()
+            self.assertIn("carregar_e_resolver_familia", fonte, nome)
+            self.assertNotIn("if doc.LoadFamily", fonte, nome)
+            self.assertNotIn("if not ok or fam_ref.Value", fonte, nome)
+
 
 if __name__ == "__main__":
     unittest.main()

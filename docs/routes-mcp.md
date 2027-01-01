@@ -61,8 +61,11 @@ parâmetros serão sobrescritos** (mesma semântica do Inserir da Biblioteca);
 os tipos que entram só são conhecidos após carregar. O uso no catálogo só é
 marcado se o `.rfa` já pertencer ao catálogo. Na `afastar_bolhas`, a prévia
 lista por nível/extremidade o deslocamento da bolha e se o *leader* será
-criado, ajustado ou realinhado (`modo_reset`); exige corte/elevação ativo e
-o relatório traz erros por extremidade. Na `clonar_acabamentos`, os
+criado, ajustado ou realinhado (`modo_reset`); aceita `view_id` opcional
+para indicar o corte/elevação alvo sem depender da vista ativa (sem ele,
+vale a vista ativa; ID inexistente ou vista que não é corte/elevação
+recusa com erro legível) e o relatório traz a vista (`view`/`view_id`) e
+erros por extremidade. Na `clonar_acabamentos`, os
 parâmetros são `origem_room_id` **ou** `preset_nome` **ou** `receita`
 (inline), `destinos_room_ids`, `categorias`, `politica`
 (`preservar`/`substituir`) e `modo_portas`; a prévia mostra por
