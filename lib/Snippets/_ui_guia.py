@@ -219,7 +219,7 @@ class GuiaPassos(object):
             self._foco.Focus()
 
 
-def conectar_guia(janela, obter_passos):
+def conectar_guia(janela, obter_passos, ao_esc=None):
     u"""Conecta o botão de ajuda. A janela deve usar handle_esc=False."""
     from System.Windows.Input import Key
 
@@ -227,8 +227,11 @@ def conectar_guia(janela, obter_passos):
 
     def tratar_tecla(sender, args):
         if not guia.tecla(args) and args.Key == Key.Escape:
-            args.Handled = True
-            janela.Close()
+            if ao_esc is not None:
+                ao_esc(sender, args)
+            if not args.Handled:
+                args.Handled = True
+                janela.Close()
 
     janela.btn_como_usar.Click += lambda sender, args: guia.abrir(obter_passos())
     janela.PreviewKeyDown += tratar_tecla

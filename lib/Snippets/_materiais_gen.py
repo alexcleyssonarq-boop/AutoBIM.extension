@@ -5592,7 +5592,7 @@ XAML_CRIADOR_MATERIAIS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2
                                             </Border>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                 <TextBlock x:Name="lbl_padrao_atual" Text="Alinhado" FontSize="12.5" FontWeight="SemiBold" Foreground="#0F172A"/>
-                                                <TextBlock Text="Abrir galeriamente" FontSize="10.5" Foreground="#64748B"/>
+                                                <TextBlock Text="Abrir galeria" FontSize="10.5" Foreground="#64748B"/>
                                             </StackPanel>
                                             <TextBlock Grid.Column="2" Text="▾" FontSize="14" Foreground="#475569" VerticalAlignment="Center" Margin="6,0,4,0"/>
                                         </Grid>
@@ -6295,7 +6295,7 @@ class CriadorMateriaisWindow(_BaseWPFWindow):
         self._carregar_preferencias_iniciais()
         self._configurar_painel_elemento_selecionado()
         from Snippets._ui_guia import conectar_guia
-        self._guia = conectar_guia(self, self._passos_guia)
+        self._guia = conectar_guia(self, self._passos_guia, self._on_window_preview_key_down)
         self._conectar_eventos()
 
         self._suspend_events = False
@@ -6597,7 +6597,6 @@ class CriadorMateriaisWindow(_BaseWPFWindow):
         self.btn_pronto_navegador.Click += self._on_pronto_navegador_click
         self.btn_pronto_criar_outro.Click += self._on_pronto_criar_outro_click
         self.btn_pronto_fechar.Click += self._on_pronto_criar_outro_click
-        self.PreviewKeyDown += self._on_window_preview_key_down
 
     def _criar_handler_hex_swatch(self, txt_c, sw_c):
         def _handler(sender, args):
