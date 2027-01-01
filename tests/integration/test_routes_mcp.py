@@ -525,9 +525,16 @@ class TestRoutesAndMcp(unittest.TestCase):
         fake_diag = mock.Mock()
         fake_diag.inspecionar_modelo_revit.return_value = [{"id": 1, "categoria": "cad_importados"}]
         fake_diag.resumir_diagnostico.return_value = {"total": 1, "indice_saude": 88}
+        fake_diag.inspecionar_peso_e_avisos.return_value = {
+            "familias_pesadas": [{"nome": "Pesada", "peso_estimado": 10}],
+            "total_familias": 3,
+            "avisos_repetidos": {"total": 2, "grupos": []},
+        }
         res_diag = _routes_api.obter_diagnostico_modelo(_FakeDoc("Modelo.rvt"), diag_mod=fake_diag)
         self.assertTrue(res_diag["ok"])
         self.assertEqual(res_diag["resumo"]["total"], 1)
+        self.assertEqual(res_diag["familias_pesadas"][0]["nome"], "Pesada")
+        self.assertEqual(res_diag["avisos_repetidos"]["total"], 2)
 
         res_rampa = _routes_api.obter_calculo_rampa(160.0, 8.33, 120.0, 120.0, "U", "esquerda", "obra_nova")
         self.assertTrue(res_rampa["ok"])

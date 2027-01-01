@@ -3,8 +3,9 @@
 
 Compatível com IronPython 2.7 (Revit 2021-2027) e CPython 3 (testes sem Revit).
 Inspeciona somente leitura: CADs importados, CADs vinculados, ambientes sem área,
-vistas fora de prancha e grupos vazios. Permite selecionar no Revit e limpar em
-lote com confirmação explícita e SubTransaction isolada por item.
+vistas fora de prancha e grupos vazios; rankeia famílias pesadas (geometria
+amostrada) e agrupa avisos repetidos do Revit. Permite selecionar no Revit e
+limpar em lote com confirmação explícita e SubTransaction isolada por item.
 """
 
 try:
@@ -22,13 +23,14 @@ except Exception:
 
 try:
     from System.Collections.Generic import List
-    from System.Windows import Thickness
+    from System.Windows import TextWrapping, Thickness
     from System.Windows.Controls import Border, CheckBox, StackPanel, TextBlock
     from System.Windows.Markup import XamlReader
     from System.Windows.Media import ColorConverter, SolidColorBrush
     HAS_WPF = True
 except Exception:
     List = None
+    TextWrapping = None
     Thickness = None
     Border = None
     CheckBox = None
@@ -43,10 +45,16 @@ try:
     from System import Int32, Int64
     from Autodesk.Revit.DB import (
         BuiltInCategory,
+        BuiltInParameter,
+        Element,
         ElementId,
+        Family,
+        FamilyInstance,
+        FamilySymbol,
         FilteredElementCollector,
         GroupType,
         ImportInstance,
+        Options,
         SubTransaction,
         Transaction,
         TransactionStatus,
@@ -61,10 +69,16 @@ except Exception:
     Int32 = None
     Int64 = None
     BuiltInCategory = None
+    BuiltInParameter = None
+    Element = None
     ElementId = None
+    Family = None
+    FamilyInstance = None
+    FamilySymbol = None
     FilteredElementCollector = None
     GroupType = None
     ImportInstance = None
+    Options = None
     SubTransaction = None
     Transaction = None
     TransactionStatus = None
@@ -167,6 +181,157 @@ def resumir_diagnostico(achados):
         "por_categoria": por_cat,
         "indice_saude": saude,
         "recomendacoes": recs,
+    }
+
+
+# --- Famílias pesadas e avisos repetidos (somente leitura) ------------------
+# Métrica de peso (estimativa, declarada na UI/MCP): geometria amostrada de um
+# símbolo da família (faces/sólidos, com teto de objetos) projetada pelas
+# instâncias colocadas: peso = faces_amostradas * max(1, instâncias)
+# + tipos * 10 + famílias aninhadas distintas * 50. Não é tamanho de arquivo:
+# família sem instância entra pelo peso próprio (faces), e CAD dentro da
+# família não é detectável sem abrir o .rfa (EditFamily), fora do escopo para
+# manter a inspeção leve e somente leitura.
+LIMITE_FAMILIAS_RANKING = 15
+LIMITE_AMOSTRA_GEOMETRIA = 120
+LIMITE_OBJETOS_GEOMETRIA = 2000
+LIMITE_GRUPOS_AVISOS = 15
+METRICA_PESO_FAMILIAS = (
+    u"peso_estimado = faces amostradas de 1 símbolo x max(1, instâncias) "
+    u"+ tipos x 10 + aninhadas distintas x 50; geometria amostrada em até "
+    u"{0} famílias e {1} objetos por família; CAD dentro da família não "
+    u"verificado (exigiria abrir o .rfa).".format(
+        LIMITE_AMOSTRA_GEOMETRIA, LIMITE_OBJETOS_GEOMETRIA)
+)
+
+
+def _int_seguro(valor, padrao=0):
+    try:
+        return int(valor)
+    except Exception:
+        return padrao
+
+
+def calcular_peso_familia(familia):
+    """Peso estimado e sinalizações de uma família (dict simples)."""
+    faces = max(0, _int_seguro(familia.get("faces_amostradas")))
+    instancias = max(0, _int_seguro(familia.get("instancias")))
+    tipos = max(0, _int_seguro(familia.get("tipos")))
+    aninhadas = max(0, _int_seguro(familia.get("aninhadas")))
+    peso = faces * max(1, instancias) + tipos * 10 + aninhadas * 50
+    flags = []
+    if instancias == 0:
+        flags.append(u"sem instâncias colocadas")
+    if faces >= 1000:
+        flags.append(u"geometria muito detalhada")
+    elif faces >= 300:
+        flags.append(u"geometria detalhada")
+    if instancias >= 100:
+        flags.append(u"muitas instâncias")
+    if tipos >= 20:
+        flags.append(u"muitos tipos")
+    if aninhadas:
+        flags.append(u"famílias aninhadas")
+    if familia.get("geometria_amostrada") and faces == 0:
+        flags.append(u"sem faces amostradas (símbolo 2D/RPC ou vazio)")
+    if familia.get("geometria_truncada"):
+        flags.append(u"geometria truncada na amostragem")
+    if not familia.get("geometria_amostrada"):
+        flags.append(u"geometria não amostrada")
+    return peso, flags
+
+
+def rankear_familias_pesadas(familias, limite=LIMITE_FAMILIAS_RANKING):
+    """Top N famílias por peso estimado, com posição e sinalizações."""
+    ranking = []
+    for fam in (familias or []):
+        if not isinstance(fam, dict):
+            continue
+        item = {
+            "id": _int_seguro(fam.get("id"), -1),
+            "nome": unicode(fam.get("nome") or u""),
+            "categoria": unicode(fam.get("categoria") or u""),
+            "instancias": max(0, _int_seguro(fam.get("instancias"))),
+            "tipos": max(0, _int_seguro(fam.get("tipos"))),
+            "faces_amostradas": max(0, _int_seguro(fam.get("faces_amostradas"))),
+            "solidos_amostrados": max(0, _int_seguro(fam.get("solidos_amostrados"))),
+            "aninhadas": max(0, _int_seguro(fam.get("aninhadas"))),
+            "geometria_amostrada": bool(fam.get("geometria_amostrada")),
+            "geometria_truncada": bool(fam.get("geometria_truncada")),
+        }
+        peso, flags = calcular_peso_familia(item)
+        item["peso_estimado"] = peso
+        item["sinalizacoes"] = flags
+        ranking.append(item)
+    ranking.sort(key=lambda f: (
+        -f["peso_estimado"], -f["faces_amostradas"], -f["instancias"],
+        -f["tipos"], f["nome"].lower()))
+    try:
+        lim = max(1, int(limite))
+    except Exception:
+        lim = LIMITE_FAMILIAS_RANKING
+    ranking = ranking[:lim]
+    for i, item in enumerate(ranking):
+        item["posicao"] = i + 1
+    return ranking
+
+
+def agrupar_avisos_repetidos(avisos, limite_grupos=LIMITE_GRUPOS_AVISOS):
+    """Agrupa avisos do Revit por definição/descrição, mais repetidos primeiro.
+
+    Entrada: dicts com ``descricao``, ``definicao_id`` (opcional),
+    ``severidade`` (opcional) e ``elementos``/``elementos_adicionais`` (IDs).
+    """
+    grupos = {}
+    total = 0
+    todos_elementos = set()
+    for aviso in (avisos or []):
+        if not isinstance(aviso, dict):
+            continue
+        total += 1
+        descricao = unicode(aviso.get("descricao") or u"").strip()
+        definicao = unicode(aviso.get("definicao_id") or u"").strip()
+        chave = definicao or descricao.lower()
+        grupo = grupos.get(chave)
+        if grupo is None:
+            grupo = {
+                "descricao": descricao,
+                "definicao_id": definicao,
+                "ocorrencias": 0,
+                "severidades": [],
+                "_elementos": set(),
+            }
+            grupos[chave] = grupo
+        grupo["ocorrencias"] += 1
+        sev = unicode(aviso.get("severidade") or u"").strip()
+        if sev and sev not in grupo["severidades"]:
+            grupo["severidades"].append(sev)
+        for campo in ("elementos", "elementos_adicionais"):
+            for eid in (aviso.get(campo) or []):
+                valor = _int_seguro(eid, -1)
+                if valor > 0:
+                    grupo["_elementos"].add(valor)
+                    todos_elementos.add(valor)
+
+    lista = []
+    for grupo in grupos.values():
+        elementos = sorted(grupo.pop("_elementos"))
+        grupo["total_elementos"] = len(elementos)
+        grupo["elementos_exemplo"] = elementos[:10]
+        grupo["repetido"] = grupo["ocorrencias"] > 1
+        lista.append(grupo)
+    lista.sort(key=lambda g: (
+        -g["ocorrencias"], -g["total_elementos"], g["descricao"].lower()))
+    try:
+        lim = max(1, int(limite_grupos))
+    except Exception:
+        lim = LIMITE_GRUPOS_AVISOS
+    return {
+        "total": total,
+        "total_grupos": len(lista),
+        "total_elementos": len(todos_elementos),
+        "grupos": lista[:lim],
+        "grupos_truncados": max(0, len(lista) - lim),
     }
 
 
@@ -452,6 +617,249 @@ def inspecionar_modelo_revit(doc, active_view=None):
     return achados
 
 
+def _nome_elemento_diag(el):
+    """Nome robusto (Element.Name.__get__ pode falhar via .Name no IronPython)."""
+    if el is None:
+        return u""
+    if Element is not None:
+        try:
+            val = Element.Name.__get__(el)
+            if val:
+                return unicode(val)
+        except Exception:
+            pass
+    try:
+        val = getattr(el, "Name", None)
+        if val:
+            return unicode(val)
+    except Exception:
+        pass
+    if BuiltInParameter is not None:
+        for bip in (BuiltInParameter.ALL_MODEL_TYPE_NAME,
+                    BuiltInParameter.SYMBOL_NAME_PARAM):
+            try:
+                par = el.get_Parameter(bip)
+                val = par.AsString() if par is not None else None
+                if val:
+                    return unicode(val)
+            except Exception:
+                pass
+    return u""
+
+
+def _contar_geometria(elemento, limite_objetos=LIMITE_OBJETOS_GEOMETRIA):
+    """Faces/sólidos da geometria de um símbolo/instância, com teto de objetos.
+
+    Somente leitura. GeometryInstance é expandida pela geometria do símbolo;
+    ao atingir o teto, marca ``truncada`` em vez de travar a inspeção.
+    """
+    resultado = {"faces": 0, "solidos": 0, "objetos": 0, "truncada": False}
+    if elemento is None or Options is None:
+        return resultado
+    try:
+        geometria = elemento.get_Geometry(Options())
+    except Exception:
+        return resultado
+    pilha = list(geometria or [])
+    while pilha:
+        if resultado["objetos"] >= limite_objetos:
+            resultado["truncada"] = True
+            break
+        objeto = pilha.pop()
+        resultado["objetos"] += 1
+        faces = getattr(objeto, "Faces", None)
+        if faces is not None:
+            try:
+                resultado["faces"] += int(faces.Size)
+                resultado["solidos"] += 1
+                continue
+            except Exception:
+                pass
+        for metodo in ("GetSymbolGeometry", "GetInstanceGeometry"):
+            fn = getattr(objeto, metodo, None)
+            if fn is None:
+                continue
+            try:
+                pilha.extend(list(fn() or []))
+            except Exception:
+                pass
+            break
+    return resultado
+
+
+def coletar_familias_pesadas(doc, limite=LIMITE_FAMILIAS_RANKING):
+    """Ranking somente leitura das famílias carregadas por peso estimado.
+
+    Instâncias/tipos contam todas as famílias; a geometria é amostrada em até
+    ``LIMITE_AMOSTRA_GEOMETRIA`` famílias (priorizando instâncias e tipos),
+    sempre de 1 símbolo (fallback: 1 instância). Devolve ranking + metadados
+    de amostragem para a UI/MCP declararem o limite.
+    """
+    vazio = {
+        "familias_pesadas": [], "total_familias": 0,
+        "geometria_amostrada_em": 0, "amostragem_parcial": False,
+        "metrica": METRICA_PESO_FAMILIAS,
+    }
+    if not HAS_REVIT or doc is None:
+        return vazio
+
+    familias = {}
+    try:
+        for fam in FilteredElementCollector(doc).OfClass(Family):
+            fid = _eid_int(fam.Id)
+            if fid <= 0:
+                continue
+            categoria = u""
+            try:
+                cat = fam.FamilyCategory
+                categoria = _nome_elemento_diag(cat) if cat is not None else u""
+            except Exception:
+                categoria = u""
+            tipos = 0
+            try:
+                tipos = int(fam.GetFamilySymbolIds().Count)
+            except Exception:
+                tipos = 0
+            familias[fid] = {
+                "id": fid, "nome": _nome_elemento_diag(fam),
+                "categoria": categoria, "instancias": 0, "tipos": tipos,
+                "faces_amostradas": 0, "solidos_amostrados": 0,
+                "aninhadas": 0, "geometria_amostrada": False,
+                "geometria_truncada": False,
+                "_simbolo": None, "_instancia": None, "_aninhadas_ids": set(),
+            }
+    except Exception:
+        return vazio
+
+    # Símbolos por família (fallback da contagem de tipos + alvo da geometria).
+    try:
+        for simbolo in FilteredElementCollector(doc).OfClass(FamilySymbol):
+            try:
+                fid = _eid_int(simbolo.Family.Id)
+            except Exception:
+                continue
+            fam = familias.get(fid)
+            if fam is None:
+                continue
+            if fam["_simbolo"] is None:
+                fam["_simbolo"] = simbolo
+    except Exception:
+        pass
+
+    # Instâncias colocadas e famílias aninhadas distintas (subcomponentes).
+    try:
+        for inst in FilteredElementCollector(doc).OfClass(
+                FamilyInstance).WhereElementIsNotElementType():
+            try:
+                fid = _eid_int(inst.Symbol.Family.Id)
+            except Exception:
+                continue
+            fam = familias.get(fid)
+            if fam is None:
+                continue
+            fam["instancias"] += 1
+            if fam["_instancia"] is None:
+                fam["_instancia"] = inst
+            try:
+                for sub_id in (inst.GetSubComponentIds() or []):
+                    sub = doc.GetElement(sub_id)
+                    if sub is not None:
+                        fam["_aninhadas_ids"].add(
+                            _eid_int(sub.Symbol.Family.Id))
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+    for fam in familias.values():
+        fam["aninhadas"] = len(fam.pop("_aninhadas_ids"))
+
+    # Amostragem de geometria com teto: prioriza uso (instâncias, tipos).
+    ordenadas = sorted(
+        familias.values(),
+        key=lambda f: (-f["instancias"], -f["tipos"], f["nome"].lower()))
+    amostradas = 0
+    for fam in ordenadas[:LIMITE_AMOSTRA_GEOMETRIA]:
+        alvo = fam["_simbolo"] if fam["_simbolo"] is not None else fam["_instancia"]
+        contagem = _contar_geometria(alvo)
+        if contagem["faces"] == 0 and fam["_instancia"] is not None \
+                and alvo is not fam["_instancia"]:
+            contagem = _contar_geometria(fam["_instancia"])
+        fam["faces_amostradas"] = contagem["faces"]
+        fam["solidos_amostrados"] = contagem["solidos"]
+        fam["geometria_truncada"] = contagem["truncada"]
+        fam["geometria_amostrada"] = alvo is not None
+        amostradas += 1
+    for fam in familias.values():
+        fam.pop("_simbolo", None)
+        fam.pop("_instancia", None)
+
+    return {
+        "familias_pesadas": rankear_familias_pesadas(
+            list(familias.values()), limite=limite),
+        "total_familias": len(familias),
+        "geometria_amostrada_em": amostradas,
+        "amostragem_parcial": len(familias) > amostradas,
+        "metrica": METRICA_PESO_FAMILIAS,
+    }
+
+
+def coletar_avisos_repetidos(doc, limite_grupos=LIMITE_GRUPOS_AVISOS):
+    """Avisos atuais do documento (``GetWarnings``) agrupados, somente leitura."""
+    if doc is None:
+        return agrupar_avisos_repetidos([], limite_grupos=limite_grupos)
+    avisos = []
+    try:
+        mensagens = doc.GetWarnings() or []
+    except Exception:
+        mensagens = []
+    for msg in mensagens:
+        descricao = u""
+        try:
+            descricao = unicode(msg.GetDescriptionText() or u"")
+        except Exception:
+            descricao = u""
+        definicao = u""
+        try:
+            definicao = unicode(msg.GetFailureDefinitionId().Guid)
+        except Exception:
+            definicao = u""
+        severidade = u""
+        try:
+            bruto = getattr(msg, "Severity", None)
+            if bruto is not None:
+                try:
+                    severidade = unicode(bruto)
+                except Exception:
+                    severidade = unicode(bruto.ToString())
+        except Exception:
+            severidade = u""
+        elementos = []
+        adicionais = []
+        try:
+            elementos = [_eid_int(eid) for eid in (msg.GetFailingElements() or [])]
+        except Exception:
+            elementos = []
+        try:
+            adicionais = [_eid_int(eid)
+                          for eid in (msg.GetAdditionalElements() or [])]
+        except Exception:
+            adicionais = []
+        avisos.append({
+            "descricao": descricao, "definicao_id": definicao,
+            "severidade": severidade, "elementos": elementos,
+            "elementos_adicionais": adicionais,
+        })
+    return agrupar_avisos_repetidos(avisos, limite_grupos=limite_grupos)
+
+
+def inspecionar_peso_e_avisos(doc):
+    """Famílias pesadas + avisos repetidos em um dict serializável."""
+    resultado = coletar_familias_pesadas(doc)
+    resultado["avisos_repetidos"] = coletar_avisos_repetidos(doc)
+    return resultado
+
+
 def selecionar_achados_no_revit(uidoc, ids):
     if not HAS_REVIT or uidoc is None or not ids:
         return 0
@@ -571,7 +979,7 @@ XAML_DIAGNOSTICO_MODELO = u"""<Window xmlns="http://schemas.microsoft.com/winfx/
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0">
                     <TextBlock Text="Diagnóstico e Limpeza Rápida do Modelo" FontSize="17" FontWeight="Bold" Foreground="#FFFFFF"/>
-                    <TextBlock Text="Localize CADs importados, ambientes sem área, vistas soltas e grupos vazios antes de limpar."
+                    <TextBlock Text="Localize CADs, ambientes sem área, vistas soltas, grupos vazios, famílias pesadas e avisos repetidos."
                                FontSize="11.5" Foreground="#94A3B8" Margin="0,2,0,0"/>
                 </StackPanel>
                 <Border Grid.Column="1" Background="#0284C7" CornerRadius="10" Padding="10,4" VerticalAlignment="Center">
@@ -603,6 +1011,22 @@ XAML_DIAGNOSTICO_MODELO = u"""<Window xmlns="http://schemas.microsoft.com/winfx/
                             <StackPanel x:Name="sp_cats"/>
                             <CheckBox x:Name="ck_incluir_links" IsChecked="False" Margin="0,10,0,0"
                                       Content="Permitir excluir CADs vinculados (cuidado)"/>
+                        </StackPanel>
+                    </Border>
+
+
+                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="FAMÍLIAS PESADAS (TOP)" Style="{StaticResource SecTitle}"/>
+                            <StackPanel x:Name="sp_familias"/>
+                            <TextBlock x:Name="tx_metrica_familias" Style="{StaticResource HintLabel}" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="AVISOS REPETIDOS" Style="{StaticResource SecTitle}"/>
+                            <StackPanel x:Name="sp_avisos"/>
                         </StackPanel>
                     </Border>
 
@@ -685,6 +1109,9 @@ class DiagnosticoModeloWindow(object):
         self._sp_cats = self.win.FindName("sp_cats")
         self._ck_links = self.win.FindName("ck_incluir_links")
         self._sp_itens = self.win.FindName("sp_itens")
+        self._sp_familias = self.win.FindName("sp_familias")
+        self._tx_metrica_familias = self.win.FindName("tx_metrica_familias")
+        self._sp_avisos = self.win.FindName("sp_avisos")
         self._tx_rodape = self.win.FindName("tx_rodape")
         self._btn_sel = self.win.FindName("btn_selecionar")
         self._btn_limpar = self.win.FindName("btn_limpar")
@@ -725,7 +1152,84 @@ class DiagnosticoModeloWindow(object):
             self._sp_cats.Children.Add(ck)
             self._checks_cat[cat] = ck
 
+        self._atualizar_peso_e_avisos()
         self._atualizar_lista()
+
+    def _adicionar_card(self, painel, titulo, detalhe):
+        bd = Border()
+        bd.Background = _brush("#F8FAFC")
+        bd.BorderBrush = _brush("#E2E8F0")
+        bd.BorderThickness = Thickness(1)
+        bd.CornerRadius = bd.CornerRadius.__class__(6)
+        bd.Padding = Thickness(8, 5, 8, 5)
+        bd.Margin = Thickness(0, 0, 0, 4)
+        sp = StackPanel()
+        tb_n = TextBlock()
+        tb_n.Text = titulo
+        tb_n.FontSize = 11.5
+        tb_n.Foreground = _brush("#0F172A")
+        tb_n.TextWrapping = TextWrapping.Wrap
+        tb_d = TextBlock()
+        tb_d.Text = detalhe
+        tb_d.FontSize = 10.5
+        tb_d.Foreground = _brush("#64748B")
+        tb_d.TextWrapping = TextWrapping.Wrap
+        sp.Children.Add(tb_n)
+        sp.Children.Add(tb_d)
+        bd.Child = sp
+        painel.Children.Add(bd)
+
+    def _atualizar_peso_e_avisos(self):
+        try:
+            dados = inspecionar_peso_e_avisos(self._doc)
+        except Exception:
+            dados = {"familias_pesadas": [], "total_familias": 0,
+                     "geometria_amostrada_em": 0, "amostragem_parcial": False,
+                     "metrica": METRICA_PESO_FAMILIAS,
+                     "avisos_repetidos": agrupar_avisos_repetidos([])}
+        self._sp_familias.Children.Clear()
+        familias = dados.get("familias_pesadas") or []
+        if not familias:
+            tb = TextBlock()
+            tb.Text = u"Nenhuma família carregada."
+            tb.Foreground = _brush("#64748B")
+            tb.FontSize = 11.5
+            self._sp_familias.Children.Add(tb)
+        for fam in familias[:8]:
+            detalhe = u"{0} · peso {1} · {2} inst. · {3} tipos · {4} faces".format(
+                fam.get("categoria") or u"sem categoria",
+                fam.get("peso_estimado"), fam.get("instancias"),
+                fam.get("tipos"), fam.get("faces_amostradas"))
+            if fam.get("sinalizacoes"):
+                detalhe += u" · " + u", ".join(fam["sinalizacoes"])
+            self._adicionar_card(
+                self._sp_familias,
+                u"{0}. {1}".format(fam.get("posicao"), fam.get("nome")),
+                detalhe)
+        metrica = unicode(dados.get("metrica") or u"")
+        if dados.get("amostragem_parcial"):
+            metrica += u" Amostragem parcial: {0} de {1} famílias.".format(
+                dados.get("geometria_amostrada_em"), dados.get("total_familias"))
+        self._tx_metrica_familias.Text = metrica
+
+        avisos = dados.get("avisos_repetidos") or {}
+        self._sp_avisos.Children.Clear()
+        grupos = avisos.get("grupos") or []
+        if not grupos:
+            tb = TextBlock()
+            tb.Text = u"Nenhum aviso no documento."
+            tb.Foreground = _brush("#64748B")
+            tb.FontSize = 11.5
+            self._sp_avisos.Children.Add(tb)
+        for grupo in grupos[:8]:
+            detalhe = u"{0}x · {1} elemento(s)".format(
+                grupo.get("ocorrencias"), grupo.get("total_elementos"))
+            if grupo.get("elementos_exemplo"):
+                detalhe += u" · IDs " + u", ".join(
+                    unicode(eid) for eid in grupo["elementos_exemplo"][:5])
+            self._adicionar_card(
+                self._sp_avisos,
+                grupo.get("descricao") or u"Aviso sem descrição", detalhe)
 
     def _atualizar_lista(self):
         cats = [c for c, ck in self._checks_cat.items() if bool(ck.IsChecked)]

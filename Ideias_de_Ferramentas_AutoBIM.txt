@@ -308,7 +308,9 @@ DEMAIS FRENTES (escopo inicial)
       vazios, com selecao dos elementos encontrados.
     - Auditoria: mostrar o lote completo, exigir confirmacao e reverter
       exclusoes que atinjam IDs fora da previa.
-    - Pendente: diagnostico de familias pesadas e avisos repetidos.
+    - Familias pesadas (ranking por peso estimado com geometria amostrada
+      e tetos declarados) e avisos repetidos (GetWarnings agrupado) na
+      janela e na consulta MCP do diagnostico, somente leitura.
 
 [x] Consultas e previas MCP adicionadas (autobim-revit)
     - Auditoria: ler os parametros HTTP do pyRevit nas consultas de
@@ -470,6 +472,12 @@ CICLO POSTERIOR COM ESCOPO PROPRIO
       na acao afastar_bolhas (sem depender da vista ativa). Validado
       no Revit 2021/2026 (projetos descartaveis, 313 testes
       aprovados). Topicos baixados das pendencias menores.
+    - Menores, lote 2 concluido: familias pesadas (ranking por peso
+      estimado com geometria amostrada e tetos declarados) e avisos
+      repetidos (GetWarnings agrupado) no diagnostico, janela e
+      consulta MCP, somente leitura. Validado no Revit 2021/2026
+      (projetos descartaveis, 117 familias, 2 avisos em 2 grupos,
+      318 testes aprovados). Topico baixado das pendencias menores.
 
 [ ] 5. Busca universal de comandos
     - Pesquisar ferramentas por nome ou finalidade, favoritos e recentes.

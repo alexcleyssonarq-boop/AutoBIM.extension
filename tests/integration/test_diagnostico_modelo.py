@@ -211,6 +211,115 @@ class TestDiagnosticoModelo(unittest.TestCase):
         ):
             self.assertTrue(dm._eh_vista_auditavel_fora_prancha(vt), vt)
 
+    def test_rankear_familias_pesadas_por_peso_estimado(self):
+        familias = [
+            {"id": 1, "nome": u"Leve repetida", "categoria": u"Mobiliário",
+             "instancias": 100, "tipos": 2, "faces_amostradas": 10,
+             "geometria_amostrada": True},
+            {"id": 2, "nome": u"Pesada sem uso", "categoria": u"Equipamentos",
+             "instancias": 0, "tipos": 1, "faces_amostradas": 2000,
+             "aninhadas": 2, "geometria_amostrada": True},
+            {"id": 3, "nome": u"Média", "categoria": u"Portas",
+             "instancias": 10, "tipos": 25, "faces_amostradas": 50,
+             "geometria_amostrada": False},
+            "lixo",
+        ]
+        ranking = dm.rankear_familias_pesadas(familias, limite=2)
+        self.assertEqual([f["id"] for f in ranking], [2, 1])
+        self.assertEqual(ranking[0]["posicao"], 1)
+        # 2000 faces x max(1, 0 inst.) + 1 tipo x 10 + 2 aninhadas x 50
+        self.assertEqual(ranking[0]["peso_estimado"], 2110)
+        self.assertIn(u"sem instâncias colocadas", ranking[0]["sinalizacoes"])
+        self.assertIn(u"geometria muito detalhada", ranking[0]["sinalizacoes"])
+        self.assertIn(u"muitas instâncias", ranking[1]["sinalizacoes"])
+        completo = dm.rankear_familias_pesadas(familias)
+        self.assertIn(u"geometria não amostrada", completo[2]["sinalizacoes"])
+        self.assertIn(u"muitos tipos", completo[2]["sinalizacoes"])
+
+    def test_agrupar_avisos_repetidos(self):
+        avisos = [
+            {"descricao": u"Elementos sobrepostos", "definicao_id": "guid-1",
+             "severidade": "Warning", "elementos": [10, 11]},
+            {"descricao": u"Elementos sobrepostos", "definicao_id": "guid-1",
+             "severidade": "Warning", "elementos": [11, 12],
+             "elementos_adicionais": [99]},
+            {"descricao": u"Ambiente não fechado", "elementos": [20]},
+            {"descricao": u"ambiente não fechado", "elementos": [21]},
+            "lixo",
+        ]
+        res = dm.agrupar_avisos_repetidos(avisos)
+        self.assertEqual(res["total"], 4)
+        self.assertEqual(res["total_grupos"], 2)
+        self.assertEqual(res["total_elementos"], 6)
+        primeiro = res["grupos"][0]
+        self.assertEqual(primeiro["ocorrencias"], 2)
+        self.assertTrue(primeiro["repetido"])
+        self.assertEqual(primeiro["total_elementos"], 4)
+        self.assertEqual(primeiro["elementos_exemplo"], [10, 11, 12, 99])
+        # Sem definicao_id, agrupa pela descricao normalizada.
+        self.assertEqual(res["grupos"][1]["ocorrencias"], 2)
+        vazio = dm.agrupar_avisos_repetidos([])
+        self.assertEqual(vazio["total"], 0)
+        self.assertEqual(vazio["grupos"], [])
+
+    def test_coletar_avisos_repetidos_com_fake_doc(self):
+        class FakeGuid(object):
+            Guid = "guid-x"
+
+        class FakeMsg(object):
+            Severity = "Warning"
+
+            def GetDescriptionText(self):
+                return u"Paredes sobrepostas"
+
+            def GetFailureDefinitionId(self):
+                return FakeGuid()
+
+            def GetFailingElements(self):
+                return [5, 6]
+
+            def GetAdditionalElements(self):
+                return []
+
+        class FakeDocAvisos(object):
+            def GetWarnings(self):
+                return [FakeMsg(), FakeMsg()]
+
+        res = dm.coletar_avisos_repetidos(FakeDocAvisos())
+        self.assertEqual(res["total"], 2)
+        self.assertEqual(res["grupos"][0]["ocorrencias"], 2)
+        self.assertEqual(res["grupos"][0]["definicao_id"], "guid-x")
+        self.assertEqual(dm.coletar_avisos_repetidos(None)["total"], 0)
+
+    def test_contar_geometria_com_teto_e_instancia(self):
+        class FakeFaces(object):
+            Size = 7
+
+        class FakeSolido(object):
+            Faces = FakeFaces()
+
+        class FakeInstanciaGeom(object):
+            def GetSymbolGeometry(self):
+                return [FakeSolido(), FakeSolido()]
+
+        class FakeElemento(object):
+            def get_Geometry(self, opts):
+                return [FakeSolido(), FakeInstanciaGeom()]
+
+        with patch.object(dm, "Options", object):
+            contagem = dm._contar_geometria(FakeElemento())
+            self.assertEqual(contagem["faces"], 21)
+            self.assertEqual(contagem["solidos"], 3)
+            self.assertFalse(contagem["truncada"])
+            truncada = dm._contar_geometria(FakeElemento(), limite_objetos=1)
+            self.assertTrue(truncada["truncada"])
+
+    def test_xaml_tem_cards_familias_e_avisos(self):
+        self.assertIn('x:Name="sp_familias"', dm.XAML_DIAGNOSTICO_MODELO)
+        self.assertIn('x:Name="sp_avisos"', dm.XAML_DIAGNOSTICO_MODELO)
+        self.assertIn(u"FAMÍLIAS PESADAS", dm.XAML_DIAGNOSTICO_MODELO)
+        self.assertIn(u"AVISOS REPETIDOS", dm.XAML_DIAGNOSTICO_MODELO)
+
     def test_estrutura_ribbon_xaml_bom_e_marcas(self):
         painel = os.path.join(TAB_DIR, "Auditoria e Visualização.panel")
         with open(os.path.join(painel, "bundle.yaml"), "r", encoding="utf-8") as fb:

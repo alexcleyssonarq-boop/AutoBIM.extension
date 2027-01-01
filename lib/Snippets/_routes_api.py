@@ -204,7 +204,7 @@ def obter_catalogo_ferramentas():
             {
                 "method": "GET",
                 "path": "/autobim/diagnostico",
-                "description": u"Diagnostico somente leitura do modelo (CADs, ambientes vazios, vistas soltas e grupos vazios).",
+                "description": u"Diagnostico somente leitura do modelo (CADs, ambientes vazios, vistas soltas, grupos vazios, familias pesadas e avisos repetidos).",
             },
             {
                 "method": "GET",
@@ -751,13 +751,24 @@ def obter_diagnostico_modelo(doc=None, diag_mod=None):
         return {"connected": True, "ok": False, "error": u"Modulo _diagnostico_modelo indisponivel."}
     achados = mod.inspecionar_modelo_revit(doc, getattr(doc, "ActiveView", None))
     resumo = mod.resumir_diagnostico(achados)
-    return {
+    resultado = {
         "connected": True,
         "ok": True,
         "title": _titulo_documento(doc),
         "resumo": resumo,
         "amostra": achados[:50],
     }
+    # Campos novos (retrocompativel): ranking de familias pesadas e avisos
+    # repetidos, somente leitura. Modulos antigos sem a funcao nao quebram.
+    inspecionar = getattr(mod, "inspecionar_peso_e_avisos", None)
+    if callable(inspecionar):
+        try:
+            peso_e_avisos = inspecionar(doc)
+        except Exception:
+            peso_e_avisos = None
+        if isinstance(peso_e_avisos, dict):
+            resultado.update(peso_e_avisos)
+    return resultado
 
 
 def obter_acabamentos_ambientes(doc=None, limite=25, clonar_mod=None, db_mod=None):

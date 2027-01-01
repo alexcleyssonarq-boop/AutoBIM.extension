@@ -232,7 +232,7 @@ def criar_servidor():
 
     @mcp.tool()
     def autobim_diagnostico_modelo():
-        """Retorna diagnostico somente leitura do modelo (CADs, ambientes vazios, vistas soltas e grupos)."""
+        """Retorna diagnostico somente leitura do modelo (CADs, ambientes vazios, vistas soltas, grupos, familias pesadas e avisos repetidos)."""
         return consultar_rota("/diagnostico")
 
     @mcp.tool()

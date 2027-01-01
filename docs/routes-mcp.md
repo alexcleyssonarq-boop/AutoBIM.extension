@@ -24,7 +24,7 @@ Esta integração expõe consultas e ações dos motores do **AutoBIM** via **py
 | `POST` | `/biblioteca/carregar` | `autobim_biblioteca_carregar` | **Recusa escrita direta**; a tool gera a prévia da ação `biblioteca_carregar` |
 | `POST` | `/produtividade/afastar-bolhas` | `autobim_afastar_bolhas` | **Recusa escrita direta**; a tool gera a prévia da ação `afastar_bolhas` |
 | `POST` | `/auditoria/resetar-graficos` | `autobim_resetar_graficos` | **Recusa escrita direta**; a tool gera a prévia da ação `resetar_graficos` |
-| `GET` | `/diagnostico` | `autobim_diagnostico_modelo` | Diagnóstico somente leitura (CADs, ambientes vazios, vistas soltas, grupos vazios) |
+| `GET` | `/diagnostico` | `autobim_diagnostico_modelo` | Diagnóstico somente leitura (CADs, ambientes vazios, vistas soltas, grupos vazios, famílias pesadas e avisos repetidos) |
 | `GET` | `/acabamentos/ambientes` | `autobim_acabamentos_ambientes` | Inspeciona acabamentos detectados por ambiente (`limite`) |
 | `GET` | `/rampas/calcular` | `autobim_calcular_rampa` | Verifica dimensões de rampa (NBR 9050:2020, Tabelas 4 e 5) |
 | `GET` | `/revestimentos/cortes-previa` | `autobim_previa_cortes_revestimento` | Prévia de pares hospedeira × revestimento/gesso pendentes |
@@ -84,6 +84,16 @@ bloqueado com motivo) e antes → depois; bloqueios preservados da UI
 (Paint/WallSweep, compartilhado/múltiplo, fixado/agrupado, tipo
 indisponível/incompatível, criar piso/forro no Revit 2021). Sem vista ativa
 confiável via MCP, vale a fase do próprio ambiente.
+A consulta `GET /diagnostico` também devolve, sem quebrar os campos
+antigos, `familias_pesadas` (top 15 por peso estimado: faces amostradas de
+1 símbolo × max(1, instâncias) + tipos × 10 + aninhadas distintas × 50;
+geometria amostrada em até 120 famílias e 2.000 objetos por família, com
+`total_familias`/`geometria_amostrada_em`/`amostragem_parcial`/`metrica`
+declarando o limite; CAD dentro da família não é verificado, pois exigiria
+abrir o `.rfa`) e `avisos_repetidos` (`GetWarnings` agrupado por definição,
+com ocorrências, total de elementos e IDs de exemplo, mais repetidos
+primeiro). Ambos somente leitura, sem ação de escrita nova.
+
 Na `limpeza_diagnostico`, a prévia lista por item os **dependentes** que o
 Revit remove junto (ex.: elementos da vista excluída, com `papel:
 "dependente"` e `pai_id`) e o resumo traz `total_dependentes`; a execução
