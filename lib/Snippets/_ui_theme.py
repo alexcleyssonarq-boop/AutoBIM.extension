@@ -64,7 +64,8 @@ COR_HEADER = u"#0F172A"
 COR_SUBHEADER = u"#94A3B8"
 COR_DESTAQUE = u"#0284C7"
 COR_DESTAQUE_SUAVE = u"#F0F9FF"
-COR_FUNDO = u"#F8FAFC"
+COR_FUNDO = u"#EAF0F6"
+COR_CABECALHO_CLARO = u"#F1F5F9"
 COR_CARD = u"#FFFFFF"
 COR_BORDA = u"#E2E8F0"
 COR_BORDA_CTRL = u"#CBD5E1"
@@ -154,7 +155,7 @@ def aplicar_fonte_janela(win):
 # Recursos opcionais para migrar cada janela sem alterar as demais.
 XAML_OPCAO_C = u"""
     <Style x:Key="CabecalhoClaro" TargetType="Border">
-        <Setter Property="Background" Value="#F8FAFC"/>
+        <Setter Property="Background" Value="__FUNDO_CABECALHO__"/>
         <Setter Property="BorderBrush" Value="#E2E8F0"/>
         <Setter Property="BorderThickness" Value="0,0,0,1"/>
         <Setter Property="Padding" Value="20,14"/>
@@ -351,12 +352,23 @@ XAML_OPCAO_C = u"""
             </Setter.Value>
         </Setter>
     </Style>
-"""
+""".replace(u"__FUNDO_CABECALHO__", COR_CABECALHO_CLARO)
+
+
+def _aplicar_fundo_janela(win):
+    from System.Windows.Controls import Border, Panel
+    fundo = _pincel(COR_FUNDO)
+    win.Background = fundo
+    raiz = win.Content
+    if isinstance(raiz, (Panel, Border)) and unicode(raiz.Background) in (
+            u"#FFFFFFFF", u"#FFF8FAFC", u"#FFF1F5F9"):
+        raiz.Background = fundo
 
 
 def aplicar_cabecalho(win, caminho_icone):
     u"""Aplica a fonte e carrega o ícone sem manter o PNG bloqueado."""
     aplicar_fonte_janela(win)
+    _aplicar_fundo_janela(win)
     if not os.path.isfile(caminho_icone):
         return
     win.img_comando.Source = _carregar_icone(caminho_icone)
@@ -412,6 +424,7 @@ def padronizar_janela(win, passos_guiados=(), caminho_icone=None):
         if pasta:
             caminho_icone = os.path.join(pasta, "icon.png")
     aplicar_fonte_janela(win)
+    _aplicar_fundo_janela(win)
     if caminho_icone and os.path.isfile(caminho_icone):
         icone.Source = _carregar_icone(caminho_icone)
         icone.Visibility = Visibility.Visible
@@ -427,7 +440,7 @@ def padronizar_janela(win, passos_guiados=(), caminho_icone=None):
             for item in [bloco] + list(_controles_visuais(bloco)):
                 if isinstance(item, TextBlock):
                     cor = unicode(item.Foreground)
-                    if cor in (u"#FFFFFFFF", u"#FFF8FAFC", u"#FF94A3B8", u"#FFCBD5E1"):
+                    if cor in (u"#FFFFFFFF", u"#FFF8FAFC", u"#FF94A3B8", u"#FFCBD5E1", u"#FFE2E8F0"):
                         item.Foreground = _pincel(COR_TEXTO_SEC)
                 if isinstance(item, Border) and unicode(item.Background) == u"#FF1E293B":
                     item.Background = _pincel(COR_FUNDO)
@@ -443,6 +456,7 @@ def padronizar_janela(win, passos_guiados=(), caminho_icone=None):
     painel.Children.Add(cab)
     painel.Children.Add(conteudo)
     raiz = Grid()
+    raiz.Background = win.Background
     raiz.Children.Add(painel)
     win.Content = raiz
     guia = GuiaPassos(win, {nome: cab.Resources[nome]

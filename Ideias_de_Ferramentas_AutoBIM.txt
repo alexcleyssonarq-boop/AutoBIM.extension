@@ -407,3 +407,8 @@ CICLO POSTERIOR COM ESCOPO PROPRIO
     - Validacao em sessoes isoladas no Revit 2021 e 2026. O SketchEditScope
       indisponivel no Revit 2021 bloqueou a verificacao de acabamentos e
       forros nessa versao. Modelo ativo preservado. 249 testes aprovados.
+
+[x] Fundo azul acinzentado e contraste da versao
+    - Fundo #EAF0F6, cabecalho #F1F5F9 e cartoes brancos. Versao e data
+      legiveis em linha propria em Sobre e Atualizacoes.
+    - Validado no Revit 2026. 252 testes aprovados.

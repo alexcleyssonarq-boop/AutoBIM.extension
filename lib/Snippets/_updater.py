@@ -471,19 +471,16 @@ XAML_UPDATER = u"""
         </Grid.RowDefinitions>
 
         <Border Grid.Row="0" Background="#0F172A" Padding="18,14">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0">
-                    <TextBlock Text="AutoBIM" FontWeight="Bold" FontSize="18" Foreground="#F8FAFC"/>
-                    <TextBlock Text="Produtividade para Revit (pyRevit · Revit 2021–2027)" FontSize="11.5" Foreground="#94A3B8" Margin="0,2,0,0"/>
-                </StackPanel>
-                <Border Grid.Column="1" Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="13" Padding="12,5" VerticalAlignment="Center" Margin="12,0,0,0">
-                    <TextBlock x:Name="lbl_ver_local" Text="Versão instalada: v1.0.0" FontSize="11" FontWeight="SemiBold" Foreground="#E2E8F0"/>
+            <StackPanel>
+                <TextBlock Text="AutoBIM" FontWeight="Bold" FontSize="18" Foreground="#0F172A"/>
+                <TextBlock Text="Produtividade para Revit (pyRevit · Revit 2021–2027)" FontSize="11.5"
+                           Foreground="#475569" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                <Border Background="#E0EDF7" BorderBrush="#CBD5E1" BorderThickness="1"
+                        CornerRadius="6" Padding="8,4" HorizontalAlignment="Left" Margin="0,6,0,0">
+                    <TextBlock x:Name="lbl_ver_local" Text="Versão instalada: v1.0.0" FontSize="11"
+                               FontWeight="SemiBold" Foreground="#1E3A56" TextWrapping="Wrap"/>
                 </Border>
-            </Grid>
+            </StackPanel>
         </Border>
 
         <StackPanel Grid.Row="1" Margin="16,12,16,8">

@@ -209,3 +209,7 @@ Sempre que projetar, revisar ou polir interfaces (WPF/XAML, previews HTML/web, c
 
 - As janelas próprias do AutoBIM usam `padronizar_janela` em `_ui_theme.py` para aplicar cabeçalho claro, ícone e botão Como usar. Configure passos específicos nos comandos longos com realces de controles. Preserve o guia durante Esc e a posição de rolagem.
 - As prévias 3D compartilhadas usam contornos pretos suavizados ao parar a câmera. Validação em sessões isoladas do Revit 2021 e 2026, com modelo ativo preservado. O Revit 2021 bloqueou a importação de `_finishes_ceilings.py` pela ausência de `SketchEditScope`. 249 testes automatizados aprovados.
+
+### Fundo das janelas e contraste
+
+- O tema compartilhado usa fundo azul acinzentado `#EAF0F6`, cabeçalho `#F1F5F9` e cartões brancos. Em Sobre e Atualizações, versão e data aparecem em linha própria com texto `#1E3A56`. Validado no Revit 2026 em Sobre e Atualizações e Gerador de Esquadrias, com modelo ativo preservado. 252 testes aprovados.
