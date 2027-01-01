@@ -480,8 +480,15 @@ def _brush(hex_cor):
 
 
 class MemorialExtratorWindow(object):
-    def __init__(self):
+    def __init__(self, doc=None):
+        self._doc = doc
+        self.ids_conferencia = []
         xaml = XAML_MEMORIAL_EXTRATOR
+        if doc is not None:
+            xaml = xaml.replace(u"Extrator de Memorial Descritivo", u"Conferência de memorial")
+            xaml = xaml.replace(
+                u"Extrai acabamentos com rastreabilidade do texto original e salva como Presets Locais para Clonar Acabamentos.",
+                u"Compare o memorial com os tipos e materiais identificados nos ambientes do modelo.")
         try:
             ff = uit.obter_font_family_xaml()
             if ff:
@@ -502,14 +509,22 @@ class MemorialExtratorWindow(object):
         self._tx_status = self.win.FindName("tx_status")
         self._btn_salvar = self.win.FindName("btn_salvar")
         self._checks = []
+        if doc is not None:
+            self.win.Title = u"AutoBIM Check — Conferência de memorial"
+            self.win.FindName("tx_rodape").Text = u"Revise os acabamentos extraídos antes de comparar."
+            self._btn_salvar.Content = u"Conferir com o modelo"
+            self._tb.Text = u""
 
         self._cb_modo.Items.Add(u"Automático (LangExtract + fallback local)")
         self._cb_modo.Items.Add(u"Extrator local offline")
-        self._cb_modo.SelectedIndex = 0
+        self._cb_modo.SelectedIndex = 0 if doc is None else 1
 
         self.win.FindName("btn_abrir_txt").Click += self._on_abrir
         self.win.FindName("btn_extrair").Click += self._on_extrair
-        self._btn_salvar.Click += self._on_salvar
+        self._btn_salvar.Click += self._on_salvar if doc is None else self._on_conferir
+        if doc is not None:
+            self._tb.TextChanged += self._invalidar_conferencia
+            self._cb_modo.SelectionChanged += self._invalidar_conferencia
         self.win.FindName("btn_cancel").Click += lambda s, e: self.win.Close()
 
     def ShowDialog(self):
@@ -581,6 +596,22 @@ class MemorialExtratorWindow(object):
 
     def _atualizar_btn(self):
         self._btn_salvar.IsEnabled = any(bool(ck.IsChecked) for ck, _ in self._checks)
+
+    def _invalidar_conferencia(self, sender, args):
+        self._checks = []
+        self._sp.Children.Clear()
+        self._btn_salvar.IsEnabled = False
+        self._tx_status.Text = u"Extraia os acabamentos do texto atualizado."
+
+    def _on_conferir(self, sender, args):
+        from Snippets import _conferencia_memorial
+        selecionadas = [rec for ck, rec in self._checks if bool(ck.IsChecked)]
+        try:
+            self.ids_conferencia = _conferencia_memorial.abrir_resultados(self._doc, selecionadas, self.win)
+            if self.ids_conferencia:
+                self.win.Close()
+        except Exception as erro:
+            forms.alert(unicode(erro), title=u"Conferência de memorial", warn_icon=True)
 
     def _on_salvar(self, sender, args):
         selecionadas = [rec for ck, rec in self._checks if bool(ck.IsChecked)]

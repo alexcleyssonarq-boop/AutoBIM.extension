@@ -470,6 +470,8 @@ XAML_DIAGNOSTICO_MODELO = u"""<Window xmlns="http://schemas.microsoft.com/winfx/
                         </StackPanel>
                     </Border>
 
+                    <Button x:Name="btn_check" Content="AutoBIM Check" Margin="0,0,0,8"
+                            Height="28" Background="#E0F2FE" BorderBrush="#0284C7" Foreground="#0C4A6E"/>
                     <Button x:Name="btn_reanalisar" Content="Reanalisar modelo" Height="28"
                             Background="#E0F2FE" BorderBrush="#0284C7" Foreground="#0C4A6E"
                             FontWeight="SemiBold" Cursor="Hand"/>
@@ -550,6 +552,7 @@ class DiagnosticoModeloWindow(object):
         self._btn_sel = self.win.FindName("btn_selecionar")
         self._btn_limpar = self.win.FindName("btn_limpar")
 
+        self.win.FindName("btn_check").Click += self._on_check
         self.win.FindName("btn_reanalisar").Click += lambda s, e: self._reanalisar()
         self._ck_links.Click += lambda s, e: self._atualizar_lista()
         self._btn_sel.Click += self._on_selecionar
@@ -557,6 +560,13 @@ class DiagnosticoModeloWindow(object):
         self.win.FindName("btn_fechar").Click += lambda s, e: self.win.Close()
 
         self._reanalisar()
+
+    def _on_check(self, sender, args):
+        from Snippets import _autobim_check_ui
+        try:
+            _autobim_check_ui.abrir(self._doc, self._uidoc, self.win)
+        except Exception as erro:
+            forms.alert(unicode(erro), title=u"AutoBIM Check", warn_icon=True)
 
     def ShowDialog(self):
         return self.win.ShowDialog()

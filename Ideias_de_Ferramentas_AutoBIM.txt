@@ -195,10 +195,7 @@ FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (71 ferramentas / 6 paineis):
     - No Revit 2026.5.10, o pyRevit reconheceu 6 paineis e 62 comandos.
       Janelas de Escadas e Guarda-Corpos e miniatura de Cacos verificadas.
       Projeto temporario fechado sem salvar.
-[ ] Testar o instalador publicado da v1.1.5 em ambiente limpo
-    - Executar o .exe em VM ou perfil Windows descartavel com Revit e
-      pyRevit. Abrir o Revit e confirmar a exibicao automatica da aba
-      AutoBIM.
+[x] Teste do instalador concluido no notebook do usuario, conforme relato.
 [x] Hotfix v1.1.6 do Modo Corte Pronto
     - Buscar as tags de ambiente da vista ativa pela categoria
       OST_RoomTags. O filtro de classe do Revit rejeita RoomTag.
@@ -417,3 +414,46 @@ CICLO POSTERIOR COM ESCOPO PROPRIO
     - Aumentar a largura inicial das janelas compactas e permitir ajuste
       manual da janela. Quadro de Acabamentos validado no Revit 2026,
       com quatro seletores legiveis. 252 testes aprovados.
+
+
+4. ROADMAP INTEGRADO — PRODUCAO ARQUITETONICA
+
+[x] 1. AutoBIM Check
+    [x] Diagnostico existente com revisao de ambientes sem area, vistas
+        fora de pranchas, CADs e grupos vazios.
+    [x] Primeira entrega do Check com criterios de portas, janelas e
+        ambientes salvos no projeto, selecao de resultados e auditoria
+        de tags em vistas escolhidas e/ou vistas em pranchas.
+    [x] Conferencia de memorial descritivo com tipos e materiais detectados
+        em pisos, revestimentos, rodapes e forros por ambiente.
+    [x] Correcoes com previa e confirmacao. Criar acabamentos ausentes
+        pelo motor de clonagem e trocar tipos de pisos e forros individuais
+        sem excluir os elementos. Revisar manualmente alvos ambiguos.
+    - 260 testes aprovados. Troca de tipo com ID preservado em projetos
+      descartaveis no Revit 2021 e 2026.
+
+[ ] 2. Modo Projeto Executivo
+    - Reunir cotas, tags, cortes, quadros, vistas e pranchas em um fluxo
+      guiado com etapas selecionaveis e revisao antes de exportar.
+
+[ ] 3. Quantitativos e orcamento
+    - Extrair quantidades por ambiente ou pavimento com rastreabilidade.
+      Permitir perdas e composicoes SINAPI importadas ou precos proprios.
+      Exportar planilha e indicar criterios, unidades e origem dos valores.
+
+[ ] 4. AutoBIM + IA
+    - Ampliar o MCP com acoes de modelagem e previa dos elementos afetados.
+      Exigir confirmacao explicita antes de qualquer alteracao.
+
+[ ] 5. Busca universal de comandos
+    - Pesquisar ferramentas por nome ou finalidade, favoritos e recentes.
+      Avaliar disponibilidade de atalho Ctrl+K no contexto do Revit.
+
+[ ] 6. Gerador de Nichos Parametricos
+    - Avaliar cortes, moldura, prateleiras e materiais com previa.
+
+[ ] 7. Catalogo Online — versionamento de familias
+    - Planejar versoes, sincronizacao e permissoes antes de distribuir
+      familias ou substituir conteudo existente.
+
+[x] Perfil do Escritorio e presets locais ja implementados.
