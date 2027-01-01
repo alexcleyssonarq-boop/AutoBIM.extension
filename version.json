@@ -1,8 +1,8 @@
 {
-    "version": "1.2.0",
+    "version": "1.2.5",
     "release_date": "2026-12-31",
     "repo_owner": "alexcleyssonarq-boop",
     "repo_name": "AutoBIM.extension",
     "branch": "main",
-    "notes": "v1.2.0: Clonar Acabamentos com Presets Locais, Portabilidade de Texturas, Paginação de Parede, Cortar Revestimento e Gesso, Gerador de Rampas (NBR 9050:2020), Extrator de Memorial Descritivo, Diagnóstico e Limpeza do Modelo e 15 ferramentas MCP (autobim-revit)."
+    "notes": "v1.2.5: Perfil do Escritório, guias interativos, janelas redimensionáveis com tema revisado, prévias 3D suavizadas e linha temporária nas cotas rápidas."
 }
