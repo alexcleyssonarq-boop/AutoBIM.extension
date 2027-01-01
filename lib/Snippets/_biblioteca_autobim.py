@@ -165,6 +165,10 @@ def inferir_metadados_rfa(caminho_rfa, pasta_raiz=GENERATED_DIR):
         origem = "esquadrias"
         categoria = u"Janelas"
         tipo_produto = u"JANELA"
+    elif low.startswith("autobim_nicho") or u"nicho" in low:
+        origem = "nichos"
+        categoria = u"Nichos"
+        tipo_produto = u"NICHO"
     else:
         regras = [
             ((u"chuveir", u"ducha"), u"Peças Hidrossanitárias", u"CHUVEIRO"),

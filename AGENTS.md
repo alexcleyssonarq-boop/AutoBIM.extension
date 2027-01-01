@@ -26,13 +26,19 @@ python -m py_compile "G:\Downloads\AutoBIM.extension\lib\Snippets\_materiais_gen
 python -m unittest discover -s "G:\Downloads\AutoBIM.extension\tests\integration" -p "test_*.py" -v
 ```
 
-**335 de 335 testes automatizados aprovados**, incluindo as regressões da auditoria de Limpeza, Memorial, Rampas, consultas MCP, corte por vazios e Paginação de Revestimento em Paredes. A validação prática da Fase 2 de Escadas e Guarda-Corpos no Revit 2021, 2023 e 2025 está concluída. Os 10 cenários passaram em cada versão. No Revit 2026.5, a validação inclui as janelas com as correções do SearchableCombo, esquadrias (`Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`), tipos de circulação, escadas `Reta`/`L`/`U`, importação de presets e aplicação à seleção.
+**342 de 342 testes automatizados aprovados**, incluindo as regressões da auditoria de Limpeza, Memorial, Rampas, consultas MCP, corte por vazios e Paginação de Revestimento em Paredes. A validação prática da Fase 2 de Escadas e Guarda-Corpos no Revit 2021, 2023 e 2025 está concluída. Os 10 cenários passaram em cada versão. No Revit 2026.5, a validação inclui as janelas com as correções do SearchableCombo, esquadrias (`Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`), tipos de circulação, escadas `Reta`/`L`/`U`, importação de presets e aplicação à seleção.
 
 As seis correções da auditoria passaram em projetos descartáveis no Revit 2021.2 e 2026.5.10 com IronPython 2.7.12. Foram verificados a proteção contra exclusão em cascata, o Memorial local com substituição confirmada, as três rotas parametrizadas com `Request` do pyRevit, o recorte com uma família de vazio real e quatro eixos alinhados em duas paredes. No Revit 2026, a modelagem criou 5, 5 e 9 pisos e patamares nos traçados reto, L e U, com topos a 160, 160 e 320 cm. A detecção de piso distinguiu um furo e mediu a cota local em um piso inclinado. No Revit 2021, foram verificadas as prévias de rampas e a indisponibilidade da modelagem por `Floor.Create`. O modelo ativo foi preservado.
 
 Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `pyrevit-stubs-26`, `langextract` (`scripts/langextract_bim.py`, skill `langextract-bim`), servidor MCP `autobim-revit` via pyRevit Routes (`lib/Snippets/_routes_api.py`, `scripts/autobim_mcp_server.py`, `docs/routes-mcp.md`) e bridge MCP `codex` (`scripts/codex_mcp_server.py`).
 
 ## Estado dos módulos (v1.2.0)
+
+### Gerador de Nichos Paramétricos — `lib/Snippets/_nichos_gen.py`, `_nichos_preview.py` e `_nichos_ui.py` (concluído)
+- Em **Modelagem → Revestimento e Rodapé → Gerador de Nichos** (`GeradorNichos.pushbutton`), gera famílias `.rfa` *wall-based* (fallback *face-based*) com parâmetros de **Instância** (`Largura`, `Altura`, `Profundidade`, espessuras de caixa/fundo, moldura e materiais), 4 presets, caixa/moldura monolíticas sem emendas (borda reta ou rebaixada), até 5 prateleiras equidistantes, fita de LED opcional, simbologia tracejada 2D em planta e integração com a **Biblioteca AutoBIM** (`origem="nichos"`).
+- `FAMILY_ALLOW_CUT_WITH_VOIDS = 1` + vazio estendido `1 mm` além da face de colocação; o corte na parede hospedeira é aplicado via `InstanceVoidCutUtils.AddInstanceVoidCut` (`aplicar_corte_nicho_hospedeira` / botão **Recortar Nichos na Vista**), garantindo compatibilidade com **Cortar Revestimento e Gesso**.
+- Interface Opção C (`XAML_OPCAO_C`, `Plus Jakarta Sans`, `GuiaPassos`, `SearchableCombo` e prévia **Elevação / Corte / Planta / 3D Interativo**).
+- Validado em projetos temporários (fechados sem salvar, `Teste AutoBIM.rvt` preservado) no **Revit 2021.1.10** e **Revit 2026.5.10** com IronPython 2.7.12: `CUT_OK=True`, volume da parede reduzido de `86.1113` para `85.5477 ft³` (`60×35×10 cm`) e para `84.5857 ft³` ao flexar na instância (`90×50×12 cm`), além da abertura e troca das 4 abas WPF.
 
 ### Criador de Materiais — `lib/Snippets/_materiais_gen.py` (concluído)
 - 34 paginações, 4 bordas de peça (reta, bisotada, quebrada, natural), 10 texturas procedurais de parede/monolítico, paleta de 20 cores de microcimento.
