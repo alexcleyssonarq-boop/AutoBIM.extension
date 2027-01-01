@@ -62,6 +62,8 @@ Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `p
 ### Biblioteca AutoBIM — `lib/Snippets/_biblioteca_autobim.py` (concluído)
 - Catálogo visual unificado com miniaturas, filtros por origem/categoria, favoritos, inserção rápida e edição das famílias geradas pelo Conversor de Blocos e Gerador de Esquadrias.
 
+- **Opção C na Biblioteca** — reaproveite os estilos do cabeçalho, da busca e das ações de cartão de `XAML_OPCAO_C`. Preserve busca, filtros, favoritos, ordenação e o slider de 168 a 255. No Revit 2021.2 e 2026.5.10, sessões isoladas validaram o foco da busca, catálogo com resultado e vazio, redimensionamento dos cartões e o guia no tamanho mínimo. O teste da interface não executa inserção ou edição de famílias.
+
 ### Overhaul Visual e Produtividade — `lib/Snippets/_ui_theme.py` e `_produtividade_v110.py` (concluído v1.1.0)
 - **Tema compartilhado (`_ui_theme.py`)**: estilos, cards, pílulas, cabeçalho `#0F172A`, destaque `#0284C7` e barra de busca aplicados em todos os 3 lotes:
   - **Lote 1**: **Gesso e Molduras** (`Tabicas (Pé Solto)`, `Cortineiros`, `Sancas`, `Rodameios`), **Revestimento, Rodapés e Soleiras/Peitoris**, **Piso por Ambiente** e **Paginação de Piso** (com cortes/plantas esquemáticos ao vivo e unidades padronizadas).
@@ -159,7 +161,7 @@ Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), audit
    - **Pacote v1.1.5 validado** — o SHA-256 do instalador baixado confere com o publicado no GitHub. Os 279 arquivos verificados após a extração correspondem à tag `v1.1.5`. Em uma sessão separada no Revit 2026.5.10, o pyRevit reconheceu 6 painéis e 62 comandos. Foram verificadas as janelas de Escadas e Guarda-Corpos e a miniatura de Cacos. O projeto temporário foi fechado sem salvar.
    - **Instalação em ambiente limpo pendente** — execute o `AutoBIM_Setup_v1.1.5.exe` em uma VM ou em um perfil Windows descartável com Revit e pyRevit. Depois abra o Revit e confirme se a aba AutoBIM aparece automaticamente.
 2. **Próximo ciclo (v1.2.1 / v1.3.0)**:
-   - **Tipografia e redesign de janelas (Opção C)** — tema compartilhado e Conversor de Blocos concluídos. O Criador de Materiais também usa a Opção C. A Biblioteca AutoBIM já tem o guia e o controle de tamanho das miniaturas. Seu redesign visual segue pendente.
+   - **Tipografia e redesign de janelas (Opção C)** — tema compartilhado e Conversor de Blocos concluídos. O Criador de Materiais também usa a Opção C. A Biblioteca AutoBIM usa o cabeçalho claro e os controles da Opção C, com guia e ajuste de tamanho das miniaturas.
    - **Linha de cota temporária ao vivo (concluída)** — Em `CotaPorLinha` e `CotarCorteLinha`, use `segundo_ponto` de `_cota_ao_vivo.py` para exibir a varredura em planta ou a medida no eixo dominante em corte. Mantenha `ShowActivated=False`, `IsHitTestVisible=False` e o retorno `HTTRANSPARENT` para preservar a seleção. Ao alterar o fluxo, rode `test_cota_ao_vivo.py`. No Revit 2021.2 e 2026.5.10, projetos temporários validaram a projeção, o zoom e a atualização durante o segundo `PickPoint` com posições simuladas, clique automatizado e Esc. A janela e o temporizador foram descartados nos dois casos.
    - **Expansão MCP (`autobim-revit`) e Perfil do Escritório**: evoluir ações de escrita seguras/prévias assistidas por IA (esquadrias, materiais, cotas, auditoria) e sincronização de padrões do escritório.
    - **Catálogo Online da Biblioteca AutoBIM**: ciclo próprio de sincronização e permissões.

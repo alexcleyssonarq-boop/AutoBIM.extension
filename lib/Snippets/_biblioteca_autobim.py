@@ -11,6 +11,8 @@ import time
 import unicodedata
 import zlib
 
+from Snippets._ui_theme import XAML_OPCAO_C, aplicar_cabecalho
+
 try:
     unicode
 except NameError:
@@ -610,68 +612,10 @@ XAML_BIBLIOTECA_AUTOBIM = u"""<Window xmlns="http://schemas.microsoft.com/winfx/
             <Setter Property="Foreground" Value="#64748B"/>
             <Setter Property="Margin" Value="0,6,0,6"/>
         </Style>
-        <Style x:Key="PrimaryCta" TargetType="Button">
-            <Setter Property="Background" Value="#0284C7"/>
-            <Setter Property="Foreground" Value="#FFFFFF"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="14,7"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="14" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="SecondaryCta" TargetType="Button">
-            <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="Foreground" Value="#0F172A"/>
-            <Setter Property="BorderBrush" Value="#CBD5E1"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="12,6"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="1" CornerRadius="14" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="DarkHeaderBtn" TargetType="Button">
-            <Setter Property="Background" Value="#1E293B"/>
-            <Setter Property="Foreground" Value="#E2E8F0"/>
-            <Setter Property="BorderBrush" Value="#334155"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="12,6"/>
-            <Setter Property="FontSize" Value="11.5"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="1" CornerRadius="14" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+""" + XAML_OPCAO_C + u"""
     </Window.Resources>
 
-    <Grid>
+    <Grid Background="#F8FAFC">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -679,25 +623,23 @@ XAML_BIBLIOTECA_AUTOBIM = u"""<Window xmlns="http://schemas.microsoft.com/winfx/
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Barra Superior AutoBIM -->
-        <Border Grid.Row="0" Background="#0F172A" Padding="18,12">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0">
-                    <TextBlock Text="Biblioteca AutoBIM" FontSize="17" FontWeight="Bold" Foreground="#F8FAFC"/>
-                    <TextBlock Text="Famílias geradas pelo Conversor de Blocos 3D e pelo Gerador de Esquadrias prontas para inserir e editar."
-                               FontSize="11.5" Foreground="#94A3B8" Margin="0,2,0,0"/>
+        <Border Grid.Row="0" x:Name="brd_cabecalho" Style="{StaticResource CabecalhoClaro}">
+            <DockPanel>
+                <Image x:Name="img_comando" Width="36" Height="36" Stretch="Uniform"
+                       VerticalAlignment="Center" Margin="0,0,14,0"/>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <Button x:Name="btn_novo_bloco" Content="Converter bloco 3D"
+                            Style="{StaticResource SecondaryCta}" Margin="0,0,8,0"/>
+                    <Button x:Name="btn_nova_esquadria" Content="Criar esquadria"
+                            Style="{StaticResource SecondaryCta}" Margin="0,0,10,0"/>
+                    <Button x:Name="btn_como_usar" Content="Como usar" Style="{StaticResource PrimaryCta}" Foreground="White"/>
                 </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="btn_como_usar" Content="Como usar" Style="{StaticResource PrimaryCta}"
-                            Foreground="White" Margin="0,0,10,0"/>
-                    <Button x:Name="btn_novo_bloco" Content="+ Converter bloco 3D" Style="{StaticResource DarkHeaderBtn}" Margin="0,0,8,0"/>
-                    <Button x:Name="btn_nova_esquadria" Content="+ Criar esquadria" Style="{StaticResource PrimaryCta}"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Biblioteca AutoBIM" Style="{StaticResource TituloCabecalhoClaro}"/>
+                    <TextBlock Text="Encontre, insira e edite as famílias do seu catálogo."
+                               Style="{StaticResource DescricaoCabecalhoClaro}"/>
                 </StackPanel>
-            </Grid>
+            </DockPanel>
         </Border>
 
         <!-- Barra de Busca, Contagem, Zoom e Ordem -->
@@ -730,7 +672,7 @@ XAML_BIBLIOTECA_AUTOBIM = u"""<Window xmlns="http://schemas.microsoft.com/winfx/
             </Grid.ColumnDefinitions>
 
             <!-- Sidebar Filtros -->
-            <Border x:Name="guia_filtros" Grid.Column="0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10">
+            <Border x:Name="guia_filtros" Grid.Column="0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="12,10">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel>
                         <TextBlock Text="COLEÇÕES" Style="{StaticResource SecTitle}" Margin="0,2,0,6"/>
@@ -760,7 +702,7 @@ XAML_BIBLIOTECA_AUTOBIM = u"""<Window xmlns="http://schemas.microsoft.com/winfx/
             <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
                 <StackPanel>
                     <WrapPanel x:Name="pnl_cards"/>
-                    <Border x:Name="brd_vazio" Visibility="Collapsed" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="30" Margin="0,12,0,0">
+                    <Border x:Name="brd_vazio" Visibility="Collapsed" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="30" Margin="0,12,0,0">
                         <StackPanel HorizontalAlignment="Center">
                             <TextBlock Text="Nenhuma família encontrada com esses filtros." FontSize="13.5" FontWeight="SemiBold" Foreground="#0F172A" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                             <TextBlock Text="Crie novas famílias com os botões acima ou limpe os filtros da barra lateral." FontSize="11.5" Foreground="#64748B" HorizontalAlignment="Center"/>
@@ -817,8 +759,9 @@ class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
     def __init__(self):
         forms.WPFWindow.__init__(self, XAML_BIBLIOTECA_AUTOBIM, literal_string=True, handle_esc=False)
         try:
-            from Snippets._ui_theme import aplicar_fonte_janela
-            aplicar_fonte_janela(self)
+            aplicar_cabecalho(self, os.path.join(
+                EXT_ROOT, "AutoBIM.tab", u"Criação e Biblioteca.panel",
+                "BibliotecaAutoBIM.pushbutton", "icon.png"))
         except Exception:
             pass
         self.acao = None
@@ -953,9 +896,9 @@ class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
 
     def _criar_btn_sidebar(self, rotulo, contagem, ativo, callback):
         btn = WpfButton()
+        btn.Style = self.FindResource("PillBtn")
         btn.Margin = WpfThickness(0, 0, 0, 3)
         btn.Padding = WpfThickness(9, 5, 9, 5)
-        btn.BorderThickness = WpfThickness(0)
         btn.Cursor = WpfCursors.Hand
         btn.HorizontalContentAlignment = WpfHAlign.Stretch
         btn.Background = SolidColorBrush(
@@ -1035,6 +978,7 @@ class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
         for tp in tipos:
             ativo_t = (self._tipo_produto.lower() == tp.lower())
             b = WpfButton()
+            b.Style = self.FindResource("PillBtn")
             b.Content = tp
             b.Margin = WpfThickness(0, 0, 5, 5)
             b.Padding = WpfThickness(8, 3, 8, 3)
@@ -1128,7 +1072,7 @@ class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
                 WpfColor.FromRgb(Byte(2), Byte(132), Byte(199)) if selecionado else WpfColor.FromRgb(Byte(226), Byte(232), Byte(240))
             )
             card.BorderThickness = WpfThickness(2 if selecionado else 1)
-            card.CornerRadius = WpfCornerRadius(10)
+            card.CornerRadius = WpfCornerRadius(8)
 
             st = WpfStackPanel()
 
@@ -1136,7 +1080,7 @@ class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
             thumb_brd = WpfBorder()
             thumb_brd.Height = h_thumb
             thumb_brd.Background = SolidColorBrush(WpfColor.FromRgb(Byte(241), Byte(245), Byte(249)))
-            thumb_brd.CornerRadius = WpfCornerRadius(7)
+            thumb_brd.CornerRadius = WpfCornerRadius(5)
             thumb_brd.Margin = WpfThickness(0, 0, 0, 8)
             thumb_brd.ClipToBounds = True
 
@@ -1159,7 +1103,9 @@ class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
 
             fav = bool(it.get("favorito", False))
             btn_fav = WpfButton()
+            btn_fav.Style = self.FindResource("PillBtn")
             btn_fav.Content = u"♥" if fav else u"♡"
+            btn_fav.ToolTip = u"Remover dos favoritos" if fav else u"Adicionar aos favoritos"
             btn_fav.Width = 24
             btn_fav.Height = 24
             btn_fav.FontSize = 13
@@ -1241,6 +1187,7 @@ class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
             g_acts.ColumnDefinitions.Add(ca1)
 
             btn_ins = WpfButton()
+            btn_ins.Style = self.FindResource("SecondaryCta")
             btn_ins.Content = u"Inserir"
             btn_ins.FontSize = 11
             btn_ins.FontWeight = WpfFontWeights.SemiBold
@@ -1249,7 +1196,6 @@ class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
             btn_ins.Cursor = WpfCursors.Hand
             btn_ins.Background = SolidColorBrush(WpfColor.FromRgb(Byte(15), Byte(23), Byte(42)))
             btn_ins.Foreground = SolidColorBrush(WpfColor.FromRgb(Byte(255), Byte(255), Byte(255)))
-            btn_ins.BorderThickness = WpfThickness(0)
             def _make_ins_cb(item_ref):
                 return lambda s, e: self._disparar_acao("inserir", item_ref)
             btn_ins.Click += _make_ins_cb(it)
@@ -1257,6 +1203,7 @@ class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
             g_acts.Children.Add(btn_ins)
 
             btn_edt = WpfButton()
+            btn_edt.Style = self.FindResource("SecondaryCta")
             btn_edt.Content = u"Editar"
             btn_edt.FontSize = 11
             btn_edt.Padding = WpfThickness(6, 5, 6, 5)

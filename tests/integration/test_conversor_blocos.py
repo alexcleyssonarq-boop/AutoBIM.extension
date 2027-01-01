@@ -111,7 +111,9 @@ class TestConversorBlocos(unittest.TestCase):
             if nome == "_biblioteca_autobim":
                 self.assertIn("def guia_catalogo(self):", codigo)
                 nomes.add("guia_catalogo")
-            if nome == "_materiais_gen":
+                slider = next(e for e in root.iter() if e.get(key) == "sl_zoom")
+                self.assertEqual((slider.get("Minimum"), slider.get("Maximum")), ("168", "255"))
+            if nome in ("_materiais_gen", "_biblioteca_autobim"):
                 controles = {e.get(key): e for e in root.iter() if e.get(key)}
                 self.assertEqual(controles["brd_cabecalho"].get("Style"), "{StaticResource CabecalhoClaro}")
                 pais = {filho: pai for pai in root.iter() for filho in pai}

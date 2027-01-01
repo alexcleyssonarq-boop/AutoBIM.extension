@@ -11,7 +11,7 @@ Conjunto com **70 ferramentas automatizadas** divididas em 6 painéis no Revit (
   - **Conversor de Blocos**: guia interativo “Como usar”, leitura de `.SKP`, `.OBJ`, `.STL`, `.3DM` e `.GLB` com prévia 3D/Planta/Frente ajustada ao tamanho da janela, edição de partes e cores PBR (50–240), rotação nos 3 eixos, hospedagem livre/tampo/parede/forro/face, simplificação de malha, conversão em lote e geração de `.rfa` suave (`DirectShape`) com planta 2D limpa, arcos de porta e conectores hidráulicos;
   - **Furar Bancada**: corte automático de tampos, pisos e paredes em 1 clique com o vazio da peça;
   - **Exportar Texturas** e **Religar Texturas** transferem as imagens dos materiais entre computadores com prévia antes de religar.
-  - **Biblioteca AutoBIM**: catálogo visual unificado com miniaturas, filtros, favoritos, inserção rápida e edição das famílias geradas.
+  - **Biblioteca AutoBIM**: catálogo visual com miniaturas redimensionáveis, filtros, favoritos, inserção rápida e edição das famílias geradas.
 - **Cotas Automáticas (10)**: Cota por Linha com prévia ao vivo, Cotar por Ambiente, Cotar Paredes Selecionadas, Cotar Parede e Aberturas, **Cotar Luminárias** (eixos X/Y referenciados às paredes) e menu *Cotas em Corte* com diagrama visual (Cota Automática no Corte em 1 clique na vertical, Cotar Seleção no Corte levando alturas para fora do desenho, Cota Rápida no Corte com prévia do eixo dominante, Pé-Direito por Ambiente/Vão com suporte a telhado/madeiramento e Cotas de Esquadrias).
 - **Documentação (17)** *(reorganizado em 6 botões com menus suspensos)*:
   - **Tag Automática** em Lote;

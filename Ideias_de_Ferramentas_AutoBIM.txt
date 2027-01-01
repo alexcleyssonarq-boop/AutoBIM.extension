@@ -380,7 +380,12 @@ REDESIGN DAS JANELAS — OPCAO C
       galerias, tamanho minimo, abertura e fechamento dos guias, material
       monolitico e Biblioteca com resultado e com lista vazia.
     - Modelo ativo preservado. 247 de 247 testes automatizados aprovados.
-[ ] Aplicar o tema a Biblioteca AutoBIM e preservar o ajuste das miniaturas.
+[x] Aplicar o tema a Biblioteca AutoBIM
+    - Cabecalho claro com icone transparente, foco azul na busca e
+      cartoes com cantos suaves. Slider de tamanho preservado.
+    - Interface validada no Revit 2021.2 e 2026.5.10 com busca, lista
+      vazia, redimensionamento dos cartoes e guia. Modelo ativo preservado.
+    - 247 de 247 testes automatizados aprovados.
 
 CICLO POSTERIOR COM ESCOPO PROPRIO
 
