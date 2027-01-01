@@ -4,7 +4,7 @@
 ===========================================================================
 
 RESUMO ATUAL:
-  - 70 ferramentas organizadas em 6 paineis (Revit 2021-2027).
+  - 71 ferramentas organizadas em 6 paineis (Revit 2021-2027).
   - Identidade visual AutoBIM (#0F172A / #0284C7 / cards #FFFFFF) com
     fonte embutida Plus Jakarta Sans (Regular, Medium, SemiBold, Bold) e previas 2D/3D
     ao vivo em WPF (_ui_theme.py / _viewport3d_wpf.py).
@@ -13,7 +13,7 @@ RESUMO ATUAL:
   - 247 de 247 testes automatizados de integracao aprovados.
 
 
-FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (70 ferramentas / 6 paineis):
+FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (71 ferramentas / 6 paineis):
 ---------------------------------------------------------------------------
 [Painel: AutoBIM]
   1. Sobre e Atualizacoes (_updater.py)
@@ -252,11 +252,6 @@ ENTREGAS PRIORITARIAS (em ordem)
       O controle com um nicho isolado manteve zero aberturas na face
       oposta. Projetos temporarios fechados sem salvar.
 
-[ ] 3. Caimento Automatico em Areas Molhadas (SlabShape)
-    - Comecar por um piso de acabamento independente, um ralo pontual
-      e previa das cotas antes de aplicar.
-    - Tratar ralo linear e rebaixo da laje em etapas posteriores.
-
 DEMAIS FRENTES (escopo inicial)
 
 [x] Portabilidade de Texturas
@@ -276,9 +271,13 @@ DEMAIS FRENTES (escopo inicial)
     - Validado no Revit 2026.5.10 com uma receita salva em um projeto
       descartavel e aplicada em outro. 198 testes aprovados.
 
-[ ] Ampliar o Perfil do Escritorio
-    - Usar os presets locais como primeiro conteudo do perfil e ampliar
-      a exportacao e a importacao para outras preferencias locais.
+[x] Ampliar o Perfil do Escritorio
+    - Exportar presets de acabamento e preferencias locais pelo painel AutoBIM.
+    - Importar com previa de itens novos, identicos e conflitos. Preservar
+      os valores locais por padrao e confirmar antes de substituir.
+    - Revit 2021 e 2026 validaram o guia, a exportacao, a previa e as duas
+      formas de importacao com pastas temporarias. Modelo ativo preservado.
+    - 252 testes automatizados aprovados.
 
 [x] Cortar Revestimento / Gesso em Aberturas e Nichos
     - Unir as paredes sobrepostas para recortar portas e janelas.

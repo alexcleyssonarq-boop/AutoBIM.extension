@@ -36,7 +36,7 @@ def _arquivo(nome):
     return hashlib.sha256(_nome(nome).lower().encode("utf-8")).hexdigest() + ".json"
 
 
-def _preparar(receita, nome):
+def validar_receita(receita, nome):
     if not isinstance(receita, dict) or receita.get("schema_version") != receitas.SCHEMA_VERSION:
         raise ValueError(u"Formato de receita incompatível com esta versão do AutoBIM.")
     for categoria in receitas.CATEGORIAS:
@@ -58,7 +58,7 @@ def _ler(caminho):
     nome = _nome(meta.get("nome") if isinstance(meta, dict) else None)
     if os.path.basename(caminho) != _arquivo(nome):
         raise ValueError(u"O nome do preset diverge do cadastro.")
-    return _preparar(dados, nome)
+    return validar_receita(dados, nome)
 
 
 def listar_presets(pasta=None, avisos=None):
@@ -83,7 +83,7 @@ def carregar_preset(nome, pasta=None):
 
 
 def salvar_preset(nome, receita, substituir=False, pasta=None):
-    rec = _preparar(receita, nome)
+    rec = validar_receita(receita, nome)
     pasta = pasta or pasta_presets()
     destino = os.path.join(pasta, _arquivo(nome))
     if not os.path.isdir(pasta):

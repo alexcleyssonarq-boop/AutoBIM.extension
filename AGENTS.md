@@ -144,7 +144,7 @@ Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `p
 - Ao alterar rotas, rode `tests/integration/test_routes_mcp.py`. As 4 funções foram validadas no Revit 2026.5.10 (`Teste AutoBIM.rvt`, somente leitura no IronPython 2.7.12).
 
 ### Outros
-Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), auditoria/visualização (colorir, conflitos, modo fantasma, section box 3D), paredes, pisos por ambiente, forros e telhados. Painéis e pulldowns padronizados sem `&` (usando `e`). O repositório reúne **70 ferramentas** em 6 painéis (painel `Modelagem` consolidado em 7 itens).
+Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), auditoria/visualização (colorir, conflitos, modo fantasma, section box 3D), paredes, pisos por ambiente, forros e telhados. Painéis e pulldowns padronizados sem `&` (usando `e`). O repositório reúne **71 ferramentas** em 6 painéis (painel `Modelagem` consolidado em 7 itens).
 
 ## Roadmap acordado (v1.1.5 / v1.2.0)
 
@@ -164,7 +164,8 @@ Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), audit
 2. **Próximo ciclo (v1.2.1 / v1.3.0)**:
    - **Tipografia e redesign de janelas (Opção C)** — tema compartilhado e Conversor de Blocos concluídos. O Criador de Materiais também usa a Opção C. A Biblioteca AutoBIM usa o cabeçalho claro e os controles da Opção C, com guia e ajuste de tamanho das miniaturas.
    - **Linha de cota temporária ao vivo (concluída)** — Em `CotaPorLinha` e `CotarCorteLinha`, use `segundo_ponto` de `_cota_ao_vivo.py` para exibir a varredura em planta ou a medida no eixo dominante em corte. Mantenha `ShowActivated=False`, `IsHitTestVisible=False` e o retorno `HTTRANSPARENT` para preservar a seleção. Ao alterar o fluxo, rode `test_cota_ao_vivo.py`. No Revit 2021.2 e 2026.5.10, projetos temporários validaram a projeção, o zoom e a atualização durante o segundo `PickPoint` com posições simuladas, clique automatizado e Esc. A janela e o temporizador foram descartados nos dois casos.
-   - **Expansão MCP (`autobim-revit`) e Perfil do Escritório**: evoluir ações de escrita seguras/prévias assistidas por IA (esquadrias, materiais, cotas, auditoria) e sincronização de padrões do escritório.
+   - **Expansão MCP (`autobim-revit`)**: evoluir ações de escrita seguras e prévias assistidas por IA.
+   - **Perfil do Escritório (concluído)** — exporta presets de acabamento e preferências locais em JSON versionado. O importador valida os destinos, mostra a prévia e preserva os conflitos por padrão. A substituição exige escolha explícita e confirmação. Use `test_perfil_escritorio.py` ao alterar o fluxo. No Revit 2021 e 2026, sessões isoladas validaram o guia, a exportação e as duas formas de importação em pastas temporárias. 252 testes aprovados.
    - **Catálogo Online da Biblioteca AutoBIM**: ciclo próprio de sincronização e permissões.
    - **Instalação em ambiente limpo**: validar o instalador `.exe` em VM/perfil Windows descartável com Revit e pyRevit.
 
