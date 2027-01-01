@@ -217,3 +217,19 @@ class GuiaPassos(object):
             scroll.ScrollToVerticalOffset(offset)
         if self._foco is not None:
             self._foco.Focus()
+
+
+def conectar_guia(janela, obter_passos):
+    u"""Conecta o botão de ajuda. A janela deve usar handle_esc=False."""
+    from System.Windows.Input import Key
+
+    guia = GuiaPassos(janela)
+
+    def tratar_tecla(sender, args):
+        if not guia.tecla(args) and args.Key == Key.Escape:
+            args.Handled = True
+            janela.Close()
+
+    janela.btn_como_usar.Click += lambda sender, args: guia.abrir(obter_passos())
+    janela.PreviewKeyDown += tratar_tecla
+    return guia

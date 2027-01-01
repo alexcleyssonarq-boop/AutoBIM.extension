@@ -84,6 +84,43 @@ class TestConversorBlocos(unittest.TestCase):
         self.assertTrue({"fechar", "anterior", "proximo", "pular", "realce"}.issubset(
             set(e.get(key) for e in camada.iter())))
 
+    def test_guias_das_janelas_de_criacao_e_biblioteca(self):
+        import ast
+        from pathlib import Path
+        from Snippets._ui_theme import XAML_OPCAO_C
+
+        key = "{http://schemas.microsoft.com/winfx/2006/xaml}Name"
+        for nome, constante, total in (
+            ("_biblioteca_autobim", "XAML_BIBLIOTECA_AUTOBIM", 5),
+            ("_esquadrias_gen", "XAML_ESQUADRIAS", 6),
+            ("_materiais_gen", "XAML_CRIADOR_MATERIAIS", 6),
+        ):
+            codigo = Path(LIB_DIR, "Snippets", nome + ".py").read_text(encoding="utf8")
+            arvore = ast.parse(codigo)
+            valores = {no.targets[0].id: no.value for no in arvore.body
+                       if isinstance(no, ast.Assign) and isinstance(no.targets[0], ast.Name)}
+            xaml = ast.get_source_segment(codigo, valores[constante])
+            # A constante de Materiais intercala o recurso compartilhado no XAML.
+            xaml = xaml.replace('""" + XAML_OPCAO_C + u"""', XAML_OPCAO_C)
+            root = ET.fromstring(ast.literal_eval(xaml))
+            nomes = {e.get(key) for e in root.iter()}
+            self.assertIn("btn_como_usar", nomes)
+            passos = ast.literal_eval(valores["PASSOS_GUIA"])
+            self.assertEqual(len(passos), total)
+            galeria = ast.literal_eval(valores["PASSOS_GALERIA"]) if "PASSOS_GALERIA" in valores else ()
+            if nome == "_biblioteca_autobim":
+                self.assertIn("def guia_catalogo(self):", codigo)
+                nomes.add("guia_catalogo")
+            if nome == "_materiais_gen":
+                controles = {e.get(key): e for e in root.iter() if e.get(key)}
+                self.assertEqual(controles["brd_cabecalho"].get("Style"), "{StaticResource CabecalhoClaro}")
+                pais = {filho: pai for pai in root.iter() for filho in pai}
+                self.assertTrue(pais[controles["img_comando"]].tag.endswith("}DockPanel"))
+            for inicio, fim, titulo, texto in passos + galeria:
+                self.assertIn(inicio, nomes)
+                self.assertIn(fim or inicio, nomes)
+                self.assertTrue(titulo and texto)
+
     def test_cartao_nao_cobre_o_realce_na_janela_minima(self):
         from Snippets._ui_guia import posicao_cartao
         for alvo in ((16, 86, 492, 341), (530, 75, 922, 358),
@@ -99,6 +136,9 @@ class TestConversorBlocos(unittest.TestCase):
         key = "{http://schemas.microsoft.com/winfx/2006/xaml}Name"
         controls = {e.get(key): e for e in root.iter() if e.get(key)}
         self.assertIn("img_comando", controls)
+        self.assertEqual(controls["brd_cabecalho"].get("Style"), "{StaticResource CabecalhoClaro}")
+        pais = {filho: pai for pai in root.iter() for filho in pai}
+        self.assertTrue(pais[controls["img_comando"]].tag.endswith("}DockPanel"))
         self.assertEqual(controls["cb_tipo_produto"].get("IsEditable"), "True")
         self.assertIn("PART_EditableTextBox", controls)
         self.assertIn("PART_Popup", controls)

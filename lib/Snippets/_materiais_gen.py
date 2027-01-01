@@ -27,6 +27,8 @@ import re
 import struct
 import zlib
 
+from Snippets._ui_theme import XAML_OPCAO_C
+
 try:
     import Snippets._ui_search as uis
 except Exception:
@@ -5417,6 +5419,28 @@ def gerar_png_previa_ui(
             ms_in.Dispose()
 
 
+PASSOS_GUIA = (
+    ("guia_identidade", None, u"Identifique o material",
+     u"Escolha a família e informe fabricante, modelo, cor e acabamento. Confira o nome que aparecerá no Revit."),
+    ("btn_abrir_galeria", None, u"Escolha a paginação",
+     u"Abra a galeria para visualizar e escolher um padrão. Use as opções abaixo do seletor para ajustar o padrão escolhido."),
+    ("txt_larg_cm", "txt_alt_cm", u"Informe as dimensões",
+     u"Defina largura e altura da peça e confira as medidas do rejunte. Para acabamentos monolíticos, ajuste a escala da textura na seção de paginação."),
+    ("btn_prev_imagem", "btn_prev_luz15", u"Compare as prévias",
+     u"Alterne entre imagem, hachura e iluminação. Use a fonte da cor abaixo da prévia para escolher cores, imagens ou pintar à mão."),
+    ("btn_gen_relevo", "btn_gen_normal", u"Escolha as saídas",
+     u"Configure a hachura e os mapas de textura que deseja gerar. Mais abaixo, ajuste a resolução e a pasta de saída."),
+    ("btn_exportar_pat", "btn_criar_material", u"Exporte ou crie o material",
+     u"Use Exportar .pat para a hachura ou escolha uma das ações de criação. Concluir fecha o guia."),
+)
+
+PASSOS_GALERIA = (
+    ("txt_busca_padrao", "pnl_filtros_cat", u"Encontre um padrão",
+     u"Pesquise pelo nome ou filtre pela categoria. Selecione um cartão para voltar ao formulário com o padrão escolhido."),
+    ("btn_fechar_galeria", None, u"Volte à paginação",
+     u"Use Fechar para voltar ao formulário com a seleção atual."),
+)
+
 XAML_CRIADOR_MATERIAIS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="AutoBIM - Criador de Materiais e Paginações PBR"
@@ -5434,66 +5458,7 @@ XAML_CRIADOR_MATERIAIS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2
             <Setter Property="Foreground" Value="#334155"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
-        <Style x:Key="PillBtn" TargetType="Button">
-            <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="Foreground" Value="#334155"/>
-            <Setter Property="BorderBrush" Value="#CBD5E1"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="12,5"/>
-            <Setter Property="Margin" Value="0,0,6,6"/>
-            <Setter Property="FontSize" Value="11.5"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="14" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="PrimaryCta" TargetType="Button">
-            <Setter Property="Background" Value="#0284C7"/>
-            <Setter Property="Foreground" Value="#FFFFFF"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="18,8"/>
-            <Setter Property="FontSize" Value="12.5"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="16" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="SecondaryCta" TargetType="Button">
-            <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="Foreground" Value="#0F172A"/>
-            <Setter Property="BorderBrush" Value="#CBD5E1"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="14,7"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="1" CornerRadius="16" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+""" + XAML_OPCAO_C + u"""
         <Style x:Key="LinkBtn" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="#0284C7"/>
@@ -5512,7 +5477,7 @@ XAML_CRIADOR_MATERIAIS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2
         </Style>
     </Window.Resources>
 
-    <Grid>
+    <Grid Background="#F8FAFC">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -5520,21 +5485,22 @@ XAML_CRIADOR_MATERIAIS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2
         </Grid.RowDefinitions>
 
         <!-- Barra Superior AutoBIM -->
-        <Border Grid.Row="0" Background="#0F172A" Padding="18,12">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0">
-                    <TextBlock Text="Criador de Materiais" FontSize="17" FontWeight="Bold" Foreground="#F8FAFC"/>
-                    <TextBlock Text="Cria o material de revestimento do Revit com hachura 2D e texturas PBR seamless a partir da peça, do rejunte e da paginação." FontSize="11.5" Foreground="#94A3B8" Margin="0,2,0,0"/>
+        <Border Grid.Row="0" x:Name="brd_cabecalho" Style="{StaticResource CabecalhoClaro}">
+            <DockPanel>
+                <Image x:Name="img_comando" Width="36" Height="36" Stretch="Uniform"
+                       VerticalAlignment="Center" Margin="0,0,14,0"/>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock Text="Receitas" Foreground="#475569" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="11.5"/>
+                    <ComboBox x:Name="cmb_receita_existente" Width="210" Height="30" VerticalContentAlignment="Center"/>
+                    <Button x:Name="btn_como_usar" Content="Como usar" Style="{StaticResource PrimaryCta}"
+                            Foreground="White" Margin="10,0,0,0" VerticalAlignment="Center"/>
                 </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="Receita salva:" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="11.5"/>
-                    <ComboBox x:Name="cmb_receita_existente" Width="240" Height="27" VerticalContentAlignment="Center"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Criador de Materiais" Style="{StaticResource TituloCabecalhoClaro}"/>
+                    <TextBlock Text="Crie hachuras e texturas PBR a partir da peça, do rejunte e da paginação."
+                               Style="{StaticResource DescricaoCabecalhoClaro}"/>
                 </StackPanel>
-            </Grid>
+            </DockPanel>
         </Border>
 
         <!-- Corpo Principal em 2 Colunas -->
@@ -5552,338 +5518,354 @@ XAML_CRIADOR_MATERIAIS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2
                 <ScrollViewer x:Name="scr_formulario" VerticalScrollBarVisibility="Auto" Padding="0,0,8,0">
                     <StackPanel>
 
-                        <!-- Identidade -->
-                        <Grid Margin="0,0,0,4">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="105"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="12"/>
-                                <ColumnDefinition Width="85"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Família *" Style="{StaticResource FieldLabel}" Margin="0,0,0,7"/>
-                            <ComboBox x:Name="cmb_familia" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="4" Height="28" VerticalContentAlignment="Center" Margin="0,0,0,7"/>
-
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Fabricante" Style="{StaticResource FieldLabel}" Margin="0,0,0,7"/>
-                            <TextBox x:Name="txt_fabricante" Grid.Row="1" Grid.Column="1" Height="27" VerticalContentAlignment="Center" Padding="6,0" Margin="0,0,0,7"/>
-                            <TextBlock Grid.Row="1" Grid.Column="3" Text="Modelo" Style="{StaticResource FieldLabel}" Margin="0,0,0,7"/>
-                            <TextBox x:Name="txt_modelo" Grid.Row="1" Grid.Column="4" Height="27" VerticalContentAlignment="Center" Padding="6,0" Margin="0,0,0,7"/>
-
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Nome da cor" Style="{StaticResource FieldLabel}" Margin="0,0,0,7"/>
-                            <TextBox x:Name="txt_cor_nome" Grid.Row="2" Grid.Column="1" Height="27" VerticalContentAlignment="Center" Padding="6,0" Margin="0,0,0,7"/>
-                            <TextBlock Grid.Row="2" Grid.Column="3" Text="Acabamento" Style="{StaticResource FieldLabel}" Margin="0,0,0,7"/>
-                            <ComboBox x:Name="cmb_acabamento" Grid.Row="2" Grid.Column="4" Height="27" VerticalContentAlignment="Center" Margin="0,0,0,7"/>
-
-                            <TextBlock Grid.Row="3" Grid.Column="0" Text="Nome no Revit" Style="{StaticResource FieldLabel}" FontWeight="SemiBold"/>
-                            <Grid Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="4">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBox x:Name="txt_nome_material" Grid.Column="0" Height="27" VerticalContentAlignment="Center" Padding="6,0" Background="#F1F5F9" FontWeight="SemiBold" Margin="0,0,8,0"/>
-                                <CheckBox x:Name="chk_nome_auto" Grid.Column="1" Content="Automático" IsChecked="True" VerticalAlignment="Center" FontSize="11.5"/>
-                            </Grid>
-                        </Grid>
-
-                        <Border Height="1" Background="#E2E8F0" Margin="0,10,0,2"/>
-
-                        <!-- PAGINACAO -->
-                        <TextBlock Text="PAGINAÇÃO" Style="{StaticResource SecTitle}"/>
-
-                        <!-- Seletor Visual de Padrao (abre a Galeria) + Botao Girar 90 -->
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="105"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Padrão" Style="{StaticResource FieldLabel}"/>
-                            <Button x:Name="btn_abrir_galeria" Grid.Column="1" Height="42" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" Cursor="Hand" Margin="0,0,8,0" HorizontalContentAlignment="Stretch" Padding="6,3">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Border Grid.Column="0" Width="32" Height="32" CornerRadius="4" BorderBrush="#CBD5E1" BorderThickness="1" Background="#F1EFEA" Margin="0,0,10,0">
-                                        <Image x:Name="img_padrao_atual" Stretch="UniformToFill"/>
-                                    </Border>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                        <TextBlock x:Name="lbl_padrao_atual" Text="Alinhado" FontSize="12.5" FontWeight="SemiBold" Foreground="#0F172A"/>
-                                        <TextBlock Text="Clique para escolher o padrão visualmente" FontSize="10.5" Foreground="#64748B"/>
-                                    </StackPanel>
-                                    <TextBlock Grid.Column="2" Text="▾" FontSize="14" Foreground="#475569" VerticalAlignment="Center" Margin="6,0,4,0"/>
-                                </Grid>
-                            </Button>
-                            <Button x:Name="btn_girar_90" Grid.Column="2" Content="↻ 0°" Width="54" Height="42" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" Foreground="#0F172A" FontWeight="SemiBold" Cursor="Hand" ToolTip="Girar paginação em passos de 90°"/>
-                        </Grid>
-
-                        <!-- Sub-opcoes dinamicas por padrao -->
-                        <WrapPanel x:Name="pnl_sub_alinhado" Margin="105,0,0,8">
-                            <TextBlock Text="Repetição:" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"/>
-                            <ComboBox x:Name="cmb_repeticao" Width="230" Height="26"/>
-                        </WrapPanel>
-
-                        <WrapPanel x:Name="pnl_sub_transpasse" Margin="105,0,0,8" Visibility="Collapsed">
-                            <TextBlock Text="Transpasse:" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"/>
-                            <ComboBox x:Name="cmb_transpasse_h" Width="155" Height="26" Margin="0,0,10,0"/>
-                            <CheckBox x:Name="chk_transpasse_v" Content="Vertical:" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <ComboBox x:Name="cmb_transpasse_v" Width="130" Height="26" IsEnabled="False"/>
-                        </WrapPanel>
-
-                        <WrapPanel x:Name="pnl_sub_chevron" Margin="105,0,0,8" Visibility="Collapsed">
-                            <TextBlock Text="Ângulo Chevron (15° a 75°):" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"/>
-                            <TextBox x:Name="txt_ang_chevron" Text="45" Width="60" Height="26" VerticalContentAlignment="Center" Padding="6,0"/>
-                        </WrapPanel>
-
-                        <WrapPanel x:Name="pnl_sub_hex" Margin="105,0,0,8" Visibility="Collapsed">
-                            <TextBlock Text="Orientação:" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"/>
-                            <ComboBox x:Name="cmb_orient_hex" Width="220" Height="26"/>
-                        </WrapPanel>
-
-                        <WrapPanel x:Name="pnl_sub_madeira" Margin="105,0,0,8" Visibility="Collapsed">
-                            <TextBlock Text="Comp. mín. / Barrote (cm):" Style="{StaticResource FieldLabel}" Margin="0,0,6,0"/>
-                            <TextBox x:Name="txt_comp_min_cm" Text="45" Width="58" Height="26" VerticalContentAlignment="Center" Padding="6,0" Margin="0,0,12,0"/>
-                            <TextBlock Text="Transpasse mín. (cm):" Style="{StaticResource FieldLabel}" Margin="0,0,6,0"/>
-                            <TextBox x:Name="txt_transp_min_cm" Text="20" Width="55" Height="26" VerticalContentAlignment="Center" Padding="6,0"/>
-                        </WrapPanel>
-
-                        <!-- Sub-opcoes para Pintura, Texturas de Parede (10 efeitos) e Cimento Queimado / Monolitico -->
-                        <StackPanel x:Name="pnl_sub_solido_efeito" Margin="0,2,0,8" Visibility="Collapsed">
-                            <Grid Margin="0,0,0,6">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="105"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Efeito textura" Style="{StaticResource FieldLabel}"/>
-                                <ComboBox x:Name="cmb_efeito_parede" Grid.Column="1" Height="27" VerticalContentAlignment="Center"/>
-                            </Grid>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="105"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="16"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Escala repet." Style="{StaticResource FieldLabel}"/>
-                                <Border Grid.Column="1" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="6,2">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBox x:Name="txt_escala_parede_cm" Text="100" Width="52" BorderThickness="0" VerticalContentAlignment="Center" FontSize="12.5"/>
-                                        <TextBlock Text="cm" Foreground="#94A3B8" VerticalAlignment="Center" FontSize="11"/>
-                                    </StackPanel>
-                                </Border>
-                                <TextBlock Grid.Column="3" Text="Paleta Cimento:" Style="{StaticResource FieldLabel}" Margin="0,0,6,0"/>
-                                <ComboBox x:Name="cmb_paleta_cimento" Grid.Column="4" Height="27" VerticalContentAlignment="Center"/>
-                            </Grid>
-                        </StackPanel>
-
-                        <!-- Peca e Rejunte -->
-                        <StackPanel x:Name="grd_medidas_peca">
-                            <Grid Margin="0,0,0,4">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="105"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Peça" Style="{StaticResource FieldLabel}"/>
-                                <StackPanel Grid.Column="1">
-                                    <WrapPanel>
-                                        <Border Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="6,2" Margin="0,0,6,0">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBox x:Name="txt_larg_cm" Text="60" Width="54" BorderThickness="0" VerticalContentAlignment="Center" FontSize="12.5"/>
-                                                <TextBlock Text="cm" Foreground="#94A3B8" VerticalAlignment="Center" FontSize="11"/>
-                                            </StackPanel>
-                                        </Border>
-                                        <TextBlock Text="×" Foreground="#64748B" VerticalAlignment="Center" Margin="2,0,8,0"/>
-                                        <Border Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="6,2">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBox x:Name="txt_alt_cm" Text="60" Width="54" BorderThickness="0" VerticalContentAlignment="Center" FontSize="12.5"/>
-                                                <TextBlock Text="cm" Foreground="#94A3B8" VerticalAlignment="Center" FontSize="11"/>
-                                            </StackPanel>
-                                        </Border>
-                                    </WrapPanel>
-
-                                    <!-- Aviso inteligente de ajuste automatico ao trocar padrao -->
-                                    <StackPanel x:Name="pnl_banner_preset" Margin="0,5,0,2" Visibility="Collapsed">
-                                        <TextBlock x:Name="lbl_preset_msg" Text="" FontSize="11" Foreground="#475569" TextWrapping="Wrap"/>
-                                        <Button x:Name="btn_voltar_peca" Content="Voltar à peça anterior" Style="{StaticResource LinkBtn}" Margin="0,2,0,0"/>
-                                    </StackPanel>
-
-                                    <!-- Medida nominal vs real -->
-                                    <StackPanel Orientation="Horizontal" Margin="0,4,0,4">
-                                        <TextBlock x:Name="lbl_peca_real_info" Text="Peça real: 60 × 60 cm" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                        <Button x:Name="btn_toggle_peca_real" Content="Descontar rejunte (medida nominal)" Style="{StaticResource LinkBtn}"/>
-                                    </StackPanel>
-                                </StackPanel>
-                            </Grid>
-
-                            <Grid Margin="0,2,0,6">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="105"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Rejunte" Style="{StaticResource FieldLabel}"/>
-                                <WrapPanel Grid.Column="1">
-                                    <Border Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="6,2" Margin="0,0,6,0">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBox x:Name="txt_junta_h_mm" Text="3" Width="46" BorderThickness="0" VerticalContentAlignment="Center" FontSize="12.5"/>
-                                            <TextBlock Text="mm" Foreground="#94A3B8" VerticalAlignment="Center" FontSize="11"/>
-                                        </StackPanel>
-                                    </Border>
-                                    <Button x:Name="btn_travar_juntas" Content="H = V" Height="27" Padding="10,0" Background="#E0F2FE" Foreground="#0369A1" BorderBrush="#7DD3FC" BorderThickness="1" FontSize="11" FontWeight="SemiBold" Cursor="Hand" Margin="0,0,6,0" ToolTip="Clique para destravar juntas horizontal e vertical independentes"/>
-                                    <Border x:Name="brd_junta_v" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="6,2" Visibility="Collapsed">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="V:" Foreground="#64748B" VerticalAlignment="Center" FontSize="11" Margin="0,0,4,0"/>
-                                            <TextBox x:Name="txt_junta_v_mm" Text="3" Width="42" BorderThickness="0" VerticalContentAlignment="Center" FontSize="12.5"/>
-                                            <TextBlock Text="mm" Foreground="#94A3B8" VerticalAlignment="Center" FontSize="11"/>
-                                        </StackPanel>
-                                    </Border>
-                                </WrapPanel>
-                            </Grid>
-
-                            <Border x:Name="brd_aviso_encaixe" Background="#FEF3C7" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="105,2,0,6" Visibility="Collapsed">
-                                <TextBlock x:Name="lbl_aviso_encaixe" Text="" Foreground="#92400E" FontSize="11" TextWrapping="Wrap"/>
-                            </Border>
-                        </StackPanel>
-
-                        <!-- AJUSTES FINOS (Recolhivel para manter tela principal limpa) -->
-                        <Expander x:Name="exp_ajustes_finos" Header="AJUSTES FINOS (Borda, Relevo, Padrão PBR e Camada do Elemento)" IsExpanded="False" Margin="0,6,0,6" FontSize="11.5" FontWeight="SemiBold" Foreground="#0369A1" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" Padding="10,8">
-                            <StackPanel Margin="0,6,0,0" TextElement.FontWeight="Normal" TextElement.Foreground="#1E293B">
-                                <WrapPanel Margin="0,2,0,6">
-                                    <TextBlock Text="Borda:" Width="105" Style="{StaticResource FieldLabel}"/>
-                                    <ComboBox x:Name="cmb_borda" Width="155" Height="24" Margin="0,0,14,0"/>
-                                    <TextBlock Text="Relevo (0 a 1):" Style="{StaticResource FieldLabel}" Margin="0,0,6,0"/>
-                                    <TextBox x:Name="txt_relevo" Text="0,5" Width="48" Height="24" VerticalContentAlignment="Center" Padding="4,0"/>
-                                </WrapPanel>
-
-                                <WrapPanel Margin="0,0,0,6">
-                                    <CheckBox x:Name="chk_clamp_pbr" Content="Correção física PBR (RGB 50–240)" IsChecked="True" VerticalAlignment="Center" Margin="105,0,0,0"/>
-                                </WrapPanel>
-
-                                <Grid Margin="0,0,0,6">
+                        <Border x:Name="guia_identidade" Background="White" BorderBrush="#E2E8F0" BorderThickness="1"
+                                CornerRadius="8" Padding="14,12" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="IDENTIFICAÇÃO" Style="{StaticResource SecTitle}"/>
+                                <!-- Identidade -->
+                                <Grid Margin="0,0,0,4">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="105"/>
                                         <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="12"/>
+                                        <ColumnDefinition Width="85"/>
+                                        <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="Se não fechar:" Style="{StaticResource FieldLabel}"/>
-                                    <ComboBox x:Name="cmb_modo_nao_fecha" Grid.Column="1" Height="24"/>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Família *" Style="{StaticResource FieldLabel}" Margin="0,0,0,7"/>
+                                    <ComboBox x:Name="cmb_familia" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="4" Height="28" VerticalContentAlignment="Center" Margin="0,0,0,7"/>
+
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Fabricante" Style="{StaticResource FieldLabel}" Margin="0,0,0,7"/>
+                                    <TextBox x:Name="txt_fabricante" Grid.Row="1" Grid.Column="1" Height="27" VerticalContentAlignment="Center" Padding="6,0" Margin="0,0,0,7"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="3" Text="Modelo" Style="{StaticResource FieldLabel}" Margin="0,0,0,7"/>
+                                    <TextBox x:Name="txt_modelo" Grid.Row="1" Grid.Column="4" Height="27" VerticalContentAlignment="Center" Padding="6,0" Margin="0,0,0,7"/>
+
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Nome da cor" Style="{StaticResource FieldLabel}" Margin="0,0,0,7"/>
+                                    <TextBox x:Name="txt_cor_nome" Grid.Row="2" Grid.Column="1" Height="27" VerticalContentAlignment="Center" Padding="6,0" Margin="0,0,0,7"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="3" Text="Acabamento" Style="{StaticResource FieldLabel}" Margin="0,0,0,7"/>
+                                    <ComboBox x:Name="cmb_acabamento" Grid.Row="2" Grid.Column="4" Height="27" VerticalContentAlignment="Center" Margin="0,0,0,7"/>
+
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Nome no Revit" Style="{StaticResource FieldLabel}" FontWeight="SemiBold"/>
+                                    <Grid Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="txt_nome_material" Grid.Column="0" Height="27" VerticalContentAlignment="Center" Padding="6,0" Background="#F1F5F9" FontWeight="SemiBold" Margin="0,0,8,0"/>
+                                        <CheckBox x:Name="chk_nome_auto" Grid.Column="1" Content="Automático" IsChecked="True" VerticalAlignment="Center" FontSize="11.5"/>
+                                    </Grid>
                                 </Grid>
 
+                                <Border Height="1" Background="#E2E8F0" Margin="0,10,0,2"/>
+
+                            </StackPanel>
+                        </Border>
+                        <Border Background="White" BorderBrush="#E2E8F0" BorderThickness="1"
+                                CornerRadius="8" Padding="14,12" Margin="0,0,0,10">
+                            <StackPanel>
+                                <!-- PAGINACAO -->
+                                <TextBlock Text="PAGINAÇÃO" Style="{StaticResource SecTitle}"/>
+
+                                <!-- Seletor Visual de Padrao (abre a Galeria) + Botao Girar 90 -->
                                 <Grid Margin="0,0,0,8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="105"/>
                                         <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="Hachura 2D:" Style="{StaticResource FieldLabel}"/>
+                                    <TextBlock Grid.Column="0" Text="Padrão" Style="{StaticResource FieldLabel}"/>
+                                    <Button x:Name="btn_abrir_galeria" Grid.Column="1" Height="42" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" Cursor="Hand" Margin="0,0,8,0" HorizontalContentAlignment="Stretch" Padding="6,3">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Width="32" Height="32" CornerRadius="4" BorderBrush="#CBD5E1" BorderThickness="1" Background="#F1EFEA" Margin="0,0,10,0">
+                                                <Image x:Name="img_padrao_atual" Stretch="UniformToFill"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                <TextBlock x:Name="lbl_padrao_atual" Text="Alinhado" FontSize="12.5" FontWeight="SemiBold" Foreground="#0F172A"/>
+                                                <TextBlock Text="Abrir galeriamente" FontSize="10.5" Foreground="#64748B"/>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Text="▾" FontSize="14" Foreground="#475569" VerticalAlignment="Center" Margin="6,0,4,0"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button x:Name="btn_girar_90" Grid.Column="2" Content="↻ 0°" Width="54" Height="42" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" Foreground="#0F172A" FontWeight="SemiBold" Cursor="Hand" ToolTip="Girar paginação em passos de 90°"/>
+                                </Grid>
+
+                                <!-- Sub-opcoes dinamicas por padrao -->
+                                <WrapPanel x:Name="pnl_sub_alinhado" Margin="105,0,0,8">
+                                    <TextBlock Text="Repetição:" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"/>
+                                    <ComboBox x:Name="cmb_repeticao" Width="230" Height="26"/>
+                                </WrapPanel>
+
+                                <WrapPanel x:Name="pnl_sub_transpasse" Margin="105,0,0,8" Visibility="Collapsed">
+                                    <TextBlock Text="Transpasse:" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"/>
+                                    <ComboBox x:Name="cmb_transpasse_h" Width="155" Height="26" Margin="0,0,10,0"/>
+                                    <CheckBox x:Name="chk_transpasse_v" Content="Vertical:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <ComboBox x:Name="cmb_transpasse_v" Width="130" Height="26" IsEnabled="False"/>
+                                </WrapPanel>
+
+                                <WrapPanel x:Name="pnl_sub_chevron" Margin="105,0,0,8" Visibility="Collapsed">
+                                    <TextBlock Text="Ângulo Chevron (15° a 75°):" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"/>
+                                    <TextBox x:Name="txt_ang_chevron" Text="45" Width="60" Height="26" VerticalContentAlignment="Center" Padding="6,0"/>
+                                </WrapPanel>
+
+                                <WrapPanel x:Name="pnl_sub_hex" Margin="105,0,0,8" Visibility="Collapsed">
+                                    <TextBlock Text="Orientação:" Style="{StaticResource FieldLabel}" Margin="0,0,8,0"/>
+                                    <ComboBox x:Name="cmb_orient_hex" Width="220" Height="26"/>
+                                </WrapPanel>
+
+                                <WrapPanel x:Name="pnl_sub_madeira" Margin="105,0,0,8" Visibility="Collapsed">
+                                    <TextBlock Text="Comp. mín. / Barrote (cm):" Style="{StaticResource FieldLabel}" Margin="0,0,6,0"/>
+                                    <TextBox x:Name="txt_comp_min_cm" Text="45" Width="58" Height="26" VerticalContentAlignment="Center" Padding="6,0" Margin="0,0,12,0"/>
+                                    <TextBlock Text="Transpasse mín. (cm):" Style="{StaticResource FieldLabel}" Margin="0,0,6,0"/>
+                                    <TextBox x:Name="txt_transp_min_cm" Text="20" Width="55" Height="26" VerticalContentAlignment="Center" Padding="6,0"/>
+                                </WrapPanel>
+
+                                <!-- Sub-opcoes para Pintura, Texturas de Parede (10 efeitos) e Cimento Queimado / Monolitico -->
+                                <StackPanel x:Name="pnl_sub_solido_efeito" Margin="0,2,0,8" Visibility="Collapsed">
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="105"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Efeito textura" Style="{StaticResource FieldLabel}"/>
+                                        <ComboBox x:Name="cmb_efeito_parede" Grid.Column="1" Height="27" VerticalContentAlignment="Center"/>
+                                    </Grid>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="105"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="16"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Escala repet." Style="{StaticResource FieldLabel}"/>
+                                        <Border Grid.Column="1" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="6,2">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBox x:Name="txt_escala_parede_cm" Text="100" Width="52" Style="{x:Null}" BorderThickness="0" VerticalContentAlignment="Center" FontSize="12.5"/>
+                                                <TextBlock Text="cm" Foreground="#94A3B8" VerticalAlignment="Center" FontSize="11"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <TextBlock Grid.Column="3" Text="Paleta Cimento:" Style="{StaticResource FieldLabel}" Margin="0,0,6,0"/>
+                                        <ComboBox x:Name="cmb_paleta_cimento" Grid.Column="4" Height="27" VerticalContentAlignment="Center"/>
+                                    </Grid>
+                                </StackPanel>
+
+                                <!-- Peca e Rejunte -->
+                                <StackPanel x:Name="grd_medidas_peca">
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="105"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Peça" Style="{StaticResource FieldLabel}"/>
+                                        <StackPanel Grid.Column="1">
+                                            <WrapPanel>
+                                                <Border Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="6,2" Margin="0,0,6,0">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBox x:Name="txt_larg_cm" Text="60" Width="54" Style="{x:Null}" BorderThickness="0" VerticalContentAlignment="Center" FontSize="12.5"/>
+                                                        <TextBlock Text="cm" Foreground="#94A3B8" VerticalAlignment="Center" FontSize="11"/>
+                                                    </StackPanel>
+                                                </Border>
+                                                <TextBlock Text="×" Foreground="#64748B" VerticalAlignment="Center" Margin="2,0,8,0"/>
+                                                <Border Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="6,2">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBox x:Name="txt_alt_cm" Text="60" Width="54" Style="{x:Null}" BorderThickness="0" VerticalContentAlignment="Center" FontSize="12.5"/>
+                                                        <TextBlock Text="cm" Foreground="#94A3B8" VerticalAlignment="Center" FontSize="11"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </WrapPanel>
+
+                                            <!-- Aviso inteligente de ajuste automatico ao trocar padrao -->
+                                            <StackPanel x:Name="pnl_banner_preset" Margin="0,5,0,2" Visibility="Collapsed">
+                                                <TextBlock x:Name="lbl_preset_msg" Text="" FontSize="11" Foreground="#475569" TextWrapping="Wrap"/>
+                                                <Button x:Name="btn_voltar_peca" Content="Voltar à peça anterior" Style="{StaticResource LinkBtn}" Margin="0,2,0,0"/>
+                                            </StackPanel>
+
+                                            <!-- Medida nominal vs real -->
+                                            <StackPanel Orientation="Horizontal" Margin="0,4,0,4">
+                                                <TextBlock x:Name="lbl_peca_real_info" Text="Peça real: 60 × 60 cm" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                                <Button x:Name="btn_toggle_peca_real" Content="Usar medida nominal" Style="{StaticResource LinkBtn}"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid Margin="0,2,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="105"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Rejunte" Style="{StaticResource FieldLabel}"/>
+                                        <WrapPanel Grid.Column="1">
+                                            <Border Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="6,2" Margin="0,0,6,0">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBox x:Name="txt_junta_h_mm" Text="3" Width="46" Style="{x:Null}" BorderThickness="0" VerticalContentAlignment="Center" FontSize="12.5"/>
+                                                    <TextBlock Text="mm" Foreground="#94A3B8" VerticalAlignment="Center" FontSize="11"/>
+                                                </StackPanel>
+                                            </Border>
+                                            <Button x:Name="btn_travar_juntas" Content="H = V" Height="27" Padding="10,0" Background="#E0F2FE" Foreground="#0369A1" BorderBrush="#7DD3FC" BorderThickness="1" FontSize="11" FontWeight="SemiBold" Cursor="Hand" Margin="0,0,6,0" ToolTip="Clique para destravar juntas horizontal e vertical independentes"/>
+                                            <Border x:Name="brd_junta_v" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="6,2" Visibility="Collapsed">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="V:" Foreground="#64748B" VerticalAlignment="Center" FontSize="11" Margin="0,0,4,0"/>
+                                                    <TextBox x:Name="txt_junta_v_mm" Text="3" Width="42" Style="{x:Null}" BorderThickness="0" VerticalContentAlignment="Center" FontSize="12.5"/>
+                                                    <TextBlock Text="mm" Foreground="#94A3B8" VerticalAlignment="Center" FontSize="11"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </WrapPanel>
+                                    </Grid>
+
+                                    <Border x:Name="brd_aviso_encaixe" Background="#FEF3C7" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="105,2,0,6" Visibility="Collapsed">
+                                        <TextBlock x:Name="lbl_aviso_encaixe" Text="" Foreground="#92400E" FontSize="11" TextWrapping="Wrap"/>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- AJUSTES FINOS (Recolhivel para manter tela principal limpa) -->
+                                <Expander x:Name="exp_ajustes_finos" Header="AJUSTES FINOS (Borda, Relevo, Padrão PBR e Camada do Elemento)" IsExpanded="False" Margin="0,6,0,6" FontSize="11.5" FontWeight="SemiBold" Foreground="#0369A1" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" Padding="10,8">
+                                    <StackPanel Margin="0,6,0,0" TextElement.FontWeight="Normal" TextElement.Foreground="#1E293B">
+                                        <WrapPanel Margin="0,2,0,6">
+                                            <TextBlock Text="Borda:" Width="105" Style="{StaticResource FieldLabel}"/>
+                                            <ComboBox x:Name="cmb_borda" Width="155" Height="24" Margin="0,0,14,0"/>
+                                            <TextBlock Text="Relevo (0 a 1):" Style="{StaticResource FieldLabel}" Margin="0,0,6,0"/>
+                                            <TextBox x:Name="txt_relevo" Text="0,5" Width="48" Height="24" VerticalContentAlignment="Center" Padding="4,0"/>
+                                        </WrapPanel>
+
+                                        <WrapPanel Margin="0,0,0,6">
+                                            <CheckBox x:Name="chk_clamp_pbr" Content="Correção física PBR (RGB 50–240)" IsChecked="True" VerticalAlignment="Center" Margin="105,0,0,0"/>
+                                        </WrapPanel>
+
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="105"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="Se não fechar:" Style="{StaticResource FieldLabel}"/>
+                                            <ComboBox x:Name="cmb_modo_nao_fecha" Grid.Column="1" Height="24"/>
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="105"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="Hachura 2D:" Style="{StaticResource FieldLabel}"/>
+                                            <StackPanel Grid.Column="1">
+                                                <ComboBox x:Name="cmb_fonte_hachura" Height="24" Margin="0,0,0,4">
+                                                    <ComboBoxItem Content="Gerar automaticamente da paginação (1:1)" IsSelected="True"/>
+                                                    <ComboBoxItem Content="Usar hachura de Modelo existente no projeto"/>
+                                                    <ComboBoxItem Content="Sem hachura de superfície"/>
+                                                </ComboBox>
+                                                <ComboBox x:Name="cmb_hachura_existente" Height="24" Visibility="Collapsed"/>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <!-- Aplicar na camada do elemento selecionado -->
+                                        <Border Background="#F8FAFC" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="8,6">
+                                            <StackPanel>
+                                                <CheckBox x:Name="chk_aplicar_elemento" Content="Aplicar material na camada do elemento selecionado" FontWeight="SemiBold"/>
+                                                <TextBlock x:Name="lbl_elem_detectado" Text="" FontSize="11" Foreground="#64748B" Margin="20,2,0,4" TextWrapping="Wrap"/>
+                                                <StackPanel x:Name="pnl_opcoes_camada" Margin="20,0,0,0" Visibility="Collapsed">
+                                                    <Grid Margin="0,0,0,4">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="95"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="Camada alvo:" Style="{StaticResource FieldLabel}"/>
+                                                        <ComboBox x:Name="cmb_camada_alvo" Grid.Column="1" Height="24"/>
+                                                    </Grid>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <CheckBox x:Name="chk_duplicar_tipo" Grid.Column="0" Content="Duplicar tipo:" IsChecked="True" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                        <TextBox x:Name="txt_novo_nome_tipo" Grid.Column="1" Height="24" VerticalContentAlignment="Center" Padding="4,0"/>
+                                                    </Grid>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </Expander>
+
+                                <!-- Rejunte na hachura: Uma linha / Duas linhas -->
+                                <Grid Margin="0,6,0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="115"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Rejunte na hachura" Style="{StaticResource FieldLabel}"/>
                                     <StackPanel Grid.Column="1">
-                                        <ComboBox x:Name="cmb_fonte_hachura" Height="24" Margin="0,0,0,4">
-                                            <ComboBoxItem Content="Gerar automaticamente da paginação (1:1)" IsSelected="True"/>
-                                            <ComboBoxItem Content="Usar hachura de Modelo existente no projeto"/>
-                                            <ComboBoxItem Content="Sem hachura de superfície"/>
-                                        </ComboBox>
-                                        <ComboBox x:Name="cmb_hachura_existente" Height="24" Visibility="Collapsed"/>
+                                        <WrapPanel>
+                                            <Button x:Name="btn_linha_uma" Content="Uma linha" Style="{StaticResource PillBtn}"/>
+                                            <Button x:Name="btn_linha_duas" Content="Duas linhas" Style="{StaticResource PillBtn}"/>
+                                        </WrapPanel>
+                                        <TextBlock Text="Só muda a hachura. A textura PBR sempre tem o rejunte preenchido." FontSize="10.5" Foreground="#64748B" Margin="0,-2,0,4"/>
                                     </StackPanel>
                                 </Grid>
 
-                                <!-- Aplicar na camada do elemento selecionado -->
-                                <Border Background="#F8FAFC" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="8,6">
-                                    <StackPanel>
-                                        <CheckBox x:Name="chk_aplicar_elemento" Content="Aplicar material na camada do elemento selecionado" FontWeight="SemiBold"/>
-                                        <TextBlock x:Name="lbl_elem_detectado" Text="" FontSize="11" Foreground="#64748B" Margin="20,2,0,4" TextWrapping="Wrap"/>
-                                        <StackPanel x:Name="pnl_opcoes_camada" Margin="20,0,0,0" Visibility="Collapsed">
-                                            <Grid Margin="0,0,0,4">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="95"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="Camada alvo:" Style="{StaticResource FieldLabel}"/>
-                                                <ComboBox x:Name="cmb_camada_alvo" Grid.Column="1" Height="24"/>
-                                            </Grid>
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                </Grid.ColumnDefinitions>
-                                                <CheckBox x:Name="chk_duplicar_tipo" Grid.Column="0" Content="Duplicar tipo:" IsChecked="True" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                                <TextBox x:Name="txt_novo_nome_tipo" Grid.Column="1" Height="24" VerticalContentAlignment="Center" Padding="4,0"/>
-                                            </Grid>
-                                        </StackPanel>
+                                <Border Height="1" Background="#E2E8F0" Margin="0,6,0,2"/>
+
+                            </StackPanel>
+                        </Border>
+                        <Border Background="White" BorderBrush="#E2E8F0" BorderThickness="1"
+                                CornerRadius="8" Padding="14,12" Margin="0,0,0,10">
+                            <StackPanel>
+                                <!-- O QUE GERAR -->
+                                <TextBlock Text="O QUE GERAR" Style="{StaticResource SecTitle}"/>
+                                <WrapPanel Margin="0,0,0,6">
+                                    <Button x:Name="btn_gen_hachura" Content="✓ Hachura (no projeto)" Style="{StaticResource PillBtn}"/>
+                                    <Button x:Name="btn_gen_desenho" Content="Hachura de desenho 1:50" Style="{StaticResource PillBtn}"/>
+                                    <Button x:Name="btn_gen_relevo" Content="✓ Relevo (PNG)" Style="{StaticResource PillBtn}"/>
+                                    <Button x:Name="btn_gen_cor" Content="✓ Cor (PNG)" Style="{StaticResource PillBtn}"/>
+                                    <Button x:Name="btn_gen_normal" Content="✓ Normal Map (PNG)" Style="{StaticResource PillBtn}"/>
+                                    <Button x:Name="btn_importar_pat" Content="Importar .pat" Style="{StaticResource LinkBtn}" Margin="6,0,0,6"/>
+                                </WrapPanel>
+
+                                <!-- Resolucao das imagens -->
+                                <Grid Margin="0,2,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="115"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Resolução" Style="{StaticResource FieldLabel}"/>
+                                    <StackPanel Grid.Column="1">
+                                        <WrapPanel>
+                                            <Button x:Name="btn_res_512" Content="512" Style="{StaticResource PillBtn}"/>
+                                            <Button x:Name="btn_res_1024" Content="1024" Style="{StaticResource PillBtn}"/>
+                                            <Button x:Name="btn_res_2048" Content="2048" Style="{StaticResource PillBtn}"/>
+                                            <Button x:Name="btn_res_4096" Content="4096" Style="{StaticResource PillBtn}"/>
+                                        </WrapPanel>
+                                        <TextBlock x:Name="lbl_info_rejunte_px" Text="2048 px · calculando espessura do rejunte..." FontSize="10.8" Foreground="#64748B" Margin="0,-2,0,0"/>
                                     </StackPanel>
-                                </Border>
+                                </Grid>
+
+                                <!-- Salvar em -->
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="115"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Salvar em" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="txt_pasta_saida" Grid.Column="1" Height="27" VerticalContentAlignment="Center" Padding="6,0" FontSize="11.5" Background="#FFFFFF" Margin="0,0,8,0"/>
+                                    <Button x:Name="btn_pasta_saida" Grid.Column="2" Content="Alterar" Style="{StaticResource SecondaryCta}" Padding="14,4"/>
+                                </Grid>
+
                             </StackPanel>
-                        </Expander>
-
-                        <!-- Rejunte na hachura: Uma linha / Duas linhas -->
-                        <Grid Margin="0,6,0,2">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="115"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Rejunte na hachura" Style="{StaticResource FieldLabel}"/>
-                            <StackPanel Grid.Column="1">
-                                <WrapPanel>
-                                    <Button x:Name="btn_linha_uma" Content="Uma linha" Style="{StaticResource PillBtn}"/>
-                                    <Button x:Name="btn_linha_duas" Content="Duas linhas" Style="{StaticResource PillBtn}"/>
-                                </WrapPanel>
-                                <TextBlock Text="Só muda a hachura. A textura PBR sempre tem o rejunte preenchido." FontSize="10.5" Foreground="#64748B" Margin="0,-2,0,4"/>
-                            </StackPanel>
-                        </Grid>
-
-                        <Border Height="1" Background="#E2E8F0" Margin="0,6,0,2"/>
-
-                        <!-- O QUE GERAR -->
-                        <TextBlock Text="O QUE GERAR" Style="{StaticResource SecTitle}"/>
-                        <WrapPanel Margin="0,0,0,6">
-                            <Button x:Name="btn_gen_hachura" Content="✓ Hachura (no projeto)" Style="{StaticResource PillBtn}"/>
-                            <Button x:Name="btn_gen_desenho" Content="Hachura de desenho 1:50" Style="{StaticResource PillBtn}"/>
-                            <Button x:Name="btn_gen_relevo" Content="✓ Relevo (PNG)" Style="{StaticResource PillBtn}"/>
-                            <Button x:Name="btn_gen_cor" Content="✓ Cor (PNG)" Style="{StaticResource PillBtn}"/>
-                            <Button x:Name="btn_gen_normal" Content="✓ Normal Map (PNG)" Style="{StaticResource PillBtn}"/>
-                            <Button x:Name="btn_importar_pat" Content="Importar .pat" Style="{StaticResource LinkBtn}" Margin="6,0,0,6"/>
-                        </WrapPanel>
-
-                        <!-- Resolucao das imagens -->
-                        <Grid Margin="0,2,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="115"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Resolução" Style="{StaticResource FieldLabel}"/>
-                            <StackPanel Grid.Column="1">
-                                <WrapPanel>
-                                    <Button x:Name="btn_res_512" Content="512" Style="{StaticResource PillBtn}"/>
-                                    <Button x:Name="btn_res_1024" Content="1024" Style="{StaticResource PillBtn}"/>
-                                    <Button x:Name="btn_res_2048" Content="2048" Style="{StaticResource PillBtn}"/>
-                                    <Button x:Name="btn_res_4096" Content="4096" Style="{StaticResource PillBtn}"/>
-                                </WrapPanel>
-                                <TextBlock x:Name="lbl_info_rejunte_px" Text="2048 px · calculando espessura do rejunte..." FontSize="10.8" Foreground="#64748B" Margin="0,-2,0,0"/>
-                            </StackPanel>
-                        </Grid>
-
-                        <!-- Salvar em -->
-                        <Grid Margin="0,0,0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="115"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Salvar em" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="txt_pasta_saida" Grid.Column="1" Height="27" VerticalContentAlignment="Center" Padding="6,0" FontSize="11.5" Background="#FFFFFF" Margin="0,0,8,0"/>
-                            <Button x:Name="btn_pasta_saida" Grid.Column="2" Content="Alterar" Style="{StaticResource SecondaryCta}" Padding="14,4"/>
-                        </Grid>
-
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
 
                 <!-- MODO 2: Galeria Visual de Padroes ("Escolha o padrao") -->
-                <Border x:Name="pnl_galeria_padroes" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14" Visibility="Collapsed">
+                <Border x:Name="pnl_galeria_padroes" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14" Visibility="Collapsed">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -5902,7 +5884,7 @@ XAML_CRIADOR_MATERIAIS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2
                         </Grid>
 
                         <Border Grid.Row="1" Background="#F8FAFC" BorderBrush="#0284C7" BorderThickness="1.5" CornerRadius="8" Padding="8,4" Margin="0,0,0,10">
-                            <TextBox x:Name="txt_busca_padrao" BorderThickness="0" Background="Transparent" FontSize="12.5" VerticalContentAlignment="Center" ToolTip="Digite para filtrar os padrões pelo nome"/>
+                            <TextBox x:Name="txt_busca_padrao" Style="{x:Null}" BorderThickness="0" Background="Transparent" FontSize="12.5" VerticalContentAlignment="Center" ToolTip="Digite para filtrar os padrões pelo nome"/>
                         </Border>
 
                         <WrapPanel x:Name="pnl_filtros_cat" Grid.Row="2" Margin="0,0,0,8"/>
@@ -5918,7 +5900,7 @@ XAML_CRIADOR_MATERIAIS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2
             <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
                 <StackPanel>
                     <!-- Card VAI SER CRIADO -->
-                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,12">
+                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14,12" Margin="0,0,0,12">
                         <StackPanel>
                             <TextBlock Text="VAI SER CRIADO" FontSize="11" FontWeight="Bold" Foreground="#64748B" Margin="0,0,0,8"/>
                             <Grid>
@@ -5941,7 +5923,7 @@ XAML_CRIADOR_MATERIAIS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2
                                 <TextBlock Grid.Row="1" Grid.Column="0" Text="Hachura" FontSize="11.5" Foreground="#64748B" Margin="0,0,0,4"/>
                                 <TextBlock x:Name="lbl_resumo_hach" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="" FontSize="11.5" Foreground="#1E293B" TextWrapping="Wrap" Margin="0,0,0,4"/>
 
-                                <Border x:Name="brd_badge_hach" Grid.Row="2" Grid.Column="1" HorizontalAlignment="Left" Background="#DCFCE7" CornerRadius="10" Padding="8,2" Margin="0,0,0,6">
+                                <Border x:Name="brd_badge_hach" Grid.Row="2" Grid.Column="1" HorizontalAlignment="Left" Background="#DCFCE7" CornerRadius="8" Padding="8,2" Margin="0,0,0,6">
                                     <TextBlock x:Name="lbl_badge_hach" Text="Hachura exata" FontSize="10.5" FontWeight="SemiBold" Foreground="#166534"/>
                                 </Border>
 
@@ -5956,7 +5938,7 @@ XAML_CRIADOR_MATERIAIS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2
                     </Border>
 
                     <!-- Card PREVIA + FONTE DA COR -->
-                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14,12">
+                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14,12">
                         <StackPanel>
                             <Grid Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions>
@@ -5976,7 +5958,7 @@ XAML_CRIADOR_MATERIAIS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2
                             </WrapPanel>
 
                             <Border Background="#F1F5F9" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="6">
-                                <Image x:Name="img_previa" Width="380" Height="380" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <Viewbox Stretch="Uniform" StretchDirection="DownOnly"><Image x:Name="img_previa" Width="380" Height="380" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/></Viewbox>
                             </Border>
 
                             <!-- FONTE DA COR (diretamente abaixo da Previa para feedback visual imediato) -->
@@ -6002,7 +5984,7 @@ XAML_CRIADOR_MATERIAIS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2
                                     </StackPanel>
                                 </WrapPanel>
 
-                                <Border x:Name="brd_chk_misturar" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="14" Padding="10,4" HorizontalAlignment="Left" Margin="0,0,0,8">
+                                <Border x:Name="brd_chk_misturar" Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="8" Padding="10,4" HorizontalAlignment="Left" Margin="0,0,0,8">
                                     <CheckBox x:Name="chk_misturar_cores" Content="Misturar cores" VerticalAlignment="Center" FontSize="11.5" Cursor="Hand"/>
                                 </Border>
 
@@ -6145,14 +6127,14 @@ XAML_CRIADOR_MATERIAIS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2
                     <Button x:Name="btn_cancelar" Content="Cancelar" Style="{StaticResource SecondaryCta}" Margin="0,0,8,0"/>
                     <Button x:Name="btn_exportar_pat" Content="Exportar .pat" Style="{StaticResource SecondaryCta}" Margin="0,0,8,0"/>
                     <Button x:Name="btn_so_hachura_texturas" Content="Criar hachura e exportar texturas" Style="{StaticResource SecondaryCta}" Margin="0,0,8,0"/>
-                    <Button x:Name="btn_criar_material" Content="Criar material completo" Style="{StaticResource PrimaryCta}"/>
+                    <Button x:Name="btn_criar_material" Content="Criar material completo" Foreground="White" Style="{StaticResource PrimaryCta}"/>
                 </StackPanel>
             </Grid>
         </Border>
 
         <!-- MODAL OVERLAY: Pronto! E agora? -->
         <Grid x:Name="pnl_modal_pronto" Grid.Row="0" Grid.RowSpan="3" Background="#660F172A" Visibility="Collapsed">
-            <Border Width="450" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="14" Padding="24,20" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Border Width="450" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="24,20" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
@@ -6257,10 +6239,12 @@ def _cor_hex_para_brush_wpf(cor_hex, fallback=(200, 196, 188)):
 
 class CriadorMateriaisWindow(_BaseWPFWindow):
     def __init__(self, doc_alvo, uidoc_alvo, prefs):
-        forms.WPFWindow.__init__(self, XAML_CRIADOR_MATERIAIS, literal_string=True)
+        forms.WPFWindow.__init__(self, XAML_CRIADOR_MATERIAIS, literal_string=True, handle_esc=False)
         try:
-            from Snippets._ui_theme import aplicar_fonte_janela
-            aplicar_fonte_janela(self)
+            from Snippets._ui_theme import aplicar_cabecalho
+            aplicar_cabecalho(self, os.path.join(
+                os.path.dirname(__file__), "..", "..", "AutoBIM.tab", u"Criação e Biblioteca.panel",
+                "CriadorMateriais.pushbutton", "icon.png"))
         except Exception:
             pass
         self.doc_alvo = doc_alvo
@@ -6310,6 +6294,8 @@ class CriadorMateriaisWindow(_BaseWPFWindow):
         self._popular_combos_iniciais()
         self._carregar_preferencias_iniciais()
         self._configurar_painel_elemento_selecionado()
+        from Snippets._ui_guia import conectar_guia
+        self._guia = conectar_guia(self, self._passos_guia)
         self._conectar_eventos()
 
         self._suspend_events = False
@@ -6480,6 +6466,15 @@ class CriadorMateriaisWindow(_BaseWPFWindow):
         for cam in info["camadas"]:
             self.cmb_camada_alvo.Items.Add(cam["rotulo"])
         self.cmb_camada_alvo.SelectedIndex = info["indice_padrao"]
+
+    def _passos_guia(self):
+        if self.pnl_galeria_padroes.IsVisible:
+            return PASSOS_GALERIA
+        if not self.grd_medidas_peca.IsVisible:
+            passo = ("txt_escala_parede_cm", None, u"Ajuste a escala da textura",
+                     u"Informe o tamanho da amostra em centímetros para dimensionar a textura monolítica.")
+            return PASSOS_GUIA[:2] + (passo,) + PASSOS_GUIA[3:]
+        return PASSOS_GUIA
 
     def _conectar_eventos(self):
         self.cmb_receita_existente.SelectionChanged += self._on_receita_existente_changed
@@ -7062,7 +7057,7 @@ class CriadorMateriaisWindow(_BaseWPFWindow):
                 _fmt_medida_cm(cfg["largura_mm"] / 10.0), _fmt_medida_cm(cfg["altura_mm"] / 10.0)
             )
             self.btn_toggle_peca_real.Content = (
-                u"Descontar rejunte (medida nominal)" if self._eh_medida_real else u"Esta medida já é a peça real"
+                u"Usar medida nominal" if self._eh_medida_real else u"Usar medida real"
             )
 
             celula = construir_paginacao(

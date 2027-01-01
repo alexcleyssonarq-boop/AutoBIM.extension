@@ -585,6 +585,19 @@ def salvar_thumb_png(caminho_rfa, png_bytes, thumbs_dir=THUMBS_DIR):
 # INTERFACE WPF BIBLIOTECA AUTOBIM
 # ==============================================================================
 
+PASSOS_GUIA = (
+    ("tb_busca", None, u"Encontre uma família",
+     u"Pesquise pelo nome. Combine a busca com os filtros da barra lateral."),
+    ("guia_filtros", None, u"Filtre o catálogo",
+     u"Combine coleção, categoria e tipo de produto para reduzir a lista."),
+    ("sl_zoom", "cb_ordem", u"Ajuste a visualização",
+     u"Mude o tamanho das miniaturas e a ordem das famílias."),
+    ("guia_catalogo", None, u"Explore os resultados",
+     u"Selecione um cartão para conferir a família. Use as ações do cartão para inserir ou editar. Se a lista estiver vazia, revise os filtros ou crie uma família."),
+    ("btn_novo_bloco", "btn_nova_esquadria", u"Adicione famílias",
+     u"Abra o Conversor de Blocos ou o Gerador de Esquadrias para adicionar ao catálogo."),
+)
+
 XAML_BIBLIOTECA_AUTOBIM = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="AutoBIM - Biblioteca de Famílias"
@@ -679,6 +692,8 @@ XAML_BIBLIOTECA_AUTOBIM = u"""<Window xmlns="http://schemas.microsoft.com/winfx/
                                FontSize="11.5" Foreground="#94A3B8" Margin="0,2,0,0"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="btn_como_usar" Content="Como usar" Style="{StaticResource PrimaryCta}"
+                            Foreground="White" Margin="0,0,10,0"/>
                     <Button x:Name="btn_novo_bloco" Content="+ Converter bloco 3D" Style="{StaticResource DarkHeaderBtn}" Margin="0,0,8,0"/>
                     <Button x:Name="btn_nova_esquadria" Content="+ Criar esquadria" Style="{StaticResource PrimaryCta}"/>
                 </StackPanel>
@@ -715,7 +730,7 @@ XAML_BIBLIOTECA_AUTOBIM = u"""<Window xmlns="http://schemas.microsoft.com/winfx/
             </Grid.ColumnDefinitions>
 
             <!-- Sidebar Filtros -->
-            <Border Grid.Column="0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10">
+            <Border x:Name="guia_filtros" Grid.Column="0" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel>
                         <TextBlock Text="COLEÇÕES" Style="{StaticResource SecTitle}" Margin="0,2,0,6"/>
@@ -800,7 +815,7 @@ _BaseWPFWindowBib = forms.WPFWindow if (forms is not None and hasattr(forms, "WP
 
 class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
     def __init__(self):
-        forms.WPFWindow.__init__(self, XAML_BIBLIOTECA_AUTOBIM, literal_string=True)
+        forms.WPFWindow.__init__(self, XAML_BIBLIOTECA_AUTOBIM, literal_string=True, handle_esc=False)
         try:
             from Snippets._ui_theme import aplicar_fonte_janela
             aplicar_fonte_janela(self)
@@ -826,9 +841,16 @@ class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
             self.cb_ordem.Items.Add(rot)
         self.cb_ordem.SelectedIndex = 0
 
+        from Snippets._ui_guia import conectar_guia
+        self._guia = conectar_guia(self, lambda: PASSOS_GUIA)
         self._conectar_eventos()
         self._suspend = False
         self._recarregar_catalogo()
+
+    @property
+    def guia_catalogo(self):
+        cards = self.pnl_cards.Children
+        return cards[0] if cards.Count else self.brd_vazio
 
     def _conectar_eventos(self):
         self.btn_novo_bloco.Click += lambda s, e: self._disparar_acao("novo_bloco", None)

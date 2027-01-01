@@ -12324,6 +12324,28 @@ def _construir_familia_rfa(
 # INTERFACE WPF
 # ==============================================================================
 
+PASSOS_GUIA = (
+    ("btn_cat_porta", "btn_cat_janela", u"Escolha a categoria",
+     u"Alterne entre portas e janelas. Abra a galeria para escolher o modelo."),
+    ("btn_abrir_galeria", None, u"Selecione o modelo",
+     u"Compare os modelos na galeria. O formulário exibe as opções do modelo selecionado."),
+    ("ck_custom", "tb_h", u"Defina o vão livre",
+     u"Ative a medida personalizada para informar largura e altura em centímetros. Confira as opções do modelo."),
+    ("btn_prev_elev", "btn_prev_3d", u"Revise a esquadria",
+     u"Alterne entre elevação, planta e 3D para conferir o modelo antes de gerar a família."),
+    ("tb_dir", "btn_dir", u"Confira a pasta de saída",
+     u"Escolha onde salvar a família RFA."),
+    ("ck_inserir", "btn_ok", u"Gere a família",
+     u"Selecione a opção de inserção se quiser carregar a esquadria no projeto. Use Gerar Esquadria quando terminar."),
+)
+
+PASSOS_GALERIA = (
+    ("txt_busca_modelo", "pnl_filtros_grupo", u"Encontre um modelo",
+     u"Use a busca ou os filtros para comparar os modelos. Clique em um cartão para usar o modelo."),
+    ("btn_fechar_galeria", None, u"Volte ao formulário",
+     u"Use Fechar para retornar às opções da esquadria atual."),
+)
+
 XAML_ESQUADRIAS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="AutoBIM - Gerador Paramétrico de Esquadrias"
@@ -12461,6 +12483,8 @@ XAML_ESQUADRIAS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xam
                     <TextBlock Text="Famílias aninhadas multitipo com parâmetros editáveis, chanfro 45°, máscara 2D e projeção ABNT." FontSize="11.5" Foreground="#94A3B8" Margin="0,2,0,0"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="btn_como_usar" Content="Como usar" Style="{StaticResource PrimaryCta}"
+                            Foreground="White" Margin="0,0,10,0"/>
                     <Button x:Name="btn_cat_porta" Content="Portas (10)" Style="{StaticResource HeaderPill}"/>
                     <Button x:Name="btn_cat_janela" Content="Janelas (21)" Style="{StaticResource HeaderPill}"/>
                 </StackPanel>
@@ -12854,7 +12878,7 @@ def _bytes_png_para_bitmap_wpf_esq(png_bytes):
 
 class GeradorEsquadriasWindow(_BaseWPFWindowEsq):
     def __init__(self, prefs):
-        forms.WPFWindow.__init__(self, XAML_ESQUADRIAS, literal_string=True)
+        forms.WPFWindow.__init__(self, XAML_ESQUADRIAS, literal_string=True, handle_esc=False)
         try:
             from Snippets._ui_theme import aplicar_fonte_janela
             aplicar_fonte_janela(self)
@@ -12906,6 +12930,8 @@ class GeradorEsquadriasWindow(_BaseWPFWindowEsq):
         self._construir_amostras_acabamento()
         self._inicializar_viewport_3d()
         self._inicializar_timer_previa()
+        from Snippets._ui_guia import conectar_guia
+        self._guia = conectar_guia(self, lambda: PASSOS_GALERIA if self.brd_galeria_modelos.IsVisible else PASSOS_GUIA)
         self._conectar_eventos()
 
         self._suspend_events = False

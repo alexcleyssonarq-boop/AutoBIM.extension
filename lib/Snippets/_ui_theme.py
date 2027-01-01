@@ -149,6 +149,23 @@ def aplicar_fonte_janela(win):
 
 # Recursos opcionais para migrar cada janela sem alterar as demais.
 XAML_OPCAO_C = u"""
+    <Style x:Key="CabecalhoClaro" TargetType="Border">
+        <Setter Property="Background" Value="#F8FAFC"/>
+        <Setter Property="BorderBrush" Value="#E2E8F0"/>
+        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+        <Setter Property="Padding" Value="20,14"/>
+    </Style>
+    <Style x:Key="TituloCabecalhoClaro" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="#0F172A"/>
+        <Setter Property="FontSize" Value="19"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+    <Style x:Key="DescricaoCabecalhoClaro" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="#475569"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Margin" Value="0,3,0,0"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
     <Style TargetType="TextBox">
         <Setter Property="Foreground" Value="#0F172A"/>
         <Setter Property="Background" Value="White"/>

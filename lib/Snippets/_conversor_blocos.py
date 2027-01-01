@@ -3365,17 +3365,16 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Background="#0F172A" Padding="20,14">
+        <Border Grid.Row="0" x:Name="brd_cabecalho" Style="{StaticResource CabecalhoClaro}">
             <DockPanel>
-                <Border Width="44" Height="44" CornerRadius="7" Background="#F8FAFC" Margin="0,0,14,0">
-                    <Image x:Name="img_comando" Width="32" Height="32" Stretch="Uniform"/>
-                </Border>
+                <Image x:Name="img_comando" Width="36" Height="36" Stretch="Uniform"
+                       VerticalAlignment="Center" Margin="0,0,14,0"/>
                 <Button x:Name="btn_como_usar" DockPanel.Dock="Right" Content="Como usar" Foreground="#FFFFFF"
                         Style="{StaticResource PrimaryCta}" VerticalAlignment="Center" Margin="12,0,0,0"/>
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="Conversor de Blocos 3D" TextWrapping="NoWrap" FontSize="19" FontWeight="Bold" Foreground="White"/>
+                    <TextBlock Text="Conversor de Blocos 3D" TextWrapping="NoWrap" Style="{StaticResource TituloCabecalhoClaro}"/>
                     <TextBlock x:Name="lbl_subtitulo_header" Text="Crie uma família Revit a partir de um modelo 3D."
-                               FontSize="12" Foreground="#CBD5E1" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                               Style="{StaticResource DescricaoCabecalhoClaro}"/>
                 </StackPanel>
             </DockPanel>
         </Border>

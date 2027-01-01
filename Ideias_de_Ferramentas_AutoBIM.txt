@@ -10,7 +10,7 @@ RESUMO ATUAL:
     ao vivo em WPF (_ui_theme.py / _viewport3d_wpf.py).
   - Suporte local a ruff, pyrevit-stubs-26, RevitLookup, langextract-bim
     e servidor MCP autobim-revit via pyRevit Routes.
-  - 246 de 246 testes automatizados de integracao aprovados.
+  - 247 de 247 testes automatizados de integracao aprovados.
 
 
 FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (70 ferramentas / 6 paineis):
@@ -367,7 +367,19 @@ REDESIGN DAS JANELAS — OPCAO C
       redimensionada e lista longa de partes. Modelo ativo preservado.
     - 246 de 246 testes automatizados aprovados.
 
-[ ] Aplicar o tema ao Criador de Materiais.
+[x] Redesign do Criador de Materiais
+    - Campos com foco azul, controles retangulares, formulario em cartoes
+      e previa que se ajusta a largura da coluna.
+[x] Guias “Como usar” em Materiais, Esquadrias e Biblioteca AutoBIM
+    - Destaque por etapa, rolagem automatica e navegacao por teclado.
+      Materiais e Esquadrias tem passos proprios nas galerias.
+[x] Cabecalho claro compartilhado no Conversor de Blocos e em Materiais
+    - Fundo #F8FAFC, divisoria suave e icones transparentes com contraste.
+[x] Validacao dos guias, do redesign de Materiais e do cabecalho claro
+    - Revit 2021.2 e 2026.5.10 em sessoes isoladas. A validacao incluiu
+      galerias, tamanho minimo, abertura e fechamento dos guias, material
+      monolitico e Biblioteca com resultado e com lista vazia.
+    - Modelo ativo preservado. 247 de 247 testes automatizados aprovados.
 [ ] Aplicar o tema a Biblioteca AutoBIM e preservar o ajuste das miniaturas.
 
 CICLO POSTERIOR COM ESCOPO PROPRIO
