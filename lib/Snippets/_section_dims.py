@@ -1272,6 +1272,8 @@ XAML_PE_DIREITO = uit.montar_janela_duas_colunas_xaml(
 class CotarPeDireitoWindow(forms.WPFWindow):
     def __init__(self, prefs, dim_types):
         forms.WPFWindow.__init__(self, XAML_PE_DIREITO, literal_string=True)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self)
         self.confirmado = False
         self.resultado  = {}
         self._dim_types = dim_types
@@ -1663,6 +1665,8 @@ XAML_ESQUADRIAS_CORTE = uit.montar_janela_duas_colunas_xaml(
 class CotarEsquadriasCorteWindow(forms.WPFWindow):
     def __init__(self, prefs, dim_types):
         forms.WPFWindow.__init__(self, XAML_ESQUADRIAS_CORTE, literal_string=True)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self)
         self.confirmado = False
         self.resultado  = {}
         self._dim_types = dim_types
@@ -2277,6 +2281,8 @@ XAML_INCLINACAO_TELHADO = uit.montar_janela_duas_colunas_xaml(
 class InclinacaoTelhadoWindow(forms.WPFWindow):
     def __init__(self, prefs, text_types):
         forms.WPFWindow.__init__(self, XAML_INCLINACAO_TELHADO, literal_string=True)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self)
         self.confirmado  = False
         self.resultado   = {}
         self._text_types = text_types
@@ -2660,6 +2666,8 @@ XAML_CORTE_AUTO = uit.montar_janela_duas_colunas_xaml(
 class CotarCorteAutoWindow(forms.WPFWindow):
     def __init__(self, prefs, dim_types):
         forms.WPFWindow.__init__(self, XAML_CORTE_AUTO, literal_string=True)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self)
         self.confirmado = False
         self.resultado  = {}
         self._dim_types = dim_types
@@ -2959,6 +2967,8 @@ XAML_SELECAO_CORTE = uit.montar_janela_duas_colunas_xaml(
 class CotarSelecaoCorteWindow(forms.WPFWindow):
     def __init__(self, prefs, dim_types):
         forms.WPFWindow.__init__(self, XAML_SELECAO_CORTE, literal_string=True)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self)
         self.confirmado = False
         self.resultado  = {}
         self._dim_types = dim_types

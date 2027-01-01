@@ -117,6 +117,13 @@ def executar(modo):
         DB, doc, revit.uidoc.Selection.GetElementIds())
     campos = ESCADA if esc else GUARDA
     win = forms.WPFWindow(janela(modo), literal_string=True)
+    from Snippets._ui_theme import padronizar_janela
+    padronizar_janela(win, (
+        ("ab_acao", u"Escolha a operação", u"Defina a operação disponível para o tipo do projeto."),
+        ("ab_layout", u"Defina o traçado", u"Escolha a forma da escada e a origem do desnível."),
+        ("ab_preset", u"Configure o preenchimento", u"Escolha o preenchimento e revise alturas e extensões."),
+        ("ab_lista_alvos", u"Revise a seleção", u"Confira os guarda-corpos e os tipos atuais antes de aplicar."),
+    ))
 
     def ctrl(chave):
         return win.FindName("ab_" + chave)

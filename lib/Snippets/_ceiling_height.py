@@ -324,6 +324,8 @@ if HAS_REVIT:
     class PeDireitoWindow(object):
         def __init__(self, prefs, extra_param_names):
             self.window = XamlReader.Parse(XAML_PEDIREITO)
+            from Snippets._ui_theme import padronizar_janela
+            padronizar_janela(self.window)
             try:
                 from Snippets._ui_theme import aplicar_fonte_janela
                 aplicar_fonte_janela(self.window)

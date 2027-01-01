@@ -1,6 +1,12 @@
 # -*- coding: utf-8 -*-
 u"""Guia sobre um Grid WPF. Cada passo informa alvo inicial, final, título e texto."""
 
+try:
+    unicode
+except NameError:
+    unicode = str
+
+
 
 def posicao_cartao(area, alvo, tamanho):
     u"""Prefere a lateral livre e mantém a explicação dentro da janela."""
@@ -66,9 +72,10 @@ def _rolagem(controle):
 
 
 class GuiaPassos(object):
-    def __init__(self, janela):
+    def __init__(self, janela, estilos=None):
         self.janela = janela
         self.raiz = janela.Content
+        self.estilos = estilos or {}
         self.camada = None
         self._posicionando = False
 
@@ -82,6 +89,8 @@ class GuiaPassos(object):
         self._offsets = {}
         self._foco = Keyboard.FocusedElement
         self.camada = XamlReader.Parse(XAML_GUIA)
+        for nome, estilo in self.estilos.items():
+            self.camada.Resources.Add(nome, estilo)
         for nome in ("sombra", "realce", "cartao", "numero", "titulo", "texto",
                      "pular", "fechar", "anterior", "proximo"):
             setattr(self, nome, self.camada.FindName(nome))
@@ -136,8 +145,8 @@ class GuiaPassos(object):
         from System.Windows import Visibility
         self.indice = indice
         primeiro, ultimo, titulo, texto = self.passos[indice]
-        self.inicio = getattr(self.janela, primeiro)
-        self.fim = getattr(self.janela, ultimo or primeiro)
+        self.inicio = getattr(self.janela, primeiro) if isinstance(primeiro, (str, unicode)) else primeiro
+        self.fim = getattr(self.janela, ultimo) if isinstance(ultimo, (str, unicode)) else (ultimo or self.inicio)
         total = len(self.passos)
         self.numero.Text = u"PASSO {} DE {}".format(indice + 1, total)
         self.titulo.Text = titulo

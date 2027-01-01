@@ -681,6 +681,17 @@ class TestConversorBlocos(unittest.TestCase):
             elif hasattr(self.cb, "InstanceVoidCutUtils"):
                 delattr(self.cb, "InstanceVoidCutUtils")
 
+    def test_cabecalho_compartilhado_tem_icone_e_ajuda(self):
+        from xml.etree import ElementTree
+        from Snippets._ui_theme import XAML_CABECALHO_JANELA
+
+        raiz = ElementTree.fromstring(XAML_CABECALHO_JANELA)
+        nome = "{http://schemas.microsoft.com/winfx/2006/xaml}Name"
+        elementos = {no.attrib[nome]: no for no in raiz.iter() if nome in no.attrib}
+        self.assertTrue(elementos["icone_cabecalho"].tag.endswith("}Image"))
+        self.assertEqual(elementos["ajuda_cabecalho"].attrib["Content"], "Como usar")
+        self.assertTrue(elementos["titulo_cabecalho"].tag.endswith("}TextBlock"))
+
     def test_previa_suave_limita_resolucao_e_preserva_outros_comandos(self):
         vp = self.vp3d
         self.assertEqual(vp.resolucao_previa(400, 300), (1200, 900))

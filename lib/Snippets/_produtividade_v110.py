@@ -881,6 +881,8 @@ if HAS_REVIT:
     class ForrosAmbienteWindow(forms.WPFWindow):
         def __init__(self, nomes_forros, nomes_niveis, nivel_vista_idx, prefs):
             forms.WPFWindow.__init__(self, XAML_FORROS_AMBIENTE, literal_string=True)
+            from Snippets._ui_theme import padronizar_janela
+            padronizar_janela(self)
             self.confirmado = False
             self.resultado = {}
 
@@ -983,6 +985,8 @@ if HAS_REVIT:
     class LuminariasAmbienteWindow(forms.WPFWindow):
         def __init__(self, nomes_fams, prefs):
             forms.WPFWindow.__init__(self, XAML_LUMINARIAS_AMBIENTE, literal_string=True)
+            from Snippets._ui_theme import padronizar_janela
+            padronizar_janela(self)
             self.confirmado = False
             self.resultado = {}
 
@@ -1443,6 +1447,8 @@ if HAS_REVIT:
     class CotarLuminariasWindow(forms.WPFWindow):
         def __init__(self, nomes_dim, prefs):
             forms.WPFWindow.__init__(self, XAML_COTAR_LUMINARIAS, literal_string=True)
+            from Snippets._ui_theme import padronizar_janela
+            padronizar_janela(self)
             self.confirmado = False
             self.resultado = {}
 
@@ -1607,6 +1613,8 @@ if HAS_REVIT:
     class AfastadorBolhasWindow(forms.WPFWindow):
         def __init__(self, prefs):
             forms.WPFWindow.__init__(self, XAML_AFASTADOR_BOLHAS, literal_string=True)
+            from Snippets._ui_theme import padronizar_janela
+            padronizar_janela(self)
             self.confirmado = False
             self.resultado = {}
 
@@ -2015,6 +2023,13 @@ if HAS_REVIT:
     class CorteProntoWindow(forms.WPFWindow):
         def __init__(self, nomes_tpl, nomes_dim, nomes_spot, prefs, nomes_tags):
             forms.WPFWindow.__init__(self, XAML_CORTE_PRONTO, literal_string=True)
+            from Snippets._ui_theme import padronizar_janela
+            padronizar_janela(self, (
+                ("cb_template", u"Escolha o template", u"Selecione o template opcional para o corte ou a elevação ativa."),
+                ("ck_cp_cotas_ext", u"Configure as cotas", u"Marque as cotas desejadas e selecione os tipos lineares e de nível."),
+                ("ck_cp_tag_amb", u"Configure as tags", u"Escolha os tipos de ambiente, porta e janela nas buscas independentes."),
+                ("ck_cp_bolhas", u"Revise as bolhas", u"Escolha se o comando deve afastar as bolhas de nível na vista."),
+            ))
             self.confirmado = False
             self.resultado = {}
 

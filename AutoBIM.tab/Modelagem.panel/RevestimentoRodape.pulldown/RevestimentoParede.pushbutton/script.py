@@ -111,6 +111,8 @@ XAML = uit.montar_janela_duas_colunas_xaml(
 class RevestimentoWindow(forms.WPFWindow):
     def __init__(self, nomes_paredes, nomes_niveis, nivel_vista_idx, prefs):
         forms.WPFWindow.__init__(self, XAML, literal_string=True)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self)
         self.confirmado = False
         self.resultado = {}
 

@@ -541,6 +541,12 @@ XAML_TRAMA = uit.montar_janela_duas_colunas_xaml(
 class TramaWindow(forms.WPFWindow):
     def __init__(self, prefs):
         forms.WPFWindow.__init__(self, XAML_TRAMA, literal_string=True)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self, (
+            ("cb_face_ref", u"Defina a referência", u"Escolha a referência das águas e o agrupamento da estrutura."),
+            ("ck_ripas", u"Configure ripas e caibros", u"Escolha quais peças serão criadas e ajuste as seções e os espaçamentos."),
+            ("ck_tercas", u"Configure as terças", u"Ajuste a seção, o espaçamento e o recuo das terças."),
+        ))
         self.confirmado = False
         self.resultado = {}
 
@@ -1749,6 +1755,12 @@ XAML_TESOURAS = uit.montar_janela_duas_colunas_xaml(
 class TesourasWindow(forms.WPFWindow):
     def __init__(self, prefs):
         forms.WPFWindow.__init__(self, XAML_TESOURAS, literal_string=True)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self, (
+            ("cb_tipo_tes", u"Escolha o tipo de tesoura", u"Defina a geometria e a direção dos conjuntos."),
+            ("tb_esp_linhas", u"Defina a distribuição", u"Ajuste o espaçamento e os recuos."),
+            ("tb_peca_b", u"Configure as peças", u"Revise a seção das peças e os apoios."),
+        ))
         self.confirmado = False
         self.resultado = {}
 
@@ -3193,6 +3205,8 @@ XAML_PONTALETES = uit.montar_janela_duas_colunas_xaml(
 class PontaletesWindow(forms.WPFWindow):
     def __init__(self, prefs):
         forms.WPFWindow.__init__(self, XAML_PONTALETES, literal_string=True)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self)
         self.confirmado = False
         self.resultado  = {}
 
@@ -3644,6 +3658,8 @@ XAML_ESTRUTURA_METALICA = uit.montar_janela_duas_colunas_xaml(
 class EstruturaMetalicaWindow(forms.WPFWindow):
     def __init__(self, prefs):
         forms.WPFWindow.__init__(self, XAML_ESTRUTURA_METALICA, literal_string=True)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self)
         self.confirmado = False
         self.resultado  = {}
 
@@ -4360,6 +4376,12 @@ _NOMES_MALHA_TREL = (u"Warren", u"WarrenM", u"Pratt", u"Howe", u"Fink")
 class TrelicasMetalicasWindow(forms.WPFWindow):
     def __init__(self, prefs):
         forms.WPFWindow.__init__(self, XAML_TRELICAS, literal_string=True)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self, (
+            ("cb_forma", u"Escolha a forma", u"Defina a forma e a malha da treliça."),
+            ("tb_esp_linhas", u"Distribua as treliças", u"Configure direção, espaçamento e recuos."),
+            ("cb_b_perf", u"Configure os perfis", u"Revise as seções dos banzos, montantes e diagonais."),
+        ))
         self.confirmado = False
         self.resultado  = {}
 

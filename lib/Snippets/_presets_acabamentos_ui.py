@@ -46,6 +46,8 @@ def _resumo(receita):
 def _janela(owner, titulo, acao):
     from pyrevit import forms
     win = forms.WPFWindow(XAML, literal_string=True)
+    from Snippets._ui_theme import padronizar_janela
+    padronizar_janela(win)
     if owner is not None:
         win.Owner = owner
     tema.aplicar_fonte_janela(win)

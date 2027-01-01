@@ -535,6 +535,12 @@ class DiagnosticoModeloWindow(object):
             pass
 
         self.win = XamlReader.Parse(xaml)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self.win, (
+            ("tx_saude", u"Confira o diagnóstico", u"Veja a pontuação e os grupos de ocorrências."),
+            ("sp_itens", u"Revise os elementos", u"Marque os elementos que deseja selecionar ou limpar."),
+            ("btn_limpar", u"Revise o lote de limpeza", u"A limpeza abre uma confirmação com os elementos marcados."),
+        ))
         self._tx_saude = self.win.FindName("tx_saude")
         self._tx_recs = self.win.FindName("tx_recs")
         self._sp_cats = self.win.FindName("sp_cats")

@@ -1853,6 +1853,13 @@ class ClonarAcabamentosWindow(object):
             pass
 
         self.win = XamlReader.Parse(xaml)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self.win, (
+            ("cb_origem", u"Escolha a origem", u"Use um ambiente como referência ou carregue um preset salvo."),
+            ("ck_substituir", u"Revise os acabamentos existentes", u"Só marque a substituição se quiser trocar os acabamentos das categorias escolhidas."),
+            ("tb_dest_busca", u"Escolha os destinos", u"Filtre e marque os ambientes que receberão os acabamentos."),
+            ("sp_previa_itens", u"Revise a prévia", u"Confira o que será criado, substituído, ignorado ou bloqueado."),
+        ))
         self._cb_origem = self.win.FindName("cb_origem")
         self._tx_origem_info = self.win.FindName("tx_origem_info")
         self._checks_cat = {

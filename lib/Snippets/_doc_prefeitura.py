@@ -507,6 +507,8 @@ XAML_PREFEITURA = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml
 class QuadroPrefeituraWindow(forms.WPFWindow):
     def __init__(self, documento, prefs):
         forms.WPFWindow.__init__(self, XAML_PREFEITURA, literal_string=True)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self)
         try:
             from Snippets._ui_theme import aplicar_fonte_janela
             aplicar_fonte_janela(self)

@@ -416,6 +416,8 @@ XAML_ALINHAR_VP = uit.montar_janela_duas_colunas_xaml(
 class AlinharViewportsWindow(forms.WPFWindow):
     def __init__(self, documento, sheets, active_sheet_id, prefs):
         forms.WPFWindow.__init__(self, XAML_ALINHAR_VP, literal_string=True)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self)
         self._doc = documento
         self._sheets = sheets
         self._vps_by_sheet = {}
@@ -811,6 +813,8 @@ XAML_CARIMBO_REV = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xam
 class CarimboRevisoesWindow(forms.WPFWindow):
     def __init__(self, documento, sheets, revisoes, params_sheet, params_tb, prefs):
         forms.WPFWindow.__init__(self, XAML_CARIMBO_REV, literal_string=True)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self)
         try:
             from Snippets._ui_theme import aplicar_fonte_janela
             aplicar_fonte_janela(self)
@@ -1162,6 +1166,12 @@ XAML_EXPORTAR = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/p
 class ExportarPranchasWindow(forms.WPFWindow):
     def __init__(self, sheets, dwg_setups, accore_path, prefs):
         forms.WPFWindow.__init__(self, XAML_EXPORTAR, literal_string=True)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self, (
+            ("tb_busca", u"Selecione as pranchas", u"Busque pelo nome ou número e marque as pranchas."),
+            ("tb_out_dir", u"Escolha o destino", u"Defina a pasta e confira o padrão de nomes de arquivos."),
+            ("ck_pdf", u"Escolha os formatos", u"Configure a saída em PDF, DWG ou ambos."),
+        ))
         try:
             from Snippets._ui_theme import aplicar_fonte_janela
             aplicar_fonte_janela(self)

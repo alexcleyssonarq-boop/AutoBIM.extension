@@ -2770,6 +2770,8 @@ def run_tabicas(doc, uidoc, view):
     mats_data = _coletar_materiais(doc)
 
     win = XamlReader.Parse(XAML_TABICAS)
+    from Snippets._ui_theme import padronizar_janela
+    padronizar_janela(win)
     cb_escopo = win.FindName("cb_escopo")
     cb_modo = win.FindName("cb_modo")
     cb_familia = win.FindName("cb_familia")
@@ -3349,6 +3351,8 @@ def run_cortineiros(doc, uidoc, view):
     mats_data = _coletar_materiais(doc)
 
     win = XamlReader.Parse(XAML_CORTINEIROS)
+    from Snippets._ui_theme import padronizar_janela
+    padronizar_janela(win)
     cb_escopo = win.FindName("cb_escopo")
     cb_sistema = win.FindName("cb_sistema")
     cb_wall = win.FindName("cb_wall_type")
@@ -3941,6 +3945,8 @@ def run_sancas(doc, uidoc, view):
     mats_data = _coletar_materiais(doc)
 
     win = XamlReader.Parse(XAML_SANCAS)
+    from Snippets._ui_theme import padronizar_janela
+    padronizar_janela(win)
     cb_escopo = win.FindName("cb_escopo")
     cb_tipo = win.FindName("cb_tipo_sanca")
     cb_wall = win.FindName("cb_wall_type")
@@ -4648,6 +4654,8 @@ def run_rodameios(doc, uidoc, view):
     mats_data = _coletar_materiais(doc)
 
     win = XamlReader.Parse(XAML_RODAMEIOS)
+    from Snippets._ui_theme import padronizar_janela
+    padronizar_janela(win)
     cb_escopo = win.FindName("cb_escopo")
     cb_sis = win.FindName("cb_sistema")
     cb_fam = win.FindName("cb_familia")
@@ -4951,6 +4959,8 @@ def run_rodapes_familia(doc, uidoc, view):
     mats_data = _coletar_materiais(doc)
 
     win = XamlReader.Parse(XAML_RODAPES_FAM)
+    from Snippets._ui_theme import padronizar_janela
+    padronizar_janela(win)
     cb_escopo = win.FindName("cb_escopo")
     cb_orig = win.FindName("cb_origem")
     cb_fam = win.FindName("cb_familia")

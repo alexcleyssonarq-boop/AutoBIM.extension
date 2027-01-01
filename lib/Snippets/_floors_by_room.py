@@ -182,6 +182,8 @@ XAML = uit.montar_janela_duas_colunas_xaml(
 class OpcoesWindow(forms.WPFWindow):
     def __init__(self, modo, nomes_pisos, nomes_soleira, nomes_niveis, padroes):
         forms.WPFWindow.__init__(self, XAML, literal_string=True)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self)
         self.confirmado = False
         self.resultado = {}
         self._modo = modo

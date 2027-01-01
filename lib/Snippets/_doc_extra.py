@@ -408,6 +408,8 @@ def _listar_view_templates(vtype_set):
 class VistasAmbienteWindow(forms.WPFWindow):
     def __init__(self, prefs, tpls_pl, tpls_el):
         forms.WPFWindow.__init__(self, XAML_VISTAS_AMB, literal_string=True)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self)
         self.confirmado = False
         self.resultado  = {}
         self._tpls_pl = tpls_pl
@@ -766,6 +768,8 @@ XAML_CENT_TAGS = u"""
 class CentralizarTagsWindow(forms.WPFWindow):
     def __init__(self, prefs):
         forms.WPFWindow.__init__(self, XAML_CENT_TAGS, literal_string=True)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self)
         try:
             from Snippets._ui_theme import aplicar_fonte_janela
             aplicar_fonte_janela(self)
@@ -1070,6 +1074,8 @@ def _listar_tipos_spot_elevation():
 class CotasNivelPlantaWindow(forms.WPFWindow):
     def __init__(self, prefs, tipos):
         forms.WPFWindow.__init__(self, XAML_COTAS_NIVEL_PLANTA, literal_string=True)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self)
         try:
             from Snippets._ui_theme import aplicar_fonte_janela
             aplicar_fonte_janela(self)
@@ -1153,6 +1159,8 @@ class CotasNivelPlantaWindow(forms.WPFWindow):
 class CotasNivelCorteWindow(forms.WPFWindow):
     def __init__(self, prefs, tipos):
         forms.WPFWindow.__init__(self, XAML_COTAS_NIVEL_CORTE, literal_string=True)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self)
         try:
             from Snippets._ui_theme import aplicar_fonte_janela
             aplicar_fonte_janela(self)
@@ -2281,6 +2289,13 @@ def _incrementar_codigo(base_cod, offset):
 class PranchasAutoWindow(forms.WPFWindow):
     def __init__(self, prefs, sheets, tbs):
         forms.WPFWindow.__init__(self, XAML_PRANCHAS, literal_string=True)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self, (
+            ("tabs_modo", u"Escolha como criar a prancha", u"Alterne entre duplicação completa e montagem automática."),
+            ("cb_orig_sheet", u"Escolha a prancha de origem", u"Revise os nomes, números e elementos que serão copiados."),
+            ("cb_tb", u"Escolha o carimbo", u"Defina o carimbo e os parâmetros da montagem automática."),
+            ("lb_vistas", u"Selecione as vistas", u"Marque as vistas que entrarão na prancha."),
+        ))
         self.confirmado = False
         self.resultado  = {}
         self._sheets = sheets

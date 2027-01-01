@@ -359,6 +359,15 @@ def aplicar_cabecalho(win, caminho_icone):
     aplicar_fonte_janela(win)
     if not os.path.isfile(caminho_icone):
         return
+    win.img_comando.Source = _carregar_icone(caminho_icone)
+
+
+def _pincel(cor):
+    from System.Windows.Media import ColorConverter
+    return SolidColorBrush(ColorConverter.ConvertFromString(cor))
+
+
+def _carregar_icone(caminho_icone):
     from System import Uri
     from System.Windows.Media.Imaging import BitmapImage, BitmapCacheOption
     imagem = BitmapImage()
@@ -367,7 +376,133 @@ def aplicar_cabecalho(win, caminho_icone):
     imagem.UriSource = Uri(os.path.abspath(caminho_icone))
     imagem.EndInit()
     imagem.Freeze()
-    win.img_comando.Source = imagem
+    return imagem
+
+
+def _controles_visuais(raiz):
+    from System.Windows.Media import VisualTreeHelper
+    for indice in range(VisualTreeHelper.GetChildrenCount(raiz)):
+        filho = VisualTreeHelper.GetChild(raiz, indice)
+        yield filho
+        for controle in _controles_visuais(filho):
+            yield controle
+
+
+def padronizar_janela(win, passos_guiados=(), caminho_icone=None):
+    u"""Aplica o cabeçalho e o guia às janelas WPF do AutoBIM."""
+    if not HAS_WPF or win.Content is None:
+        return
+    from System.Windows import Visibility
+    from System.Windows.Controls import Border, Button, ComboBox, Dock, DockPanel, Grid
+    from System.Windows.Controls import ItemsControl, ListBox, Panel, TextBlock, TextBox
+    from System.Windows.Controls.Primitives import ToggleButton
+    from System.Windows.Markup import XamlReader
+    from Snippets._ui_guia import GuiaPassos
+
+    conteudo = win.Content
+    cab = XamlReader.Parse(XAML_CABECALHO_JANELA)
+    cab.Style = cab.Resources["CabecalhoClaro"]
+    titulo = cab.FindName("titulo_cabecalho")
+    icone = cab.FindName("icone_cabecalho")
+    ajuda = cab.FindName("ajuda_cabecalho")
+    titulo.Text = win.Title or u"AutoBIM"
+    if caminho_icone is None:
+        from pyrevit import EXEC_PARAMS
+        pasta = getattr(EXEC_PARAMS, "command_path", None)
+        if pasta:
+            caminho_icone = os.path.join(pasta, "icon.png")
+    aplicar_fonte_janela(win)
+    if caminho_icone and os.path.isfile(caminho_icone):
+        icone.Source = _carregar_icone(caminho_icone)
+        icone.Visibility = Visibility.Visible
+
+    if isinstance(conteudo, Panel):
+        for antigo in list(conteudo.Children):
+            if not isinstance(antigo, Border) or unicode(antigo.Background) != u"#FF0F172A":
+                continue
+            bloco = antigo.Child
+            if bloco is None:
+                break
+            antigo.Child = None
+            for item in [bloco] + list(_controles_visuais(bloco)):
+                if isinstance(item, TextBlock):
+                    cor = unicode(item.Foreground)
+                    if cor in (u"#FFFFFFFF", u"#FFF8FAFC", u"#FF94A3B8", u"#FFCBD5E1"):
+                        item.Foreground = _pincel(COR_TEXTO_SEC)
+                if isinstance(item, Border) and unicode(item.Background) == u"#FF1E293B":
+                    item.Background = _pincel(COR_FUNDO)
+                    item.BorderBrush = _pincel(COR_BORDA)
+            conteudo.Children.Remove(antigo)
+            cab.FindName("texto_cabecalho").Children.Remove(titulo)
+            cab.FindName("texto_cabecalho").Children.Add(bloco)
+            break
+
+    win.Content = None
+    painel = DockPanel()
+    DockPanel.SetDock(cab, Dock.Top)
+    painel.Children.Add(cab)
+    painel.Children.Add(conteudo)
+    raiz = Grid()
+    raiz.Children.Add(painel)
+    win.Content = raiz
+    guia = GuiaPassos(win, {nome: cab.Resources[nome]
+                            for nome in ("PrimaryCta", "SecondaryCta")})
+
+    def abrir(sender, args):
+        alvo_previa = win.FindName("sv_col_dir")
+        campos = []
+        botoes = []
+        area = win.FindName("sv_col_esq") or conteudo
+        for item in _controles_visuais(area):
+            if not hasattr(item, "IsVisible") or not item.IsVisible:
+                continue
+            if isinstance(item, (TextBox, ComboBox, ToggleButton, ListBox, ItemsControl)):
+                if getattr(item, "Name", None):
+                    campos.append(item)
+            elif isinstance(item, Button) and getattr(item, "Name", None):
+                botoes.append(item)
+        passos = []
+        for nome, titulo_passo, texto in passos_guiados:
+            alvo = win.FindName(nome)
+            if alvo is not None and alvo.IsVisible:
+                passos.append((alvo, None, titulo_passo, texto))
+        if not passos and (campos or botoes):
+            passos.append(((campos or botoes)[0], None, u"Configure o comando",
+                           u"Revise as opções disponíveis em {}.".format(win.Title)))
+        if alvo_previa is not None and alvo_previa.IsVisible:
+            passos.append((alvo_previa, None, u"Confira a prévia",
+                           u"Observe o resultado dos parâmetros antes de confirmar."))
+        acoes = [win.FindName(nome) for nome in ("btn_ok", "confirmar", "btn_aplicar")]
+        acoes.extend(item for item in _controles_visuais(conteudo)
+                     if isinstance(item, Button) and item.IsDefault)
+        for acao in acoes:
+            if acao is not None and acao.IsVisible:
+                passos.append((acao, None, u"Confirme a operação",
+                               u"Confira as opções escolhidas antes de executar o comando."))
+                break
+        if not passos:
+            passos.append((cab, None, u"Use os controles da janela",
+                           u"Confira as informações e escolha a ação disponível."))
+        guia.abrir(passos)
+
+    ajuda.Click += abrir
+    win.PreviewKeyDown += lambda sender, args: guia.tecla(args)
+    return guia
+
+
+XAML_CABECALHO_JANELA = u"""<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <Border.Resources>{recursos}</Border.Resources>
+ <DockPanel LastChildFill="True">
+  <Button x:Name="ajuda_cabecalho" DockPanel.Dock="Right" Content="Como usar"
+          Style="{StaticResource SecondaryCta}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+  <Image x:Name="icone_cabecalho" DockPanel.Dock="Left" Width="32" Height="32"
+         Visibility="Collapsed" Margin="0,0,12,0" VerticalAlignment="Center"/>
+  <StackPanel x:Name="texto_cabecalho" VerticalAlignment="Center">
+   <TextBlock x:Name="titulo_cabecalho" Style="{StaticResource TituloCabecalhoClaro}" TextWrapping="Wrap"/>
+  </StackPanel>
+ </DockPanel>
+</Border>""".replace(u"{recursos}", XAML_OPCAO_C)
 
 
 XAML_RESOURCES_AUTOBIM = u"""
@@ -754,7 +889,7 @@ def conectar_preview_2d_3d_ao_vivo(
     try:
         if vp_3d is not None:
             from Snippets._viewport3d_wpf import ControladorViewport3D
-            estado["ctrl"] = ControladorViewport3D(vp_3d, host_element=pnl_3d)
+            estado["ctrl"] = ControladorViewport3D(vp_3d, host_element=pnl_3d, suavizar=True)
     except Exception:
         estado["ctrl"] = None
 

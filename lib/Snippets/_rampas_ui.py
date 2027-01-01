@@ -293,6 +293,13 @@ def executar():
 
     prefs = carregar_preferencias()
     win = forms.WPFWindow(XAML_RAMPAS, literal_string=True)
+    from Snippets._ui_theme import padronizar_janela
+    padronizar_janela(win, (
+        ("cb_operacao", u"Escolha a operação", u"Defina se quer calcular ou modelar a rampa."),
+        ("tb_desnivel", u"Informe o desnível", u"Ajuste o desnível e a inclinação e confira o dimensionamento."),
+        ("cb_tracado", u"Escolha o traçado", u"Defina a geometria, o giro e o vão entre lances quando aplicável."),
+        ("cb_nivel_base", u"Revise a modelagem", u"Confira o nível base e o tipo de piso."),
+    ))
 
     cb_op = win.FindName("cb_operacao")
     cb_regra = win.FindName("cb_regra")

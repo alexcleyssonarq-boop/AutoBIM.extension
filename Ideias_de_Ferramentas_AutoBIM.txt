@@ -401,3 +401,10 @@ CICLO POSTERIOR COM ESCOPO PROPRIO
       miniaturas das familias geradas pelo Conversor de Blocos e pelo
       Gerador de Esquadrias. Incluir busca e download sob demanda.
 ===========================================================================
+
+[x] Padronizacao das janelas WPF
+    - Cabecalho claro, icones e botao Como usar com passos guiados e
+      realces nos comandos longos. Previas 3D com contornos pretos suaves.
+    - Validacao em sessoes isoladas no Revit 2021 e 2026. O SketchEditScope
+      indisponivel no Revit 2021 bloqueou a verificacao de acabamentos e
+      forros nessa versao. Modelo ativo preservado. 249 testes aprovados.

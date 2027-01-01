@@ -41,6 +41,8 @@ def _normal(caminho):
 
 def confirmar_previa(linhas):
     win = forms.WPFWindow(_XAML, literal_string=True)
+    from Snippets._ui_theme import padronizar_janela
+    padronizar_janela(win)
     tema.aplicar_fonte_janela(win)
     conteudo = []
     alteracoes = ausentes = 0

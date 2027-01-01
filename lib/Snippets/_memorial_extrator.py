@@ -490,6 +490,12 @@ class MemorialExtratorWindow(object):
             pass
 
         self.win = XamlReader.Parse(xaml)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self.win, (
+            ("tb_memorial", u"Forneça a fonte", u"Abra um arquivo de texto ou cole o trecho do memorial."),
+            ("cb_modo", u"Escolha o modo de extração", u"Selecione o modo e clique em Extrair."),
+            ("sp_receitas", u"Confira as receitas", u"Revise os acabamentos e os trechos de origem antes de salvar."),
+        ))
         self._tb = self.win.FindName("tb_memorial")
         self._cb_modo = self.win.FindName("cb_modo")
         self._sp = self.win.FindName("sp_receitas")

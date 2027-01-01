@@ -894,6 +894,13 @@ if HAS_REVIT:
     class CalhasRufosWindow(object):
         def __init__(self, prefs):
             self.window = XamlReader.Parse(XAML_CALHAS)
+            from Snippets._ui_theme import padronizar_janela
+            padronizar_janela(self.window, (
+                ("cb_escopo", u"Escolha o escopo", u"Defina em quais coberturas o comando atua."),
+                ("ck_calha", u"Configure calhas", u"Habilite as calhas e ajuste perfil e dimensões."),
+                ("ck_tabeira", u"Configure tabeiras", u"Confira as bordas, as dimensões e o material."),
+                ("ck_rufo_capa", u"Configure os rufos", u"Escolha as peças e revise o material metálico."),
+            ))
             try:
                 from Snippets._ui_theme import aplicar_fonte_janela
                 aplicar_fonte_janela(self.window)
@@ -1861,6 +1868,8 @@ if HAS_REVIT:
     class QuantitativoCoberturaWindow(object):
         def __init__(self, prefs):
             self.window = XamlReader.Parse(XAML_QUANTITATIVO)
+            from Snippets._ui_theme import padronizar_janela
+            padronizar_janela(self.window)
             try:
                 from Snippets._ui_theme import aplicar_fonte_janela
                 aplicar_fonte_janela(self.window)

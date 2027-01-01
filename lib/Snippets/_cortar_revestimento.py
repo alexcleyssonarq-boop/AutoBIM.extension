@@ -815,6 +815,12 @@ class CortarRevestimentoWindow(object):
             pass
 
         self.win = XamlReader.Parse(xaml)
+        from Snippets._ui_theme import padronizar_janela
+        padronizar_janela(self.win, (
+            ("cb_escopo", u"Delimite a análise", u"Escolha as paredes e ajuste as tolerâncias."),
+            ("ck_vazios", u"Escolha as operações", u"Defina se o comando deve unir paredes, inverter a ordem ou cortar vazios."),
+            ("sp_itens", u"Revise os pares", u"Confira quais paredes receberão cada operação."),
+        ))
         self._cb_escopo = self.win.FindName("cb_escopo")
         self._tb_esp = self.win.FindName("tb_esp_max")
         self._tb_tol = self.win.FindName("tb_tol")

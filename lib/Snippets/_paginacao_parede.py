@@ -1444,6 +1444,12 @@ XAML_PAGINACAO_PAREDE = uit.montar_janela_duas_colunas_xaml(
 
 def _abrir_janela(faces_info, prefs):
     win = forms.WPFWindow(XAML_PAGINACAO_PAREDE, literal_string=True)
+    from Snippets._ui_theme import padronizar_janela
+    padronizar_janela(win, (
+        ("cb_modo_h", u"Defina a origem", u"Escolha os alinhamentos horizontal e vertical da hachura."),
+        ("cb_esquina", u"Defina a continuidade", u"Escolha se a paginação continua na esquina ou reinicia."),
+        ("btn_otimizar", u"Revise os recortes", u"Use a prévia e a otimização para revisar peças estreitas."),
+    ))
     estado = {"confirmado": False, "resultado": {}}
     f0 = faces_info[0]
     aberturas = f0["aberturas"]

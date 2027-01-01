@@ -203,3 +203,8 @@ Sempre que projetar, revisar ou polir interfaces (WPF/XAML, previews HTML/web, c
 - **Revisão, polimento e robustez**: `review-animations`, `improve-animations`, `break-ui` (dados extremos), `fix-layout-shift`, `interrupt-ui`, `learn-taste` (registrar preferências em `DESIGN.md`).
 
 - Gerador de Esquadrias: preserve o cabeçalho claro, o ícone transparente e os estilos compartilhados na galeria e nos campos. As prévias 3D de Esquadrias e do Conversor usam contornos pretos finos e suavização por renderização ampliada ao parar a câmera. Durante a interação, mantenha o Viewport3D ativo. No Revit 2021.2 e 2026.5.10, sessões isoladas validaram as duas janelas sem alterar o modelo ativo. 248 testes aprovados.
+
+### Padronização das janelas WPF
+
+- As janelas próprias do AutoBIM usam `padronizar_janela` em `_ui_theme.py` para aplicar cabeçalho claro, ícone e botão Como usar. Configure passos específicos nos comandos longos com realces de controles. Preserve o guia durante Esc e a posição de rolagem.
+- As prévias 3D compartilhadas usam contornos pretos suavizados ao parar a câmera. Validação em sessões isoladas do Revit 2021 e 2026, com modelo ativo preservado. O Revit 2021 bloqueou a importação de `_finishes_ceilings.py` pela ausência de `SketchEditScope`. 249 testes automatizados aprovados.
