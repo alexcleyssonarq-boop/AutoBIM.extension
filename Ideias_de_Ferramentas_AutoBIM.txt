@@ -387,6 +387,13 @@ REDESIGN DAS JANELAS — OPCAO C
       vazia, redimensionamento dos cartoes e guia. Modelo ativo preservado.
     - 247 de 247 testes automatizados aprovados.
 
+[x] Aplicar o tema ao Gerador de Esquadrias
+    - Cabecalho claro, icone transparente e estilos compartilhados na
+      escolha da categoria, nos campos, nas previas e na galeria.
+    - Previas 3D de Esquadrias e do Conversor com contornos pretos finos
+      e suavizacao ao parar a camera. Validado no Revit 2021.2 e 2026.5.10
+      em sessoes isoladas, com modelo ativo preservado e 248 testes aprovados.
+
 CICLO POSTERIOR COM ESCOPO PROPRIO
 
 [ ] Catalogo Online da Biblioteca AutoBIM (Supabase)

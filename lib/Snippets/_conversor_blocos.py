@@ -3903,7 +3903,7 @@ class ConversorBlocosWindow(_BaseWPFWindowBlocos):
         # Estado visual e controles em pilula
         self._tela_ajustar_aberta = False
         self._modo_vista = "3d"  # "3d" | "planta" | "frente"
-        self._estilo_visual = "cores_consistentes"  # "sombreado" | "cores_consistentes" | "texturas"
+        self._estilo_visual = "sombreado"  # "sombreado" | "cores_consistentes" | "texturas"
         self._mostrar_arestas = True
         self._modo_insercao = unicode(prefs.get("cb_insercao") or "livre")
         self._detalhe_malha = "alto"  # "alto" | "medio" | "leve"
@@ -3954,8 +3954,8 @@ class ConversorBlocosWindow(_BaseWPFWindowBlocos):
 
         try:
             from Snippets._viewport3d_wpf import ControladorViewport3D
-            self._vp3d_main = ControladorViewport3D(self.vp_3d, host_element=self.pnl_viewport_3d, ajustar_bloco=True)
-            self._vp3d_adj = ControladorViewport3D(self.vp_3d_adj, host_element=self.pnl_viewport_3d_adj, ajustar_bloco=True)
+            self._vp3d_main = ControladorViewport3D(self.vp_3d, host_element=self.pnl_viewport_3d, ajustar_bloco=True, suavizar=True)
+            self._vp3d_adj = ControladorViewport3D(self.vp_3d_adj, host_element=self.pnl_viewport_3d_adj, ajustar_bloco=True, suavizar=True)
             for ctrl in (self._vp3d_main, self._vp3d_adj):
                 ctrl.definir_estilo_visual(self._estilo_visual, mostrar_arestas=self._mostrar_arestas)
                 ctrl.definir_modo_vista("3d")

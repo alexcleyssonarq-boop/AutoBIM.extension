@@ -39,6 +39,10 @@ except Exception:
     HAS_SYSTEM_DRAWING = False
 
 try:
+    import clr
+    clr.AddReference("WindowsBase")
+    clr.AddReference("PresentationCore")
+    clr.AddReference("PresentationFramework")
     from System.Windows.Media import Color as WpfColor, SolidColorBrush
     from System.Windows.Media.Imaging import BitmapCacheOption, BitmapImage
     from System.Windows.Threading import DispatcherTimer

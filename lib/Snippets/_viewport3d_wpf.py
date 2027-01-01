@@ -627,10 +627,21 @@ def malha_arestas_3d(posicoes, arestas, espessura=0.008, bias_normal=0.0):
 # CONTROLADOR WPF DE VIEWPORT3D
 # ==============================================================================
 
+def resolucao_previa(largura, altura):
+    """Limita a imagem temporaria a 3 megapixels, com escala uniforme."""
+    if min(largura, altura) < 1:
+        return None
+    for fator in (3, 2):
+        x, y = int(round(largura * fator)), int(round(altura * fator))
+        if x * y <= 3000000 and max(x, y) <= 4096:
+            return x, y
+    return None
+
+
 class ControladorViewport3D(object):
     """Gerencia cameras 3D/Planta/Frente, estilos visuais, arestas e mouse num Viewport3D."""
 
-    def __init__(self, viewport, host_element=None, ajustar_bloco=False):
+    def __init__(self, viewport, host_element=None, ajustar_bloco=False, suavizar=False):
         self.ajustar_bloco = ajustar_bloco
         self.viewport = viewport
         self.host = host_element if host_element is not None else viewport
@@ -648,7 +659,9 @@ class ControladorViewport3D(object):
 
         self.modo_vista = "3d"  # "3d" | "planta" | "frente"
         self.estilo_visual = "sombreado"  # "sombreado" | "cores_consistentes" | "texturas"
+        self.suavizar = suavizar
         self.mostrar_arestas = True
+        self._timer = None
 
         self._modo_arraste = None
         self._ultimo_pt = None
@@ -665,8 +678,73 @@ class ControladorViewport3D(object):
         if HAS_WPF_3D and self.viewport is not None:
             self._inicializar_viewport()
             self._conectar_eventos()
+            if suavizar:
+                self._preparar_suavizacao()
             if self.ajustar_bloco:
                 self.viewport.SizeChanged += self._redimensionar_bloco
+
+    def _preparar_suavizacao(self):
+        from System import TimeSpan
+        from System.Windows.Controls import Image
+        from System.Windows.Media import Stretch
+        from System.Windows.Threading import DispatcherTimer
+
+        self._imagem = Image()
+        self._imagem.IsHitTestVisible = False
+        self._imagem.Margin = self.viewport.Margin
+        self._imagem.Stretch = Stretch.Fill
+        RenderOptions.SetBitmapScalingMode(self._imagem, BitmapScalingMode.HighQuality)
+        filhos = self.host.Children
+        filhos.Insert(filhos.IndexOf(self.viewport) + 1, self._imagem)
+        self._timer = DispatcherTimer()
+        self._timer.Interval = TimeSpan.FromMilliseconds(180)
+        self._timer.Tick += self._renderizar_previa
+        self.viewport.SizeChanged += self._agendar_previa
+        self.viewport.IsVisibleChanged += self._agendar_previa
+        self.viewport.Unloaded += self._limpar_previa
+
+    def _limpar_previa(self, sender=None, args=None):
+        self._timer.Stop()
+        self.viewport.Opacity = 1.0
+        self._imagem.Source = None
+
+    def _agendar_previa(self, sender=None, args=None):
+        if self._timer is None:
+            return
+        self._limpar_previa()
+        if self.viewport.IsVisible and self._ultimos_solidos:
+            self._timer.Start()
+
+    def _renderizar_previa(self, sender, args):
+        # A camera e os grupos sao compartilhados, sem duplicar a malha.
+        self._timer.Stop()
+        vp = self.viewport
+        tamanho = resolucao_previa(vp.ActualWidth, vp.ActualHeight)
+        if not tamanho or not vp.IsVisible:
+            return
+        try:
+            from System.Windows import Size, Rect
+            from System.Windows.Controls import Viewport3D
+            from System.Windows.Media import PixelFormats
+            from System.Windows.Media.Imaging import RenderTargetBitmap
+
+            x, y = tamanho
+            cena = Viewport3D()
+            cena.Camera = vp.Camera
+            for grupo in (self._luzes_group, self._cena_group, self._arestas_group):
+                visual = ModelVisual3D()
+                visual.Content = grupo
+                cena.Children.Add(visual)
+            cena.Measure(Size(x, y))
+            cena.Arrange(Rect(0, 0, x, y))
+            bmp = RenderTargetBitmap(x, y, 96.0, 96.0, PixelFormats.Pbgra32)
+            bmp.Render(cena)
+            bmp.Freeze()
+            self._imagem.Source = bmp
+            vp.Opacity = 0.0
+        except Exception:
+            # Em caso de falha do renderizador, manter a vista interativa.
+            self._limpar_previa()
 
     def _redimensionar_bloco(self, sender, args):
         if self._bbox_cena and sender.ActualWidth and sender.ActualHeight:
@@ -883,6 +961,7 @@ class ControladorViewport3D(object):
             self.mostrar_arestas = bool(mostrar_arestas)
         self._atualizar_iluminacao()
         self._reconstruir_modelos_cena()
+        self._agendar_previa()
 
     def _recalcular_enquadramento_ortho(self):
         if not self._bbox_cena:
@@ -915,6 +994,7 @@ class ControladorViewport3D(object):
         self.atualizar_camera()
 
     def atualizar_camera(self):
+        self._agendar_previa()
         if not HAS_WPF_3D or self.viewport is None:
             return
         cx, cy, cz = float(self.centro[0]), float(self.centro[1]), float(self.centro[2])
@@ -1020,7 +1100,12 @@ class ControladorViewport3D(object):
             espessura_aresta = max(0.0022, maior * 0.0048)
         bias_aresta = espessura_aresta * 0.65
 
-        cor_aresta = SolidColorBrush(WpfColor.FromRgb(Byte(51), Byte(65), Byte(85)))
+        if self.suavizar:
+            espessura_aresta *= 0.55
+            bias_aresta *= 0.55
+            cor_aresta = SolidColorBrush(WpfColors.Black)
+        else:
+            cor_aresta = SolidColorBrush(WpfColor.FromRgb(Byte(51), Byte(65), Byte(85)))
         try:
             cor_aresta.Freeze()
         except Exception:

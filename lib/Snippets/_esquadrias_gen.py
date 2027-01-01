@@ -29,6 +29,8 @@ import re
 import unicodedata
 import clr
 
+from Snippets._ui_theme import XAML_OPCAO_C, aplicar_cabecalho, aplicar_estilo_pilula
+
 clr.AddReference("System")
 clr.AddReference("PresentationFramework")
 clr.AddReference("PresentationCore")
@@ -12363,89 +12365,7 @@ XAML_ESQUADRIAS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xam
             <Setter Property="Foreground" Value="#334155"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
-        <Style x:Key="PillBtn" TargetType="Button">
-            <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="Foreground" Value="#334155"/>
-            <Setter Property="BorderBrush" Value="#CBD5E1"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="12,5"/>
-            <Setter Property="Margin" Value="0,0,6,6"/>
-            <Setter Property="FontSize" Value="11.5"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="14" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="HeaderPill" TargetType="Button">
-            <Setter Property="Background" Value="#1E293B"/>
-            <Setter Property="Foreground" Value="#CBD5E1"/>
-            <Setter Property="BorderBrush" Value="#334155"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="14,6"/>
-            <Setter Property="Margin" Value="6,0,0,0"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="15" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="PrimaryCta" TargetType="Button">
-            <Setter Property="Background" Value="#0284C7"/>
-            <Setter Property="Foreground" Value="#FFFFFF"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="18,8"/>
-            <Setter Property="FontSize" Value="12.5"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="16" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="SecondaryCta" TargetType="Button">
-            <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="Foreground" Value="#0F172A"/>
-            <Setter Property="BorderBrush" Value="#CBD5E1"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="14,7"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="1" CornerRadius="16" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+""" + XAML_OPCAO_C + u"""
         <Style x:Key="LinkBtn" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="#0284C7"/>
@@ -12464,7 +12384,7 @@ XAML_ESQUADRIAS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xam
         </Style>
     </Window.Resources>
 
-    <Grid>
+    <Grid Background="#F8FAFC">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -12472,23 +12392,21 @@ XAML_ESQUADRIAS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xam
         </Grid.RowDefinitions>
 
         <!-- Barra Superior AutoBIM -->
-        <Border Grid.Row="0" Background="#0F172A" Padding="18,12">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0">
-                    <TextBlock Text="Gerador Paramétrico de Esquadrias" FontSize="17" FontWeight="Bold" Foreground="#F8FAFC"/>
-                    <TextBlock Text="Famílias aninhadas multitipo com parâmetros editáveis, chanfro 45°, máscara 2D e projeção ABNT." FontSize="11.5" Foreground="#94A3B8" Margin="0,2,0,0"/>
+        <Border Grid.Row="0" x:Name="brd_cabecalho" Style="{StaticResource CabecalhoClaro}">
+            <DockPanel>
+                <Image x:Name="img_comando" Width="36" Height="36" Stretch="Uniform"
+                       VerticalAlignment="Center" Margin="0,0,14,0"/>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <Button x:Name="btn_cat_porta" Content="Portas (10)" Style="{StaticResource SecondaryCta}" Margin="0,0,6,0"/>
+                    <Button x:Name="btn_cat_janela" Content="Janelas (21)" Style="{StaticResource SecondaryCta}" Margin="0,0,10,0"/>
+                    <Button x:Name="btn_como_usar" Content="Como usar" Style="{StaticResource PrimaryCta}" Foreground="White"/>
                 </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="btn_como_usar" Content="Como usar" Style="{StaticResource PrimaryCta}"
-                            Foreground="White" Margin="0,0,10,0"/>
-                    <Button x:Name="btn_cat_porta" Content="Portas (10)" Style="{StaticResource HeaderPill}"/>
-                    <Button x:Name="btn_cat_janela" Content="Janelas (21)" Style="{StaticResource HeaderPill}"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Gerador de Esquadrias" Style="{StaticResource TituloCabecalhoClaro}"/>
+                    <TextBlock Text="Configure portas e janelas paramétricas para o Revit."
+                               Style="{StaticResource DescricaoCabecalhoClaro}"/>
                 </StackPanel>
-            </Grid>
+            </DockPanel>
         </Border>
 
         <!-- Corpo Principal em 2 Colunas -->
@@ -12507,7 +12425,7 @@ XAML_ESQUADRIAS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xam
                     <StackPanel>
 
                         <!-- Card 1: Modelo, Acabamento e Ferragem -->
-                        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,0,0,10">
+                        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,10">
                             <StackPanel>
                                 <TextBlock Text="MODELO E ACABAMENTO" Style="{StaticResource SecTitle}" Margin="0,0,0,8"/>
 
@@ -12560,7 +12478,7 @@ XAML_ESQUADRIAS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xam
                         </Border>
 
                         <!-- Card 2: Dimensoes do Vao Livre -->
-                        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,0,0,10">
+                        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,10">
                             <StackPanel>
                                 <TextBlock Text="DIMENSÕES DO VÃO LIVRE (CM)" Style="{StaticResource SecTitle}" Margin="0,0,0,8"/>
                                 <CheckBox x:Name="ck_cat_padrao" Content="Gerar catálogo padrão (70 / 80 / 90 × 210 cm)" IsChecked="True" Margin="0,0,0,6" FontSize="12"/>
@@ -12583,7 +12501,7 @@ XAML_ESQUADRIAS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xam
                         </Border>
 
                         <!-- Card 3: Parametros Construtivos e Saida -->
-                        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,0,0,6">
+                        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,6">
                             <StackPanel>
                                 <TextBlock Text="PARÂMETROS CONSTRUTIVOS (CM) E SAÍDA (.RFA)" Style="{StaticResource SecTitle}" Margin="0,0,0,8"/>
 
@@ -12707,7 +12625,7 @@ XAML_ESQUADRIAS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xam
                 </ScrollViewer>
 
                 <!-- MODO 2: Galeria Visual de Modelos -->
-                <Border x:Name="brd_galeria_modelos" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14" Visibility="Collapsed">
+                <Border x:Name="brd_galeria_modelos" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14" Visibility="Collapsed">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -12726,7 +12644,7 @@ XAML_ESQUADRIAS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xam
                         </Grid>
 
                         <Border Grid.Row="1" Background="#F8FAFC" BorderBrush="#0284C7" BorderThickness="1.5" CornerRadius="8" Padding="8,4" Margin="0,0,0,10">
-                            <TextBox x:Name="txt_busca_modelo" BorderThickness="0" Background="Transparent" FontSize="12.5" VerticalContentAlignment="Center" ToolTip="Digite para filtrar os modelos pelo nome"/>
+                            <TextBox x:Name="txt_busca_modelo" Style="{x:Null}" BorderThickness="0" Background="Transparent" FontSize="12.5" VerticalContentAlignment="Center" ToolTip="Digite para filtrar os modelos pelo nome"/>
                         </Border>
 
                         <WrapPanel x:Name="pnl_filtros_grupo" Grid.Row="2" Margin="0,0,0,8"/>
@@ -12743,7 +12661,7 @@ XAML_ESQUADRIAS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xam
                 <StackPanel>
 
                     <!-- Card VAI SER CRIADO -->
-                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,12">
+                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14,12" Margin="0,0,0,12">
                         <StackPanel>
                             <TextBlock Text="VAI SER CRIADO" FontSize="11" FontWeight="Bold" Foreground="#64748B" Margin="0,0,0,8"/>
                             <Grid>
@@ -12764,7 +12682,7 @@ XAML_ESQUADRIAS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xam
 
                                 <TextBlock Grid.Row="1" Grid.Column="0" Text="Tipos" FontSize="11.5" Foreground="#64748B" Margin="0,0,0,5"/>
                                 <TextBlock x:Name="lbl_resumo_tipos" Grid.Row="1" Grid.Column="1" Text="" FontSize="11.5" Foreground="#1E293B" TextWrapping="Wrap" Margin="0,0,6,5"/>
-                                <Border Grid.Row="1" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Top" Background="#E0F2FE" CornerRadius="10" Padding="8,2">
+                                <Border Grid.Row="1" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Top" Background="#E0F2FE" CornerRadius="8" Padding="8,2">
                                     <TextBlock x:Name="lbl_badge_tipos" Text="3 tipos" FontSize="10.5" FontWeight="SemiBold" Foreground="#0369A1"/>
                                 </Border>
 
@@ -12778,7 +12696,7 @@ XAML_ESQUADRIAS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xam
                     </Border>
 
                     <!-- Card PREVIA AO VIVO -->
-                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="14,12">
+                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14,12">
                         <StackPanel>
                             <Grid Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions>
@@ -12834,7 +12752,7 @@ XAML_ESQUADRIAS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xam
                 <CheckBox x:Name="ck_inserir" Grid.Column="0" Content="Carregar no Revit e iniciar inserção após gerar" IsChecked="True" VerticalAlignment="Center" FontSize="12"/>
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                     <Button x:Name="btn_cancel" Content="Cancelar" Style="{StaticResource SecondaryCta}" Margin="0,0,8,0"/>
-                    <Button x:Name="btn_ok" Content="Gerar Esquadria" Style="{StaticResource PrimaryCta}"/>
+                    <Button x:Name="btn_ok" Content="Gerar Esquadria" Foreground="White" Style="{StaticResource PrimaryCta}"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -12880,8 +12798,9 @@ class GeradorEsquadriasWindow(_BaseWPFWindowEsq):
     def __init__(self, prefs):
         forms.WPFWindow.__init__(self, XAML_ESQUADRIAS, literal_string=True, handle_esc=False)
         try:
-            from Snippets._ui_theme import aplicar_fonte_janela
-            aplicar_fonte_janela(self)
+            aplicar_cabecalho(self, os.path.join(
+                EXT_ROOT, "AutoBIM.tab", u"Criação e Biblioteca.panel",
+                "GeradorEsquadrias.pushbutton", "icon.png"))
         except Exception:
             pass
         self.confirmado = False
@@ -12943,7 +12862,7 @@ class GeradorEsquadriasWindow(_BaseWPFWindowEsq):
     def _inicializar_viewport_3d(self):
         try:
             from Snippets._viewport3d_wpf import ControladorViewport3D
-            self._vp3d_ctrl = ControladorViewport3D(self.vp_3d, host_element=self.pnl_viewport_3d)
+            self._vp3d_ctrl = ControladorViewport3D(self.vp_3d, host_element=self.pnl_viewport_3d, suavizar=True)
         except Exception:
             self._vp3d_ctrl = None
 
@@ -13169,28 +13088,12 @@ class GeradorEsquadriasWindow(_BaseWPFWindowEsq):
         except Exception:
             pass
 
-    def _aplicar_estilo_pilula(self, btn, ativo, eh_header=False):
-        if btn is None or WpfColor is None or SolidColorBrush is None:
-            return
-        if ativo:
-            btn.Background = SolidColorBrush(WpfColor.FromRgb(Byte(2), Byte(132), Byte(199)))
-            btn.Foreground = SolidColorBrush(WpfColor.FromRgb(Byte(255), Byte(255), Byte(255)))
-            btn.BorderBrush = SolidColorBrush(WpfColor.FromRgb(Byte(2), Byte(132), Byte(199)))
-        elif eh_header:
-            btn.Background = SolidColorBrush(WpfColor.FromRgb(Byte(30), Byte(41), Byte(59)))
-            btn.Foreground = SolidColorBrush(WpfColor.FromRgb(Byte(203), Byte(213), Byte(225)))
-            btn.BorderBrush = SolidColorBrush(WpfColor.FromRgb(Byte(51), Byte(65), Byte(85)))
-        else:
-            btn.Background = SolidColorBrush(WpfColor.FromRgb(Byte(255), Byte(255), Byte(255)))
-            btn.Foreground = SolidColorBrush(WpfColor.FromRgb(Byte(51), Byte(65), Byte(85)))
-            btn.BorderBrush = SolidColorBrush(WpfColor.FromRgb(Byte(203), Byte(213), Byte(225)))
-
     def _atualizar_estilos_pilulas(self):
-        self._aplicar_estilo_pilula(self.btn_cat_porta, self._cat_atual == "porta", eh_header=True)
-        self._aplicar_estilo_pilula(self.btn_cat_janela, self._cat_atual == "janela", eh_header=True)
-        self._aplicar_estilo_pilula(self.btn_prev_elev, self._modo_previa == "elevacao")
-        self._aplicar_estilo_pilula(self.btn_prev_planta, self._modo_previa == "planta")
-        self._aplicar_estilo_pilula(self.btn_prev_3d, self._modo_previa == "3d")
+        aplicar_estilo_pilula(self.btn_cat_porta, self._cat_atual == "porta")
+        aplicar_estilo_pilula(self.btn_cat_janela, self._cat_atual == "janela")
+        aplicar_estilo_pilula(self.btn_prev_elev, self._modo_previa == "elevacao")
+        aplicar_estilo_pilula(self.btn_prev_planta, self._modo_previa == "planta")
+        aplicar_estilo_pilula(self.btn_prev_3d, self._modo_previa == "3d")
 
         if WpfVisibility is not None:
             eh_3d = (self._modo_previa == "3d")
@@ -13239,13 +13142,14 @@ class GeradorEsquadriasWindow(_BaseWPFWindowEsq):
         self.pnl_filtros_grupo.Children.Clear()
         for grp in grupos:
             b = WpfButton()
+            b.Style = self.FindResource("PillBtn")
             b.Content = grp
             b.Margin = WpfThickness(0, 0, 6, 6)
             b.Padding = WpfThickness(10, 4, 10, 4)
             b.FontSize = 11
             b.Cursor = WpfCursors.Hand
             b.Tag = grp
-            self._aplicar_estilo_pilula(b, grp == self._grupo_galeria)
+            aplicar_estilo_pilula(b, grp == self._grupo_galeria)
             b.Click += self._on_filtro_grupo_click
             self.pnl_filtros_grupo.Children.Add(b)
 

@@ -113,7 +113,7 @@ class TestConversorBlocos(unittest.TestCase):
                 nomes.add("guia_catalogo")
                 slider = next(e for e in root.iter() if e.get(key) == "sl_zoom")
                 self.assertEqual((slider.get("Minimum"), slider.get("Maximum")), ("168", "255"))
-            if nome in ("_materiais_gen", "_biblioteca_autobim"):
+            if nome in ("_materiais_gen", "_biblioteca_autobim", "_esquadrias_gen"):
                 controles = {e.get(key): e for e in root.iter() if e.get(key)}
                 self.assertEqual(controles["brd_cabecalho"].get("Style"), "{StaticResource CabecalhoClaro}")
                 pais = {filho: pai for pai in root.iter() for filho in pai}
@@ -680,6 +680,18 @@ class TestConversorBlocos(unittest.TestCase):
                 self.cb.InstanceVoidCutUtils = orig_cut
             elif hasattr(self.cb, "InstanceVoidCutUtils"):
                 delattr(self.cb, "InstanceVoidCutUtils")
+
+    def test_previa_suave_limita_resolucao_e_preserva_outros_comandos(self):
+        vp = self.vp3d
+        self.assertEqual(vp.resolucao_previa(400, 300), (1200, 900))
+        self.assertEqual(vp.resolucao_previa(1000, 600), (2000, 1200))
+        self.assertIsNone(vp.resolucao_previa(0, 600))
+        self.assertIsNone(vp.resolucao_previa(3000, 2000))
+        self.assertTrue(vp.ControladorViewport3D(None).mostrar_arestas)
+        ctrl = vp.ControladorViewport3D(None, suavizar=True)
+        self.assertTrue(ctrl.mostrar_arestas)
+        ctrl.definir_estilo_visual(mostrar_arestas=False)
+        self.assertFalse(ctrl.mostrar_arestas)
 
     def test_helpers_produto_arestas_vinco_e_silhueta_precisao(self):
         # 1) Arestas de vinco num cubo (6 faces, 12 triangulos -> exatamente 12 arestas de 90 graus)
