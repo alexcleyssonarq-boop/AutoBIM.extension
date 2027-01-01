@@ -29,6 +29,7 @@ REGISTERED_TOOLS = (
     "autobim_acabamentos_ambientes",
     "autobim_calcular_rampa",
     "autobim_previa_cortes_revestimento",
+    "autobim_memorial_pdf",
     "autobim_acao_previa",
     "autobim_acao_executar",
 )
@@ -273,6 +274,21 @@ def criar_servidor():
         return consultar_rota(
             "/revestimentos/cortes-previa",
             params={"max_esp_cm": max_esp_cm, "tol_dist_cm": tol_dist_cm},
+        )
+
+
+    @mcp.tool()
+    def autobim_memorial_pdf(caminho, conferir=False):
+        """Extrai receitas de memorial em PDF/TXT/MD (somente leitura).
+
+        Com conferir=True, compara com os ambientes do modelo ativo e lista
+        divergencias; a correcao continua na acao segura correcao_memorial
+        via autobim_acao_previa/autobim_acao_executar. PDF escaneado sem
+        camada de texto retorna erro legivel (sem OCR).
+        """
+        return consultar_rota(
+            "/memorial/pdf",
+            params={"caminho": caminho, "conferir": "1" if conferir else "0"},
         )
 
     @mcp.tool()

@@ -225,6 +225,12 @@ def obter_catalogo_ferramentas():
                 "description": u"Previa de pares parede hospedeira x revestimento/gesso pendentes de uniao ou corte.",
             },
             {
+                "method": "GET",
+                "path": "/autobim/memorial/pdf",
+                "query_params": ["caminho", "conferir"],
+                "description": u"Consulta somente leitura: extrai receitas de memorial em PDF/TXT/MD e, com conferir=1, compara com os ambientes do modelo (divergencias para correcao_memorial).",
+            },
+            {
                 "method": "POST",
                 "path": "/autobim/acoes/previa",
                 "description": u"Planeja uma acao de escrita sem alterar o modelo e devolve token de confirmacao de uso unico (TTL 5 min).",
@@ -245,6 +251,7 @@ def obter_catalogo_ferramentas():
             {"id": "auditoria", "status": "ativo", "description": u"Diagnostico do modelo e reset de overrides graficos da vista ativa."},
             {"id": "acabamentos", "status": "ativo", "description": u"Inspecao de receitas de acabamentos e previa de cortes de revestimento."},
             {"id": "rampas", "status": "ativo", "description": u"Calculadora e verificacao NBR 9050:2020 para rampas."},
+            {"id": "memorial", "status": "ativo", "description": u"Extrator de memorial (texto, TXT/MD e PDF sem dependencia externa) e conferencia somente leitura com o modelo."},
             {"id": "acoes_seguras", "status": "ativo", "description": u"Acoes de escrita com previa, confirmacao explicita e revalidacao de estado (AutoBIM + IA)."},
         ],
     }
@@ -869,6 +876,38 @@ def obter_previa_cortes_revestimento(doc=None, max_esp_cm=6.0, tol_dist_cm=3.0, 
 
 
 
+def obter_memorial_pdf(doc=None, caminho=None, conferir=False, extrator_mod=None, conferencia_mod=None):
+    """Extrai receitas de memorial em PDF/TXT/MD; opcionalmente confere.
+
+    Somente leitura: nao altera o modelo. Divergencias retornadas alimentam
+    a acao segura correcao_memorial (previa + confirmacao).
+    """
+    if not caminho:
+        return {"ok": False, "error": u"Informe o caminho do memorial (PDF, TXT ou MD)."}
+    mod = extrator_mod if extrator_mod is not None else _importar_snippet("_memorial_extrator")
+    if mod is None:
+        return {"ok": False, "error": u"Modulo _memorial_extrator indisponivel."}
+    try:
+        receitas, modo, avisos = mod.extrair_de_arquivo(_texto(caminho), usar_langextract=False)
+    except Exception as exc:
+        return {"ok": False, "error": _texto(exc)}
+    resultado = {"ok": True, "caminho": _texto(caminho), "modo": modo,
+                 "avisos": avisos, "receitas": receitas, "total_receitas": len(receitas)}
+    if _texto(conferir).lower() in (u"1", u"true", u"sim"):
+        if doc is None:
+            resultado["conferencia"] = {"ok": False, "error": u"Nenhum documento ativo para conferir."}
+        else:
+            conf = conferencia_mod if conferencia_mod is not None else _importar_snippet("_conferencia_memorial")
+            if conf is None:
+                resultado["conferencia"] = {"ok": False, "error": u"Modulo _conferencia_memorial indisponivel."}
+            else:
+                try:
+                    resultado["conferencia"] = conf.conferir_receitas(doc, receitas)
+                except Exception as exc:
+                    resultado["conferencia"] = {"ok": False, "error": _texto(exc)}
+    return resultado
+
+
 def _catalogo_acoes_seguras():
     mod = _importar_snippet("_acoes_mcp")
     if mod is None:
@@ -1022,6 +1061,15 @@ def registrar_rotas(routes_mod=None, revit_mod=None):
         tol_dist = _extrair_param(request, "tol_dist_cm") or 3.0
         return routes_mod.make_response(data=obter_previa_cortes_revestimento(
             active_doc, max_esp_cm=max_esp, tol_dist_cm=tol_dist
+        ))
+
+    @api.route("/memorial/pdf")
+    def handle_memorial_pdf(doc=None, request=None):
+        active_doc = _resolver_doc(doc, revit_mod)
+        return routes_mod.make_response(data=obter_memorial_pdf(
+            active_doc,
+            caminho=_extrair_param(request, "caminho"),
+            conferir=_extrair_param(request, "conferir"),
         ))
 
     @api.route("/acoes/previa", methods=["POST"])

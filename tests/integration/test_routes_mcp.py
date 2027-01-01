@@ -214,6 +214,7 @@ class TestRoutesAndMcp(unittest.TestCase):
             "/autobim/acabamentos/ambientes",
             "/autobim/rampas/calcular",
             "/autobim/revestimentos/cortes-previa",
+            "/autobim/memorial/pdf",
             "/autobim/acoes/previa",
             "/autobim/acoes/executar",
         ):
@@ -450,10 +451,11 @@ class TestRoutesAndMcp(unittest.TestCase):
             "/acabamentos/ambientes": ["GET"],
             "/rampas/calcular": ["GET"],
             "/revestimentos/cortes-previa": ["GET"],
+            "/memorial/pdf": ["GET"],
             "/acoes/previa": ["POST"],
             "/acoes/executar": ["POST"],
         }
-        self.assertEqual(len(api.routes), 17)
+        self.assertEqual(len(api.routes), 18)
         for rota, metodos in esperadas.items():
             self.assertIn(rota, api.routes)
             self.assertEqual(api.methods[rota], metodos)
@@ -508,7 +510,8 @@ class TestRoutesAndMcp(unittest.TestCase):
             self.assertIn("hint", err)
             self.assertIn("48884", err["hint"])
 
-        self.assertEqual(len(autobim_mcp_server.REGISTERED_TOOLS), 17)
+        self.assertEqual(len(autobim_mcp_server.REGISTERED_TOOLS), 18)
+        self.assertIn("autobim_memorial_pdf", autobim_mcp_server.REGISTERED_TOOLS)
 
     def test_tools_carregar_e_bolhas_geram_previa(self):
         # As tools homonimas geram previa; escrita direta nao e mais chamada.

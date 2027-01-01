@@ -244,3 +244,59 @@ XAML_RESULTADOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xam
   <ListBox x:Name="resultados" SelectionMode="Extended" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
  </DockPanel>
 </Window>"""
+
+
+def conferir_receitas(doc, receitas, ambientes=None, inspecoes=None):
+    """Conferencia somente leitura (sem UI): receitas x ambientes do modelo.
+
+    `ambientes`: lista de dicts {room, nome, numero} (padrao: coleta do doc).
+    `inspecoes`: dict room_id -> inspecao pronta (testes/rotas); sem ele,
+    inspeciona cada ambiente associado. Retorna dict serializavel com
+    verificacoes (comparar) e receitas sem ambiente associado unico.
+    A correcao continua no motor _correcao_memorial (UI ou acao MCP
+    correcao_memorial com previa).
+    """
+    if ambientes is None:
+        from Autodesk.Revit.DB import BuiltInCategory, BuiltInParameter, FilteredElementCollector
+        ambientes = []
+        for room in FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Rooms).WhereElementIsNotElementType():
+            if room.Area <= 1e-4:
+                continue
+            parametro = room.get_Parameter(BuiltInParameter.ROOM_NAME)
+            nome = parametro.AsString() if parametro is not None else room.Name
+            ambientes.append(dict(room=room, nome=nome, numero=room.Number))
+    cache = None
+    verificacoes = []
+    sem_associacao = []
+    for receita in receitas or []:
+        nome = receita["meta"].get("room_origem") or receita["meta"].get("nome") or u""
+        opcoes = candidatos(nome, ambientes)
+        if len(opcoes) != 1:
+            sem_associacao.append(dict(ambiente_memorial=nome,
+                                       candidatos=[u"{} - {}".format(a["numero"], a["nome"]) for a in opcoes],
+                                       fonte=receita["meta"].get("fonte_trecho") or u""))
+            continue
+        amb = opcoes[0]
+        room = amb["room"]
+        room_id = None
+        try:
+            from Snippets import _diagnostico_modelo as diagnostico
+            room_id = diagnostico._eid_int(room.Id)
+        except Exception:
+            room_id = getattr(room, "room_id", None)
+        inspecao = (inspecoes or {}).get(room_id)
+        if inspecao is None:
+            if cache is None:
+                from Snippets import _clonar_acabamentos as clonar
+                cache = clonar.construir_cache_documento(doc)
+            inspecao = inspecionar(doc, room, cache)
+        for item in comparar(receita, inspecao):
+            item = dict(item)
+            item["ambiente"] = u"{} - {}".format(amb["numero"], amb["nome"])
+            item["room_id"] = room_id
+            item["divergente"] = item["estado"] in (
+                u"Divergência de identificação", u"Acabamento não detectado")
+            verificacoes.append(item)
+    return dict(verificacoes=verificacoes, sem_associacao=sem_associacao,
+                total=len(verificacoes),
+                divergencias=sum(1 for v in verificacoes if v["divergente"]))

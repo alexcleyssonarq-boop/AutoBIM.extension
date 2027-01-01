@@ -28,6 +28,7 @@ Esta integração expõe consultas e ações dos motores do **AutoBIM** via **py
 | `GET` | `/acabamentos/ambientes` | `autobim_acabamentos_ambientes` | Inspeciona acabamentos detectados por ambiente (`limite`) |
 | `GET` | `/rampas/calcular` | `autobim_calcular_rampa` | Verifica dimensões de rampa (NBR 9050:2020, Tabelas 4 e 5) |
 | `GET` | `/revestimentos/cortes-previa` | `autobim_previa_cortes_revestimento` | Prévia de pares hospedeira × revestimento/gesso pendentes |
+| `GET` | `/memorial/pdf` | `autobim_memorial_pdf` | **Consulta somente leitura**: extrai receitas de memorial em PDF/TXT/MD (`caminho`) e, com `conferir=1`, compara com os ambientes do modelo |
 | `POST` | `/acoes/previa` | `autobim_acao_previa` | Planeja ação de escrita sem alterar o modelo; devolve itens afetados e token |
 | `POST` | `/acoes/executar` | `autobim_acao_executar` | Executa prévia aprovada, revalidando token, documento e estado |
 
@@ -142,3 +143,14 @@ Configurado em `~/.gemini/config/mcp_config.json`:
   }
 }
 ```
+
+A consulta `GET /memorial/pdf` (`autobim_memorial_pdf(caminho, conferir)`)
+lê o memorial em PDF, TXT ou MD somente leitura: o PDF é extraído
+localmente, sem dependência externa (`_pdf_texto.py`: streams
+FlateDecode/ASCII85/ASCIIHex, operadores Tj/TJ, WinAnsi, UTF-16BE e
+ToUnicode; PDF escaneado sem camada de texto e PDF com senha retornam erro
+legível — sem OCR), alimenta o mesmo extrator local das receitas e, com
+`conferir=1`, compara com os ambientes do modelo
+(`_conferencia_memorial.conferir_receitas`), devolvendo verificações,
+divergências e receitas sem ambiente associado único. A correção continua
+na ação segura `correcao_memorial` com prévia e confirmação.

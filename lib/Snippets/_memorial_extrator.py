@@ -48,11 +48,13 @@ try:
 except Exception:
     forms = None
 
+import Snippets._pdf_texto as pdf
 import Snippets._presets_acabamentos as pa
 import Snippets._receita_ambiente as ra
 import Snippets._ui_theme as uit
 
 try:
+    reload(pdf)
     reload(pa)
     reload(ra)
     reload(uit)
@@ -328,6 +330,27 @@ def executar_extracao_memorial(texto, usar_langextract=True):
     return (recs, u"local", avisos)
 
 
+def ler_arquivo_memorial(caminho):
+    """Le memorial de .pdf/.txt/.md. Retorna (texto, avisos). Erro legivel."""
+    ext = os.path.splitext(unicode(caminho or u""))[1].lower()
+    if ext == u".pdf":
+        texto, meta = pdf.extrair_texto_pdf(caminho)
+        avisos = [u"PDF lido localmente: {0} linhas, {1} caracteres.".format(
+            meta["linhas"], meta["caracteres"])]
+        return texto, avisos
+    if ext in (u".txt", u".md"):
+        with open(caminho, "rb") as f:
+            return f.read().decode("utf-8-sig", "replace"), []
+    raise ValueError(u"Formato nao suportado: use PDF, TXT ou MD (recebido: {0}).".format(ext or u"sem extensao"))
+
+
+def extrair_de_arquivo(caminho, usar_langextract=True):
+    """Arquivo (PDF/TXT/MD) -> receitas pelo mesmo extrator do texto colado."""
+    texto, avisos = ler_arquivo_memorial(caminho)
+    recs, modo, avisos_extracao = executar_extracao_memorial(texto, usar_langextract=usar_langextract)
+    return recs, modo, avisos + avisos_extracao
+
+
 def salvar_receitas_como_presets(receitas, pasta=None, confirmar_substituicao=None):
     """Salva uma lista de receitas revisadas como Presets Locais."""
     salvos = []
@@ -422,7 +445,7 @@ XAML_MEMORIAL_EXTRATOR = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" Text="TEXTO DO MEMORIAL DESCRITIVO" Style="{StaticResource SecTitle}"/>
-                    <Button Grid.Row="1" x:Name="btn_abrir_txt" Content="Abrir arquivo (.txt / .md)" Height="26"
+                    <Button Grid.Row="1" x:Name="btn_abrir_txt" Content="Abrir arquivo (.pdf / .txt / .md)" Height="26"
                             Margin="0,0,0,8" Background="#F1F5F9" BorderBrush="#CBD5E1" Foreground="#0F172A" Cursor="Hand"/>
                     <TextBox Grid.Row="2" x:Name="tb_memorial" AcceptsReturn="True" TextWrapping="Wrap"
                              VerticalScrollBarVisibility="Auto" Padding="8" BorderBrush="#CBD5E1" FontSize="11.5"
@@ -533,12 +556,14 @@ class MemorialExtratorWindow(object):
     def _on_abrir(self, sender, args):
         if forms is None:
             return
-        caminho = forms.pick_file(file_ext="txt", title=u"Selecione o memorial descritivo (.txt/.md)")
+        caminho = forms.pick_file(file_ext="pdf", title=u"Selecione o memorial descritivo (.pdf/.txt/.md)")
         if not caminho:
             return
         try:
-            with open(caminho, "rb") as f:
-                self._tb.Text = f.read().decode("utf-8-sig", "replace")
+            texto, avisos = ler_arquivo_memorial(caminho)
+            self._tb.Text = texto
+            if avisos:
+                self._tx_status.Text = u"\n".join(avisos) + u" Revise o texto e clique em Extrair."
         except Exception as ex:
             forms.alert(u"Erro ao ler arquivo: {0}".format(unicode(ex)), title=u"Extrator de Memorial")
 

@@ -300,8 +300,12 @@ DEMAIS FRENTES (escopo inicial)
     - Auditoria: preservar presets homonimos ate a confirmacao individual
       e interpretar negacoes e alturas em cm no extrator local. O projeto
       do instalador inclui a ponte opcional para LangExtract.
-    - Pendente: leitura de PDF e integracoes diretas com Criador de
-      Materiais, Piso e Revestimento.
+    - Leitura de PDF sem dependencia externa (_pdf_texto.py:
+      FlateDecode/Tj/TJ/WinAnsi/UTF-16BE/ToUnicode; escaneado sem OCR e
+      PDF com senha recusados com erro legivel) e integracao direta
+      PDF -> extrair -> conferir com ambientes -> correcao guiada
+      existente; consulta MCP somente leitura autobim_memorial_pdf
+      (18 ferramentas). Presets seguem alimentando Clonar Acabamentos.
 
 [x] Diagnostico e Limpeza Rapida do Modelo - inspecao e limpeza em lote
     - Listar vistas fora de prancha, CADs, ambientes sem area e grupos
@@ -478,6 +482,14 @@ CICLO POSTERIOR COM ESCOPO PROPRIO
       consulta MCP, somente leitura. Validado no Revit 2021/2026
       (projetos descartaveis, 117 familias, 2 avisos em 2 grupos,
       318 testes aprovados). Topico baixado das pendencias menores.
+    - Menores, lote 3 concluido: leitura de PDF sem dependencia
+      externa (_pdf_texto.py; escaneado sem OCR e PDF com senha
+      recusados com erro legivel), integracao direta PDF -> extrair
+      -> conferir com ambientes -> correcao guiada existente e
+      consulta MCP somente leitura autobim_memorial_pdf (18
+      ferramentas). Validado no Revit 2021/2026 (projetos
+      descartaveis, divergencia detectada, 324 testes aprovados).
+      Topico baixado das pendencias menores.
 
 [ ] 5. Busca universal de comandos
     - Pesquisar ferramentas por nome ou finalidade, favoritos e recentes.
