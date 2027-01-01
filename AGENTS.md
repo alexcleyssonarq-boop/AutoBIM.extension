@@ -144,7 +144,7 @@ Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `p
 - Ao alterar rotas, rode `tests/integration/test_routes_mcp.py`. As 4 funções foram validadas no Revit 2026.5.10 (`Teste AutoBIM.rvt`, somente leitura no IronPython 2.7.12).
 
 ### Outros
-Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), auditoria/visualização (colorir, conflitos, modo fantasma, section box 3D), paredes, pisos por ambiente, forros e telhados. Painéis e pulldowns padronizados sem `&` (usando `e`). O repositório reúne **72 ferramentas** em 6 painéis (painel `Modelagem` consolidado em 7 itens).
+Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), auditoria/visualização (colorir, conflitos, modo fantasma, section box 3D), paredes, pisos por ambiente, forros e telhados. Painéis e pulldowns padronizados sem `&` (usando `e`). O repositório reúne **73 ferramentas** em 6 painéis (painel `Modelagem` consolidado em 7 itens).
 
 ## Roadmap acordado (v1.1.5 / v1.2.0)
 
@@ -231,3 +231,11 @@ Sempre que projetar, revisar ou polir interfaces (WPF/XAML, previews HTML/web, c
 
 - Em Documentação → Projeto Executivo, selecione as etapas e abra os comandos existentes individualmente. Marque cada etapa como revisada ou pule-a. A revisão final exige confirmação explícita para abrir o exportador de pranchas.
 - Validação no Revit 2021 e 2026 com projetos descartáveis e respostas automatizadas nos diálogos. As seis etapas geraram cotas de nível, tags em planta e corte, quadro, duas plantas por ambiente e uma prancha duplicada. A revisão bloqueou o exportador até a confirmação. DWG validado nas duas versões e PDF no Revit 2026, respeitando o nome configurado. 260 testes aprovados.
+
+### Quantitativos e Orçamento
+
+- Em Documentação → Quadros e Tabelas, meça a área de pisos, forros e revestimentos e a extensão de rodapés detectados pela inspeção de acabamentos. Preserve IDs de origem e a fase. Peças compartilhadas ficam sem atribuição por ambiente e são contadas uma vez por pavimento de origem. A inspeção usa os acabamentos predominantes detectados e não é um levantamento integral do modelo.
+- Aplique perdas percentuais e importe preços de um CSV com categoria, tipo, unidade, código, descrição, preço unitário e fonte. Identificadores e fonte mantêm o vínculo com a composição SINAPI ou tabela própria. Gere o relatório CSV UTF-8 para planilha. Valores sem preço ou sem medida ficam sem subtotal.
+- No Revit 2021 e 2026, projetos descartáveis validaram dois ambientes sobre um piso compartilhado, a contagem por pavimento, a importação de um preço, perdas de 10% e a exportação CSV.
+- SINAPI: importe o ZIP mensal XLSX da CAIXA e escolha competência, UF e regime. As bases ficam em `%LOCALAPPDATA%\AutoBIM\SINAPI`. Os vínculos entre categoria e código ficam no tipo do projeto. A planilha identifica competência, UF e regime. Preserve a distinção entre composição sem custo e custo calculado. A consulta mensal é opcional e usa o catálogo público da categoria 888.
+- Validação SINAPI no Revit 2021.1.10 e 2026.5.10, em projetos descartáveis fechados sem salvar e com o modelo ativo preservado: importação do ZIP 11/2026 nos três regimes (CSD/CCD/CSE), com 27 UFs e 10.757 composições por regime (2.207 sem custo); vínculo da composição 104658 (SP, sem desoneração, R$ 208,46/m2) ao tipo de piso; agrupando por pavimento, 36,418 m2 orçados em R$ 7.591,69, com o custo de volta ao fechar e reabrir a janela; consulta à CAIXA sem novidade. 267 testes automatizados aprovados.
