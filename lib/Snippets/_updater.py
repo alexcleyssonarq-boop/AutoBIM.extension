@@ -459,7 +459,7 @@ XAML_UPDATER = u"""
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="AutoBIM - Sobre e Atualizações"
         Width="600" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen" ResizeMode="CanResize"
         Background="#F8FAFC" FontFamily="Segoe UI" FontSize="12">
     <Window.Resources>""" + _XAML_RES_UPD + u"""
     </Window.Resources>

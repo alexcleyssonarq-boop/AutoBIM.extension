@@ -742,7 +742,7 @@ def run_colorir_elementos():
 XAML_SECTION_BOX = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="AutoBIM - Section Box 3D Rápido"
-        Width="490" Height="370" ResizeMode="NoResize"
+        Width="550" Height="370" ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen" Background="#F5F6F8">
     <Grid Margin="14">
         <Grid.RowDefinitions>
@@ -938,7 +938,7 @@ def run_section_box_3d():
 XAML_FANTASMA = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="AutoBIM - Modo Fantasma (Ghost Mode)"
-        Width="540" SizeToContent="Height" MinHeight="500" ResizeMode="CanResize"
+        Width="620" SizeToContent="Height" MinHeight="500" ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen" Background="#F5F6F8">
     <Grid Margin="14">
         <Grid.RowDefinitions>

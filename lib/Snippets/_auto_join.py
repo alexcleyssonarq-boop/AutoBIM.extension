@@ -72,8 +72,8 @@ class AutoJoinFailuresPreprocessor(IFailuresPreprocessor):
 XAML = u"""
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Unir Geometria Automático (Auto-Join)" Width="450" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
+        Title="Unir Geometria Automático (Auto-Join)" Width="530" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen" ResizeMode="CanResize"
         Background="#F3F3F3" FontFamily="Segoe UI" FontSize="12">
     <StackPanel Margin="18">
         <Border Background="#E3EEF9" BorderBrush="#0078D4" BorderThickness="0,0,0,2"

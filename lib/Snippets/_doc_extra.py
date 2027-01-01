@@ -736,8 +736,8 @@ def run_vistas_ambiente():
 XAML_CENT_TAGS = u"""
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Centralizar Tags de Ambiente (Rooms)" Width="470" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize" Background="#F7F8FA">
+        Title="Centralizar Tags de Ambiente (Rooms)" Width="545" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen" ResizeMode="CanResize" Background="#F7F8FA">
     <StackPanel Margin="14">
         <Border Background="#EBF3FC" BorderBrush="#B8D4F5" BorderThickness="1" CornerRadius="4" Padding="9" Margin="0,0,0,10">
             <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#1F3A57"
@@ -939,8 +939,8 @@ _MODOS_PISO_CAMADA = [
 XAML_COTAS_NIVEL_PLANTA = u"""
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Cotas de Nível em Planta" Width="505" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize" Background="#F7F8FA">
+        Title="Cotas de Nível em Planta" Width="605" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen" ResizeMode="CanResize" Background="#F7F8FA">
     <StackPanel Margin="14">
         <Border Background="#EBF3FC" BorderBrush="#B8D4F5" BorderThickness="1" CornerRadius="4" Padding="9" Margin="0,0,0,10">
             <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#1F3A57"
@@ -1004,8 +1004,8 @@ XAML_COTAS_NIVEL_PLANTA = u"""
 XAML_COTAS_NIVEL_CORTE = u"""
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Cotas de Nível em Corte / Elevação" Width="520" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize" Background="#F7F8FA">
+        Title="Cotas de Nível em Corte / Elevação" Width="620" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen" ResizeMode="CanResize" Background="#F7F8FA">
     <StackPanel Margin="14">
         <Border Background="#EBF3FC" BorderBrush="#B8D4F5" BorderThickness="1" CornerRadius="4" Padding="9" Margin="0,0,0,10">
             <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#1F3A57"

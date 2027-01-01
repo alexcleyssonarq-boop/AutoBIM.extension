@@ -115,8 +115,8 @@ def _room_number(room):
 XAML_QUADRO = u"""
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Quadro de Acabamentos e Legenda Automática" Width="540" SizeToContent="Height" MaxHeight="760"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize" Background="#F7F8FA">
+        Title="Quadro de Acabamentos e Legenda Automática" Width="680" SizeToContent="Height" MaxHeight="760"
+        WindowStartupLocation="CenterScreen" ResizeMode="CanResize" Background="#F7F8FA">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="14">
             <Border Background="#EBF3FC" BorderBrush="#B8D4F5" BorderThickness="1" CornerRadius="4" Padding="9" Margin="0,0,0,10">
@@ -1085,8 +1085,8 @@ def run_quadro_acabamentos():
 XAML_RENUM = u"""
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Renumeração Rápida por Clique" Width="490" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize" Background="#F7F8FA">
+        Title="Renumeração Rápida por Clique" Width="550" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen" ResizeMode="CanResize" Background="#F7F8FA">
     <StackPanel Margin="14">
         <Border Background="#EBF3FC" BorderBrush="#B8D4F5" BorderThickness="1" CornerRadius="4" Padding="9" Margin="0,0,0,10">
             <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#1F3A57"
@@ -1453,8 +1453,8 @@ _TAG_CATS = [
 XAML_TAG_AUTO = u"""
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Tag Automática Inteligente em Lote" Width="500" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize" Background="#F7F8FA">
+        Title="Tag Automática Inteligente em Lote" Width="595" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen" ResizeMode="CanResize" Background="#F7F8FA">
     <StackPanel Margin="14">
         <Border Background="#EBF3FC" BorderBrush="#B8D4F5" BorderThickness="1" CornerRadius="4" Padding="9" Margin="0,0,0,10">
             <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#1F3A57"

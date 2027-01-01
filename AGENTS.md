@@ -213,3 +213,7 @@ Sempre que projetar, revisar ou polir interfaces (WPF/XAML, previews HTML/web, c
 ### Fundo das janelas e contraste
 
 - O tema compartilhado usa fundo azul acinzentado `#EAF0F6`, cabeçalho `#F1F5F9` e cartões brancos. Em Sobre e Atualizações, versão e data aparecem em linha própria com texto `#1E3A56`. Validado no Revit 2026 em Sobre e Atualizações e Gerador de Esquadrias, com modelo ativo preservado. 252 testes aprovados.
+
+### Largura e redimensionamento das janelas
+
+- O Quadro de Acabamentos e outras janelas compactas receberam largura inicial maior. As janelas de comando antes bloqueadas agora aceitam redimensionamento. No Revit 2026, os quatro seletores do Quadro mostraram o texto completo e cresceram com a janela. 252 testes aprovados.

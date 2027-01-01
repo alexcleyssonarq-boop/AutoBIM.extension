@@ -410,7 +410,7 @@ def _criar_vista_desenho_quadro(documento, res, titulo_vista=u"AutoBIM - Quadro 
 XAML_PREFEITURA = """<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="AutoBIM - Quadro de Áreas de Prefeitura"
-        Width="560" Height="610" ResizeMode="CanResize"
+        Width="640" Height="610" ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen" Background="#F5F6F8">
     <Grid Margin="14">
         <Grid.RowDefinitions>

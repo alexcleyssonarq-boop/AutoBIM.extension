@@ -412,3 +412,8 @@ CICLO POSTERIOR COM ESCOPO PROPRIO
     - Fundo #EAF0F6, cabecalho #F1F5F9 e cartoes brancos. Versao e data
       legiveis em linha propria em Sobre e Atualizacoes.
     - Validado no Revit 2026. 252 testes aprovados.
+
+[x] Largura e redimensionamento das janelas
+    - Aumentar a largura inicial das janelas compactas e permitir ajuste
+      manual da janela. Quadro de Acabamentos validado no Revit 2026,
+      com quatro seletores legiveis. 252 testes aprovados.

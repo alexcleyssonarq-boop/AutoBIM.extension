@@ -234,8 +234,8 @@ XAML_PEDIREITO = u"""
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="AutoBIM - Pé-Direito Automático para Tags de Ambiente"
-        Width="525" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
+        Width="605" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen" ResizeMode="CanResize"
         Background="#F3F3F3" FontFamily="Segoe UI" FontSize="12">
     <StackPanel Margin="16">
         <Border Background="#E3EEF9" BorderBrush="#0078D4" BorderThickness="0,0,0,2"

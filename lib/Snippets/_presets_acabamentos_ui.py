@@ -9,7 +9,7 @@ from Snippets._ui_search import SearchableCombo
 
 XAML = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Presets de acabamentos"
-        WindowStartupLocation="CenterOwner" Width="460" MinWidth="380"
+        WindowStartupLocation="CenterOwner" Width="520" MinWidth="440"
         Height="445" MinHeight="350" Background="#F8FAFC">
     <Window.Resources>""" + tema.XAML_RESOURCES_AUTOBIM + u"""</Window.Resources>
     <DockPanel>

@@ -51,8 +51,8 @@ def salvar_preferencias(dados):
 XAML = u"""
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Anexar / Ajustar Altura de Paredes em Lote" Width="450" SizeToContent="Height"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
+        Title="Anexar / Ajustar Altura de Paredes em Lote" Width="530" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen" ResizeMode="CanResize"
         Background="#F3F3F3" FontFamily="Segoe UI" FontSize="12">
     <StackPanel Margin="18">
         <TextBlock Text="Escopo das paredes" FontWeight="SemiBold"/>
