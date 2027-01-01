@@ -35,6 +35,7 @@ ACAO_CRIAR_MATERIAL = "criar_material"
 ACAO_BIBLIOTECA_CARREGAR = "biblioteca_carregar"
 ACAO_AFASTAR_BOLHAS = "afastar_bolhas"
 ACAO_CLONAR = "clonar_acabamentos"
+ACAO_CORRECAO = "correcao_memorial"
 
 _CATALOGO = (
     {
@@ -76,6 +77,11 @@ _CATALOGO = (
         "id": ACAO_CLONAR,
         "descricao": u"Clona acabamentos (piso, forro, revestimento, rodape) de um ambiente, preset ou receita para ambientes de destino.",
         "parametros": ["origem_room_id", "preset_nome", "receita", "destinos_room_ids", "categorias", "politica", "modo_portas"],
+    },
+    {
+        "id": ACAO_CORRECAO,
+        "descricao": u"Correcao guiada da conferencia de memorial: cria acabamento ausente ou troca o tipo de piso/forro divergente em um ambiente.",
+        "parametros": ["room_id", "categoria", "tipo_nome", "medida", "previsto", "divergente"],
     },
 )
 
@@ -968,6 +974,160 @@ def _planejar_clonar(doc, parametros, motores):
     }
 
 
+def _planejar_correcao_memorial(doc, parametros, motores):
+    correcao = _motor(motores, "correcao", "_correcao_memorial")
+    conferencia = _motor(motores, "conferencia", "_conferencia_memorial")
+    clonar = _motor(motores, "clonar", "_clonar_acabamentos")
+    receita_mod = _motor(motores, "receita", "_receita_ambiente")
+    if correcao is None or clonar is None or receita_mod is None:
+        raise ValueError(u"Modulos de correcao do memorial indisponiveis.")
+
+    room_id = parametros.get("room_id")
+    if room_id is None:
+        raise ValueError(u"Campo 'room_id' obrigatorio (ID do ambiente).")
+    try:
+        room_id = int(room_id)
+    except (TypeError, ValueError):
+        raise ValueError(u"Campo 'room_id' deve ser um ID numerico.")
+    categorias = list(getattr(receita_mod, "CATEGORIAS",
+                              ("piso", "forro", "revestimento", "rodape")))
+    categoria = _texto(parametros.get("categoria")).strip().lower()
+    if categoria not in categorias:
+        raise ValueError(u"Categoria invalida: use {0}.".format(u", ".join(categorias)))
+    tipo_nome = _texto(parametros.get("tipo_nome")).strip()
+    if not tipo_nome:
+        raise ValueError(u"Campo 'tipo_nome' obrigatorio (tipo escolhido para a correcao).")
+    medida = parametros.get("medida")
+    previsto_param = parametros.get("previsto")
+    if previsto_param is not None and not isinstance(previsto_param, dict):
+        raise ValueError(u"Campo 'previsto' deve ser um objeto com a especificacao da categoria.")
+    if isinstance(previsto_param, dict) and isinstance(previsto_param.get(categoria), dict):
+        previsto = dict(previsto_param[categoria])
+    elif isinstance(previsto_param, dict):
+        previsto = dict(previsto_param)
+    else:
+        previsto = {"tipo_nome": tipo_nome}
+    divergente_param = parametros.get("divergente")
+    if divergente_param is not None and not isinstance(divergente_param, bool):
+        raise ValueError(u"Campo 'divergente' deve ser true ou false.")
+
+    room = _obter_elemento(doc, room_id, motores)
+    if room is None:
+        raise ValueError(u"Ambiente {0} nao encontrado.".format(room_id))
+    cache = clonar.construir_cache_documento(doc)
+    if conferencia is not None:
+        inspecao = conferencia.inspecionar(doc, room, cache)
+    else:
+        inspecao = clonar.inspecionar_ambiente_revit(doc, room, cache=cache)
+
+    receita_previsto = receita_mod.normalizar_receita({categoria: previsto})
+    receita_previsto[categoria]["ativo"] = True
+    divergencia = u""
+    if divergente_param is not None:
+        divergente = divergente_param
+        divergencia = (u"Divergência de identificação (informada)"
+                       if divergente else u"Sem divergência (informado)")
+    elif previsto_param is not None and conferencia is not None:
+        resultados = conferencia.comparar(receita_previsto, inspecao)
+        divergencia = _texto(resultados[0].get("estado")) if resultados else u""
+        divergente = divergencia == u"Divergência de identificação"
+    else:
+        divergente = False
+        divergencia = u"Não informada (informe 'previsto' ou 'divergente' para troca de tipo)"
+
+    plano = correcao.planejar_correcao(
+        doc, room, categoria, inspecao, previsto, divergente,
+        tipo_nome=tipo_nome, medida=medida, exigir_fase_vista=False,
+        clonar=clonar)
+    bloqueado = plano.get("acao") == "bloqueado"
+    avisos = [_texto(a) for a in (plano.get("avisos") or [])]
+    if medida is not None and plano.get("acao") == "substituir":
+        avisos.append(u"Medida ignorada na troca de tipo.")
+    if categoria in ("piso", "forro") and plano.get("acao") == "criar" and not plano.get("opcoes_tipos"):
+        avisos.append(u"Criacao de {0} bloqueada nesta versao do Revit ou tipo ausente no projeto.".format(categoria))
+
+    existentes_estado = []
+    for eid in (plano.get("existentes_ids") or []):
+        elemento = _obter_elemento(doc, int(eid), motores)
+        grupo = getattr(elemento, "GroupId", None) if elemento is not None else None
+        existentes_estado.append({
+            "id": int(eid),
+            "fixado": bool(getattr(elemento, "Pinned", False)) if elemento is not None else False,
+            "agrupado": bool(grupo is not None and _eid_int(grupo) not in (None, -1)),
+        })
+    estado = {
+        "room_id": room_id,
+        "categoria": categoria,
+        "tipo_nome": tipo_nome,
+        "medida": plano.get("medida"),
+        "previsto": receita_previsto[categoria],
+        "divergente": bool(divergente),
+        "acao": _texto(plano.get("acao")),
+        "existentes": {
+            "ids": sorted(int(i) for i in (plano.get("existentes_ids") or [])),
+            "tipo_nome": _texto(plano.get("tipo_atual")),
+            "compartilhado": bool(plano.get("compartilhado")),
+            "elementos": existentes_estado,
+        },
+        "tipos_disponiveis": sorted(_texto(t) for t in (plano.get("opcoes_tipos") or [])),
+    }
+    item = {
+        "id": room_id,
+        "descricao": _texto(plano.get("nome")),
+        "categoria": categoria,
+        "acao": _texto(plano.get("acao")),
+        "motivo": _texto(plano.get("motivo")),
+        "divergencia": divergencia,
+        "antes": {
+            "tipo_nome": _texto(plano.get("tipo_atual")),
+            "existentes_ids": list(plano.get("existentes_ids") or []),
+            "compartilhado": bool(plano.get("compartilhado")),
+            "fixado": bool(plano.get("fixado")),
+            "agrupado": bool(plano.get("agrupado")),
+        },
+        "depois": {
+            "tipo_nome": tipo_nome,
+            "medida": plano.get("medida"),
+            "medida_rotulo": _texto(plano.get("medida_rotulo")),
+        },
+    }
+
+    def executar(doc_exec):
+        if bloqueado:
+            return {"aplicados": 0, "erros": [_texto(plano.get("motivo"))],
+                    "categoria": categoria, "ids": []}
+        res = correcao.executar_correcao(doc_exec, room, plano, clonar=clonar) or {}
+        return {
+            "aplicados": int(res.get("aplicados") or 0),
+            "erros": [_texto(e) for e in (res.get("erros") or [])],
+            "categoria": categoria,
+            "acao_correcao": _texto(res.get("acao")),
+            "elemento_id": res.get("elemento_id"),
+            "ids": list(res.get("ids") or []),
+            "criados": dict(res.get("criados") or {}),
+            "tipo_nome": tipo_nome,
+        }
+
+    resumo = {
+        "total": 1,
+        "room_id": room_id,
+        "ambiente": _texto(plano.get("nome")),
+        "categoria": categoria,
+        "acao": _texto(plano.get("acao")),
+        "divergencia": divergencia,
+        "tipo_nome": tipo_nome,
+        "medida": plano.get("medida"),
+        "avisos": avisos,
+    }
+    return {
+        "resumo": resumo,
+        "itens": [item],
+        "bloqueados": [item] if bloqueado else [],
+        "estado": estado,
+        "executar": executar,
+    }
+
+
 _PLANEJADORES = {
     ACAO_LIMPEZA: _planejar_limpeza,
     ACAO_CORTES: _planejar_cortes,
@@ -977,6 +1137,7 @@ _PLANEJADORES = {
     ACAO_BIBLIOTECA_CARREGAR: _planejar_biblioteca_carregar,
     ACAO_AFASTAR_BOLHAS: _planejar_afastar_bolhas,
     ACAO_CLONAR: _planejar_clonar,
+    ACAO_CORRECAO: _planejar_correcao_memorial,
 }
 
 

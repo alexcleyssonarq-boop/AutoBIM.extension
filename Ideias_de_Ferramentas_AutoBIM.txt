@@ -445,7 +445,7 @@ CICLO POSTERIOR COM ESCOPO PROPRIO
     - Importar ZIP oficial por UF, competencia e regime. Salvar vinculos
       entre tipos e composicoes e oferecer consulta mensal da CAIXA.
 
-[~] 4. AutoBIM + IA
+[x] 4. AutoBIM + IA
     - Primeira entrega: padrao previa -> confirmacao -> execucao -> relatorio
       (_acoes_mcp.py, token de uso unico com TTL de 5 min e hash de estado).
       Acoes: limpeza do diagnostico, cortes de revestimento, vinculo SINAPI,
@@ -456,8 +456,12 @@ CICLO POSTERIOR COM ESCOPO PROPRIO
       migradas para previa/confirmacao; clonar_acabamentos exposto via
       MCP (origem, preset ou receita). Validada no Revit 2021/2026
       (projetos descartaveis, 301 testes aprovados).
-    - Pendente (fase 2b): expor correcao guiada do memorial via MCP apos
-      desacoplar da UI.
+    - Segunda entrega, fase 2b implementada: correcao_memorial exposta via
+      MCP (motor _correcao_memorial desacoplado da UI em
+      planejar_correcao/executar_correcao; criar ausente ou trocar tipo de
+      piso/forro divergente, bloqueios preservados). Validada no Revit
+      2021/2026 (projetos descartaveis, 309 testes aprovados). Segunda
+      entrega completa (2a+2b, sem 2c); item concluido.
 
 [ ] 5. Busca universal de comandos
     - Pesquisar ferramentas por nome ou finalidade, favoritos e recentes.

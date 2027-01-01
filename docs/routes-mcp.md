@@ -47,7 +47,8 @@ Escrita no modelo exige **prévia + confirmação explícita do usuário**:
 Ações disponíveis (detalhes e parâmetros em `autobim_catalog`, campo
 `acoes_seguras`): `limpeza_diagnostico`, `cortes_revestimento`,
 `vinculo_sinapi`, `resetar_graficos`, `criar_material`,
-`biblioteca_carregar`, `afastar_bolhas` e `clonar_acabamentos`. As rotas
+`biblioteca_carregar`, `afastar_bolhas`, `clonar_acabamentos` e
+`correcao_memorial`. As rotas
 antigas `/materiais/criar`, `/auditoria/resetar-graficos`,
 `/biblioteca/carregar` e `/produtividade/afastar-bolhas` recusam escrita
 direta com `previa_obrigatoria`; as tools homônimas geram a prévia.
@@ -68,7 +69,18 @@ parâmetros são `origem_room_id` **ou** `preset_nome` **ou** `receita`
 destino × categoria a ação/motivo e tipo existente → tipo da receita, com
 avisos (revestimento parcial vira perímetro todo; substituir deleta o
 existente sem a proteção anti-cascata da limpeza; criar piso/forro é
-bloqueado no Revit 2021).
+bloqueado no Revit 2021). Na `correcao_memorial` (correção guiada da
+conferência de memorial), os parâmetros são `room_id`, `categoria`
+(`piso`/`forro`/`revestimento`/`rodape`), `tipo_nome` escolhido, `medida`
+(opcional, só na criação: offset do piso em cm, altura de forro/revestimento
+em m, altura do rodapé em cm), `previsto` (especificação da categoria no
+memorial, para derivar a divergência pela conferência) e/ou `divergente`
+(bool explícito). A prévia mostra ambiente, divergência detectada, ação
+(criar acabamento ausente, trocar tipo de piso/forro divergente ou
+bloqueado com motivo) e antes → depois; bloqueios preservados da UI
+(Paint/WallSweep, compartilhado/múltiplo, fixado/agrupado, tipo
+indisponível/incompatível, criar piso/forro no Revit 2021). Sem vista ativa
+confiável via MCP, vale a fase do próprio ambiente.
 Na `limpeza_diagnostico`, a prévia lista por item os **dependentes** que o
 Revit remove junto (ex.: elementos da vista excluída, com `papel:
 "dependente"` e `pai_id`) e o resumo traz `total_dependentes`; a execução

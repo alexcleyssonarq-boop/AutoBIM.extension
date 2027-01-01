@@ -223,7 +223,7 @@ class TestRoutesAndMcp(unittest.TestCase):
             ids_acoes,
             ["limpeza_diagnostico", "cortes_revestimento", "vinculo_sinapi",
              "resetar_graficos", "criar_material", "biblioteca_carregar",
-             "afastar_bolhas", "clonar_acabamentos"],
+             "afastar_bolhas", "clonar_acabamentos", "correcao_memorial"],
         )
 
     def test_obter_biblioteca_com_filtros(self):

@@ -13,6 +13,7 @@ if LIB_DIR not in sys.path:
     sys.path.insert(0, LIB_DIR)
 
 from Snippets import _acoes_mcp as acoes  # noqa: E402
+from Snippets import _conferencia_memorial as conferencia_mod  # noqa: E402
 from Snippets import _receita_ambiente as receita_mod  # noqa: E402
 from Snippets import _routes_api  # noqa: E402
 
@@ -634,6 +635,115 @@ class TestAcoesMcp(unittest.TestCase):
             motores=motores)
         self.assertFalse(origem_destino["ok"])
 
+
+    def _correcao_fake(self):
+        correcao = mock.Mock()
+        estado = {"acao": "criar", "existentes_ids": []}
+
+        def _planejar(doc, room, categoria, inspecao, previsto, divergente,
+                      tipo_nome=None, medida=None, exigir_fase_vista=False,
+                      clonar=None):
+            bloqueado = estado["acao"] == "bloqueado"
+            return {
+                "acao": estado["acao"],
+                "motivo": u"Sem divergência de identificação com o memorial; nada a corrigir." if bloqueado else u"",
+                "categoria": categoria, "room_id": inspecao["room_id"],
+                "nome": inspecao["nome"], "divergente": divergente,
+                "tipo_nome": tipo_nome, "tipo_atual": u"Piso A" if estado["existentes_ids"] else u"",
+                "existentes_ids": list(estado["existentes_ids"]),
+                "compartilhado": False, "fixado": False, "agrupado": False,
+                "opcoes_tipos": [u"Parede Rev"], "medida": medida,
+                "medida_rotulo": u"Altura do revestimento (m)", "avisos": [],
+            }
+        correcao.planejar_correcao.side_effect = _planejar
+        correcao.executar_correcao.return_value = {
+            "aplicados": 4, "erros": [], "acao": "criar",
+            "categoria": "revestimento", "criados": {"revestimento": 4},
+            "ids": [], "tipo_nome": u"Parede Rev",
+        }
+        correcao._estado = estado
+        return correcao
+
+    def _motores_correcao(self, correcao, inspecao):
+        conferencia = mock.Mock()
+        conferencia.inspecionar.return_value = inspecao
+        conferencia.comparar.side_effect = conferencia_mod.comparar
+        clonar = mock.Mock()
+        clonar.construir_cache_documento.return_value = {}
+        return {"correcao": correcao, "conferencia": conferencia,
+                "clonar": clonar, "receita": receita_mod}
+
+    def test_correcao_memorial_criar_previa_hash_e_execucao(self):
+        correcao = self._correcao_fake()
+        self.doc.elementos[601] = _FakeTipo(601, "Banho")
+        inspecao = {"valido": True, "room_id": 601, "nome": u"Banho",
+                    "existentes": {}, "detectados": {}, "diagnostico": []}
+        motores = self._motores_correcao(correcao, inspecao)
+        params = {"room_id": 601, "categoria": "revestimento",
+                  "tipo_nome": u"Parede Rev", "medida": 2.4,
+                  "previsto": {"tipo_nome": u"Ceramica 30x60"}}
+        previa = acoes.criar_previa(self.doc, "correcao_memorial", params,
+                                    motores=motores, agora=0.0)
+        self.assertTrue(previa["ok"], previa)
+        self.assertEqual(previa["itens"][0]["acao"], "criar")
+        self.assertEqual(previa["itens"][0]["depois"]["medida"], 2.4)
+        self.assertEqual(previa["resumo"]["divergencia"], u"Acabamento não detectado")
+        correcao.executar_correcao.assert_not_called()
+
+        correcao._estado["existentes_ids"] = [701]
+        divergente = acoes.executar_previa(
+            self.doc, previa["previa_id"], confirmar=True, motores=motores, agora=1.0)
+        self.assertEqual(divergente["codigo"], "estado_divergente")
+        correcao.executar_correcao.assert_not_called()
+
+        previa2 = acoes.criar_previa(self.doc, "correcao_memorial", params,
+                                     motores=motores, agora=2.0)
+        res = acoes.executar_previa(self.doc, previa2["previa_id"], confirmar=True,
+                                    motores=motores, agora=3.0)
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(res["aplicados"], 4)
+        self.assertEqual(res["acao_correcao"], "criar")
+
+    def test_correcao_memorial_bloqueado_e_validacoes(self):
+        correcao = self._correcao_fake()
+        correcao._estado["acao"] = "bloqueado"
+        self.doc.elementos[601] = _FakeTipo(601, "Banho")
+        inspecao = {"valido": True, "room_id": 601, "nome": u"Banho",
+                    "existentes": {"piso": {"existe": True, "element_ids": [701],
+                                            "compartilhado": False,
+                                            "tipo_nome": u"Piso A"}},
+                    "detectados": {"piso": {"tipo_nome": u"Piso A"}},
+                    "diagnostico": []}
+        motores = self._motores_correcao(correcao, inspecao)
+        previa = acoes.criar_previa(
+            self.doc, "correcao_memorial",
+            {"room_id": 601, "categoria": "piso", "tipo_nome": u"Piso B",
+             "previsto": {"tipo_nome": u"Piso A"}},
+            motores=motores, agora=0.0)
+        self.assertTrue(previa["ok"], previa)
+        self.assertEqual(previa["itens"][0]["acao"], "bloqueado")
+        self.assertEqual(len(previa["bloqueados"]), 1)
+        self.assertEqual(previa["resumo"]["divergencia"], u"Identificação coincide")
+        res = acoes.executar_previa(self.doc, previa["previa_id"], confirmar=True,
+                                    motores=motores, agora=1.0)
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["aplicados"], 0)
+        self.assertTrue(res["erros"])
+        correcao.executar_correcao.assert_not_called()
+
+        for params in ({}, {"room_id": 601}, {"room_id": 601, "categoria": "teto",
+                                              "tipo_nome": "X"},
+                       {"room_id": 601, "categoria": "piso", "tipo_nome": "X",
+                        "divergente": "sim"},
+                       {"room_id": 999, "categoria": "piso", "tipo_nome": "X"}):
+            recusada = acoes.criar_previa(self.doc, "correcao_memorial", params,
+                                          motores=motores)
+            self.assertFalse(recusada["ok"], params)
+
+    def test_catalogo_inclui_correcao_memorial(self):
+        ids = [a["id"] for a in acoes.catalogo_acoes()]
+        self.assertEqual(len(ids), 9)
+        self.assertIn("correcao_memorial", ids)
 
 
 if __name__ == "__main__":

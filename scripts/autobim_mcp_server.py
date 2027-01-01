@@ -278,7 +278,8 @@ def criar_servidor():
 
         Acoes: limpeza_diagnostico, cortes_revestimento, vinculo_sinapi,
         resetar_graficos, criar_material, biblioteca_carregar,
-        afastar_bolhas, clonar_acabamentos (detalhes e parametros no
+        afastar_bolhas, clonar_acabamentos, correcao_memorial (detalhes e
+        parametros no
         autobim_catalog, campo acoes_seguras). A previa traz itens afetados
         (antes -> depois) e um previa_id de uso unico que expira em 5 min.
         Mostre a previa ao usuario; so execute apos a aprovacao explicita dele.
