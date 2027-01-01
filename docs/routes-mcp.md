@@ -20,9 +20,9 @@ Esta integração expõe consultas e ações dos motores do **AutoBIM** via **py
 | `GET` | `/esquadrias/modelos` | `autobim_esquadrias_modelos` | Lista modelos de portas e janelas do Gerador de Esquadrias |
 | `GET` | `/materiais/receitas` | `autobim_materiais_receitas` | Lista materiais AutoBIM com receita JSON no projeto |
 | `POST` | `/materiais/criar` | `autobim_criar_material` | **Recusa escrita direta**; a tool gera a prévia da ação `criar_material` |
-| `POST` | `/biblioteca/escanear` | `autobim_biblioteca_escanear` | Reescaneia `generated_families` e devolve o resumo |
-| `POST` | `/biblioteca/carregar` | `autobim_biblioteca_carregar` | Carrega uma família `.rfa` no documento ativo |
-| `POST` | `/produtividade/afastar-bolhas` | `autobim_afastar_bolhas` | Aplica ou remove *elbows* em níveis próximos na vista ativa |
+| `POST` | `/biblioteca/escanear` | `autobim_biblioteca_escanear` | **Consulta somente leitura**: reescaneia `generated_families` em memória, sem gravar o catálogo nem alterar o modelo |
+| `POST` | `/biblioteca/carregar` | `autobim_biblioteca_carregar` | **Recusa escrita direta**; a tool gera a prévia da ação `biblioteca_carregar` |
+| `POST` | `/produtividade/afastar-bolhas` | `autobim_afastar_bolhas` | **Recusa escrita direta**; a tool gera a prévia da ação `afastar_bolhas` |
 | `POST` | `/auditoria/resetar-graficos` | `autobim_resetar_graficos` | **Recusa escrita direta**; a tool gera a prévia da ação `resetar_graficos` |
 | `GET` | `/diagnostico` | `autobim_diagnostico_modelo` | Diagnóstico somente leitura (CADs, ambientes vazios, vistas soltas, grupos vazios) |
 | `GET` | `/acabamentos/ambientes` | `autobim_acabamentos_ambientes` | Inspeciona acabamentos detectados por ambiente (`limite`) |
@@ -46,10 +46,29 @@ Escrita no modelo exige **prévia + confirmação explícita do usuário**:
 
 Ações disponíveis (detalhes e parâmetros em `autobim_catalog`, campo
 `acoes_seguras`): `limpeza_diagnostico`, `cortes_revestimento`,
-`vinculo_sinapi`, `resetar_graficos` e `criar_material`. As rotas antigas
-`/materiais/criar` e `/auditoria/resetar-graficos` recusam escrita direta com
-`previa_obrigatoria`. `biblioteca_escanear`, `biblioteca_carregar` e
-`afastar_bolhas` ainda executam direto e migram na segunda entrega.
+`vinculo_sinapi`, `resetar_graficos`, `criar_material`,
+`biblioteca_carregar`, `afastar_bolhas` e `clonar_acabamentos`. As rotas
+antigas `/materiais/criar`, `/auditoria/resetar-graficos`,
+`/biblioteca/carregar` e `/produtividade/afastar-bolhas` recusam escrita
+direta com `previa_obrigatoria`; as tools homônimas geram a prévia.
+`biblioteca_escanear` é **consulta somente leitura** (não grava o catálogo
+nem altera o modelo), por isso não exige prévia.
+
+Na `biblioteca_carregar`, a prévia mostra caminho, metadados e a família
+homônima existente com seus tipos, declarando que os **valores dos
+parâmetros serão sobrescritos** (mesma semântica do Inserir da Biblioteca);
+os tipos que entram só são conhecidos após carregar. O uso no catálogo só é
+marcado se o `.rfa` já pertencer ao catálogo. Na `afastar_bolhas`, a prévia
+lista por nível/extremidade o deslocamento da bolha e se o *leader* será
+criado, ajustado ou realinhado (`modo_reset`); exige corte/elevação ativo e
+o relatório traz erros por extremidade. Na `clonar_acabamentos`, os
+parâmetros são `origem_room_id` **ou** `preset_nome` **ou** `receita`
+(inline), `destinos_room_ids`, `categorias`, `politica`
+(`preservar`/`substituir`) e `modo_portas`; a prévia mostra por
+destino × categoria a ação/motivo e tipo existente → tipo da receita, com
+avisos (revestimento parcial vira perímetro todo; substituir deleta o
+existente sem a proteção anti-cascata da limpeza; criar piso/forro é
+bloqueado no Revit 2021).
 Na `limpeza_diagnostico`, a prévia lista por item os **dependentes** que o
 Revit remove junto (ex.: elementos da vista excluída, com `papel:
 "dependente"` e `pai_id`) e o resumo traz `total_dependentes`; a execução

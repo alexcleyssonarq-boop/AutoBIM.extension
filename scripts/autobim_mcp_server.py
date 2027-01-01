@@ -179,24 +179,44 @@ def criar_servidor():
 
     @mcp.tool()
     def autobim_biblioteca_escanear():
-        """Reescaneia a pasta de familias geradas e atualiza o resumo da Biblioteca AutoBIM."""
+        """Consulta somente leitura: reescaneia familias geradas em memoria.
+
+        Nao grava o catalogo nem altera o modelo; nao exige previa.
+        """
         return enviar_rota("/biblioteca/escanear", payload={})
 
     @mcp.tool()
     def autobim_biblioteca_carregar(caminho_rfa):
-        """Carrega uma familia .rfa existente no disco para o documento ativo do Revit."""
-        return enviar_rota("/biblioteca/carregar", payload={"caminho_rfa": caminho_rfa})
+        """Gera a PREVIA de carregar uma familia .rfa (nao escreve no modelo).
+
+        A previa declara se ja existe familia homonima (valores serao
+        sobrescritos). Mostre ao usuario e, com a aprovacao dele, execute
+        com autobim_acao_executar(previa_id). Escrita direta e recusada.
+        """
+        return enviar_rota(
+            "/acoes/previa",
+            payload={"acao": "biblioteca_carregar",
+                     "parametros": {"caminho_rfa": caminho_rfa}},
+        )
 
     @mcp.tool()
     def autobim_afastar_bolhas(dist_min_mm=7.5, recuo_mm=10.0, lado_bolha=0, modo_reset=False):
-        """Aplica ou remove desvios (elbows) em niveis proximos na vista ativa."""
+        """Gera a PREVIA de afastar/realinhar bolhas de nivel (nao escreve).
+
+        Exige corte/elevacao ativo. Mostre a previa ao usuario e, com a
+        aprovacao dele, execute com autobim_acao_executar(previa_id).
+        Escrita direta e recusada.
+        """
         payload = {
             "dist_min_mm": dist_min_mm,
             "recuo_mm": recuo_mm,
             "lado_bolha": lado_bolha,
             "modo_reset": modo_reset,
         }
-        return enviar_rota("/produtividade/afastar-bolhas", payload=payload)
+        return enviar_rota(
+            "/acoes/previa",
+            payload={"acao": "afastar_bolhas", "parametros": payload},
+        )
 
     @mcp.tool()
     def autobim_resetar_graficos():
@@ -257,7 +277,8 @@ def criar_servidor():
         """Planeja uma acao de escrita SEM alterar o modelo e devolve a previa.
 
         Acoes: limpeza_diagnostico, cortes_revestimento, vinculo_sinapi,
-        resetar_graficos, criar_material (detalhes e parametros no
+        resetar_graficos, criar_material, biblioteca_carregar,
+        afastar_bolhas, clonar_acabamentos (detalhes e parametros no
         autobim_catalog, campo acoes_seguras). A previa traz itens afetados
         (antes -> depois) e um previa_id de uso unico que expira em 5 min.
         Mostre a previa ao usuario; so execute apos a aprovacao explicita dele.

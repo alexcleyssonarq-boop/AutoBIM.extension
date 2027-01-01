@@ -238,7 +238,7 @@ def _nome_ambiente(room):
         p_nome = room.get_Parameter(BuiltInParameter.ROOM_NAME)
         nome = unicode(p_nome.AsString()) if (p_nome and p_nome.AsString()) else u""
     except Exception:
-        nome = unicode(getattr(room, "Name", u"") or u"")
+        nome = _ename(room)
     try:
         num = unicode(room.Number or u"")
     except Exception:
@@ -1132,6 +1132,15 @@ def _tipos_disponiveis_para_planejador(mapas, receita):
         "revestimento": set(mapas["wall_types"].keys()),
         "rodape": rod_set,
     }
+
+
+def tipos_disponiveis_para_planejador(doc, receita):
+    """Tipos existentes no documento por categoria (somente leitura).
+
+    No Revit 2021, piso/forro devolvem conjunto vazio (sem Floor.Create /
+    Ceiling.Create), o que bloqueia a criacao ja no planejador.
+    """
+    return _tipos_disponiveis_para_planejador(_coletar_mapas_tipos(doc), receita)
 
 
 def _resolver_nivel_room(doc, room):

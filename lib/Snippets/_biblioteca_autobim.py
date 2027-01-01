@@ -93,11 +93,26 @@ except Exception:
     HAS_WPF_BIB = False
 
 try:
-    from Autodesk.Revit.DB import Transaction, Family
+    from Autodesk.Revit.DB import (
+        BuiltInParameter,
+        Element,
+        ElementId,
+        Family,
+        FamilySource,
+        FilteredElementCollector,
+        IFamilyLoadOptions,
+        Transaction,
+    )
     from pyrevit import forms
 except Exception:
     Transaction = None
+    BuiltInParameter = None
+    Element = None
+    ElementId = None
     Family = None
+    FamilySource = None
+    FilteredElementCollector = None
+    IFamilyLoadOptions = None
     forms = None
 
 
@@ -308,7 +323,11 @@ def alternar_favorito_catalogo(caminho_rfa, catalogo_path=CATALOGO_PATH):
 
 
 def escanear_catalogo_familias(pasta_raiz=GENERATED_DIR, catalogo_path=CATALOGO_PATH):
-    """Mescla catalogo salvo com todos os .rfa existentes em pasta_raiz (ignorando backups e subfamilias)."""
+    """Mescla catalogo salvo com todos os .rfa existentes em pasta_raiz (ignorando backups e subfamilias).
+
+    Consulta somente leitura: nao grava o catalogo JSON nem altera o modelo;
+    itens novos/removidos existem apenas na lista devolvida, em memoria.
+    """
     dados = carregar_catalogo_json(catalogo_path)
     por_chave = {}
     for it in (dados.get("itens") or []):
@@ -359,6 +378,139 @@ def escanear_catalogo_familias(pasta_raiz=GENERATED_DIR, catalogo_path=CATALOGO_
     lista = list(por_chave.values())
     lista.sort(key=lambda x: float(x.get("atualizado_em", 0.0)), reverse=True)
     return lista
+
+
+def item_catalogo_por_caminho(caminho_rfa, catalogo_path=CATALOGO_PATH):
+    """Retorna o item do catalogo correspondente ao caminho, ou None.
+
+    Somente leitura: nao grava o catalogo.
+    """
+    if not caminho_rfa:
+        return None
+    chave = _chave_caminho(caminho_rfa)
+    dados = carregar_catalogo_json(catalogo_path)
+    for it in (dados.get("itens") or []):
+        if isinstance(it, dict) and _chave_caminho(it.get("caminho_rfa", u"")) == chave:
+            return dict(it)
+    return None
+
+
+def _eid_int_bib(elem_or_id):
+    if elem_or_id is None:
+        return None
+    eid = getattr(elem_or_id, "Id", elem_or_id)
+    for attr in ("Value", "IntegerValue"):
+        if hasattr(eid, attr):
+            try:
+                return int(getattr(eid, attr))
+            except Exception:
+                pass
+    try:
+        return int(eid)
+    except Exception:
+        return None
+
+
+def _nome_elemento(el):
+    """Nome do elemento sem depender de el.Name.
+
+    Em alguns tipos (ex.: WallType) o acesso a .Name levanta
+    AttributeError no IronPython, e getattr(el, "Name", u"") mascara a
+    falha devolvendo "". Tenta, nesta ordem: Element.Name.__get__,
+    el.Name e os parametros ALL_MODEL_TYPE_NAME/SYMBOL_NAME_PARAM.
+    """
+    if el is None:
+        return u""
+    if Element is not None:
+        try:
+            val = Element.Name.__get__(el)
+            if val:
+                return unicode(val)
+        except Exception:
+            pass
+    try:
+        val = getattr(el, "Name", None)
+        if val:
+            return unicode(val)
+    except Exception:
+        pass
+    if BuiltInParameter is not None:
+        for bip in (BuiltInParameter.ALL_MODEL_TYPE_NAME,
+                    BuiltInParameter.SYMBOL_NAME_PARAM):
+            try:
+                p = el.get_Parameter(bip)
+                if p and p.HasValue and p.AsString():
+                    return unicode(p.AsString())
+            except Exception:
+                pass
+    return u""
+
+
+def _resumo_familia(doc, fam):
+    tipos = []
+    try:
+        simbolo_ids = list(fam.GetFamilySymbolIds() or [])
+    except Exception:
+        simbolo_ids = []
+    for sid in simbolo_ids:
+        sym = None
+        try:
+            sym = doc.GetElement(sid)
+        except Exception:
+            sym = None
+        if sym is None:
+            continue
+        tipos.append({
+            "id": _eid_int_bib(sym),
+            "nome": _nome_elemento(sym),
+            "ativo": bool(getattr(sym, "IsActive", False)),
+        })
+    tipos.sort(key=lambda t: t["nome"].lower())
+    return {
+        "id": _eid_int_bib(fam),
+        "nome": _nome_elemento(fam),
+        "tipos": tipos,
+    }
+
+
+def _familia_elemento_por_nome(doc, nome):
+    """Elemento Family homonimo ja carregado, ou None (somente leitura).
+
+    Devolve o ELEMENTO, sem reconstruir ElementId a partir do id
+    numerico: no Revit 2026 o construtor ElementId(int) nao aceita
+    mais int do IronPython (exige Int64) e a reconstrucao falhava
+    em silencio, fazendo um reload sem alteracao parecer recusa
+    (validacao 2a). Quem precisa do elemento usa este helper.
+    """
+    alvo = unicode(nome or u"").strip()
+    if not alvo or doc is None:
+        return None
+    familias = []
+    if FilteredElementCollector is not None and Family is not None:
+        try:
+            familias = list(FilteredElementCollector(doc).OfClass(Family))
+        except Exception:
+            familias = []
+    for fam in familias:
+        if _nome_elemento(fam) == alvo:
+            return fam
+    alvo_low = alvo.lower()
+    for fam in familias:
+        if _nome_elemento(fam).lower() == alvo_low:
+            return fam
+    return None
+
+
+def familia_por_nome(doc, nome):
+    """Coleta a familia homonima ja carregada no documento (somente leitura).
+
+    Devolve {"id", "nome", "tipos": [{"id", "nome", "ativo"}]} ou None.
+    A comparacao e exata, com fallback sem diferenciar maiusculas.
+    """
+    fam = _familia_elemento_por_nome(doc, nome)
+    if fam is None:
+        return None
+    return _resumo_familia(doc, fam)
 
 
 def filtrar_catalogo_familias(
@@ -1234,14 +1386,181 @@ class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
         self._atualizar_grade()
 
 
-class _FamLoadOptsBib(object):
+class _FamLoadOptsBib(IFamilyLoadOptions if IFamilyLoadOptions is not None else object):
+    """Sobrescreve valores de parametros da familia homonima (como a UI).
+
+    Registra as chamadas em ``chamadas``: no reload de homonima o Revit
+    2021 pode devolver False E deixar o out-param Family vazio, mesmo
+    tendo recarregado com sobrescrita; a chamada a OnFamilyFound e a
+    evidencia de que a recarga foi aceita.
+    """
+
+    def _registrar(self, nome):
+        try:
+            self.chamadas.append(nome)
+        except Exception:
+            try:
+                self.chamadas = [nome]
+            except Exception:
+                pass
+
     def OnFamilyFound(self, familyInUse, overwriteParameterValues):
+        self._registrar("OnFamilyFound")
         overwriteParameterValues.Value = True
         return True
 
     def OnSharedFamilyFound(self, sharedFamily, familyInUse, source, overwriteParameterValues):
+        self._registrar("OnSharedFamilyFound")
+        if FamilySource is not None:
+            try:
+                source.Value = FamilySource.Family
+            except Exception:
+                pass
         overwriteParameterValues.Value = True
         return True
+
+
+def _familia_apos_load(doc, caminho, fam, opts, diagnostico=None):
+    """Resolve a Family apos LoadFamily, inclusive reload de homonima.
+
+    Sucesso nao e o retorno booleano (False = ja estava carregada) nem
+    necessariamente o out-param (pode vir vazio no reload). Com o
+    .rfa alterado, OnFamilyFound aceita a sobrescrita; com o .rfa
+    inalterado, o Revit nem chama as opcoes e nao faz nada. Nos dois
+    casos a familia homonima presente no documento apos a chamada e
+    o resultado; quem distingue recarga de "ja presente sem
+    alteracao" e carregar_familia_no_documento, pelas chamadas
+    registradas nas opcoes. A busca da homonima devolve o elemento
+    direto, sem reconstruir ElementId (quebra no Revit 2026).
+    """
+    if fam is not None:
+        return fam
+    nome = os.path.splitext(os.path.basename(unicode(caminho or u"")))[0]
+    try:
+        fam = _familia_elemento_por_nome(doc, nome)
+    except Exception as exc:
+        if diagnostico is not None:
+            diagnostico["excecao_busca_homonima"] = unicode(exc)
+        return None
+    if diagnostico is not None:
+        diagnostico["homonima_depois"] = (
+            _resumo_familia(doc, fam) if fam is not None else None)
+    return fam
+
+
+def carregar_familia_no_documento(doc, caminho_rfa):
+    """Carrega um .rfa no documento sobrescrevendo valores da homonima.
+
+    Mesma semantica do botao Inserir da Biblioteca: opcoes de sobrescrita,
+    ativacao de todos os simbolos e marcacao de uso no catalogo — esta
+    ultima SOMENTE se o caminho ja pertencer ao catalogo (item cadastrado),
+    para nao registrar no catalogo um .rfa avulso carregado via MCP.
+    Devolve relatorio serializavel; levanta ValueError/RuntimeError em falha.
+    """
+    caminho = unicode(caminho_rfa or u"").strip()
+    if not caminho or not caminho.lower().endswith(".rfa"):
+        raise ValueError(u"Informe um 'caminho_rfa' valido terminando em .rfa.")
+    if not os.path.isfile(caminho):
+        raise ValueError(u"Arquivo .rfa nao encontrado: " + caminho)
+    if doc is None or Transaction is None or Family is None or clr is None:
+        raise RuntimeError(u"Revit DB indisponivel fora do Revit.")
+
+    no_catalogo = item_catalogo_por_caminho(caminho) is not None
+    nome_presumido = os.path.splitext(os.path.basename(caminho))[0]
+    homonima_antes_resumo = familia_por_nome(doc, nome_presumido)
+    homonima_antes = homonima_antes_resumo is not None
+    # Diagnostico serializavel do LoadFamily, no sucesso e na falha:
+    # sem ele, uma recusa nao diz se o Revit chamou as opcoes, se o
+    # out-param veio vazio ou se a homonima sumiu do documento.
+    diagnostico = {
+        "retorno_loadfamily": None,
+        "out_param_presente": False,
+        "chamadas_opcoes": [],
+        "homonima_antes": homonima_antes_resumo,
+        "homonima_depois": None,
+        "excecao": None,
+    }
+    fam = None
+    tipos_ativados = 0
+    with Transaction(doc, u"AutoBIM - Carregar Familia da Biblioteca") as t:
+        t.Start()
+        fam_ref = clr.Reference[Family]()
+        opts = _FamLoadOptsBib()
+        try:
+            carregado = bool(doc.LoadFamily(caminho, opts, fam_ref))
+        except Exception as exc:
+            diagnostico["excecao"] = unicode(exc)
+            diagnostico["chamadas_opcoes"] = list(
+                getattr(opts, "chamadas", None) or [])
+            t.RollBack()
+            erro = RuntimeError(
+                u"O Revit recusou carregar a familia: "
+                + os.path.basename(caminho) + u" (" + unicode(exc) + u").")
+            erro.diagnostico = diagnostico
+            raise erro
+        diagnostico["retorno_loadfamily"] = carregado
+        diagnostico["out_param_presente"] = fam_ref.Value is not None
+        diagnostico["chamadas_opcoes"] = list(
+            getattr(opts, "chamadas", None) or [])
+        # LoadFamily devolve False quando a familia ja estava carregada
+        # e o out-param pode vir vazio no reload; o criterio de
+        # sucesso e a familia presente no documento apos a chamada
+        # (out-param ou homonima), tenha o Revit chamado as opcoes
+        # (recarga com sobrescrita) ou nao (ja presente inalterada).
+        fam = _familia_apos_load(
+            doc, caminho, fam_ref.Value, opts, diagnostico)
+        if fam is None:
+            t.RollBack()
+            erro = RuntimeError(
+                u"O Revit recusou carregar a familia: "
+                + os.path.basename(caminho)
+                + u". Verifique se a versao do .rfa e compativel com "
+                u"este Revit e com a familia ja carregada (recarregar "
+                u"um .rfa de versao mais antiga sobre a familia "
+                u"atualizada pode ser recusado).")
+            erro.diagnostico = diagnostico
+            raise erro
+        for sid in fam.GetFamilySymbolIds():
+            sym = doc.GetElement(sid)
+            if sym is None:
+                continue
+            try:
+                if not sym.IsActive:
+                    sym.Activate()
+                tipos_ativados += 1
+            except Exception:
+                pass
+        resumo = _resumo_familia(doc, fam)
+        t.Commit()
+
+    marcou_uso = False
+    if no_catalogo:
+        marcar_uso_catalogo(caminho)
+        marcou_uso = True
+    chamadas = list(getattr(opts, "chamadas", None) or [])
+    diagnostico["chamadas_opcoes"] = chamadas
+    if diagnostico.get("homonima_depois") is None:
+        diagnostico["homonima_depois"] = resumo
+    # Recarga de verdade so com .rfa alterado (OnFamilyFound chamado
+    # aceitando a sobrescrita). Homonima presente e nenhuma chamada
+    # as opcoes = ja estava carregada e inalterada, qualquer que
+    # seja o retorno booleano (False no 2021, pode variar no 2026).
+    recarregada = bool(chamadas)
+    sem_alteracao = bool(homonima_antes and not chamadas)
+    return {
+        "carregada": True,
+        "recarregada": recarregada,
+        "ja_presente": bool(homonima_antes or chamadas),
+        "sem_alteracao": sem_alteracao,
+        "sobrescreveu_valores": recarregada,
+        "on_family_found": bool(chamadas),
+        "diagnostico": diagnostico,
+        "caminho_rfa": caminho,
+        "familia": resumo,
+        "tipos_ativados": tipos_ativados,
+        "no_catalogo": no_catalogo,
+        "marcou_uso_catalogo": marcou_uso,
+    }
 
 
 def run_biblioteca_autobim():
@@ -1277,8 +1596,12 @@ def run_biblioteca_autobim():
         with Transaction(doc, u"AutoBIM - Carregar Família da Biblioteca") as t:
             t.Start()
             fam_ref = clr.Reference[Family]()
-            if doc.LoadFamily(rfa_path, _FamLoadOptsBib(), fam_ref):
-                fam = fam_ref.Value
+            opts = _FamLoadOptsBib()
+            doc.LoadFamily(rfa_path, opts, fam_ref)
+            # False = familia ja carregada; out-param pode vir vazio no
+            # reload. Sucesso e a familia presente apos a chamada.
+            fam = _familia_apos_load(doc, rfa_path, fam_ref.Value, opts)
+            if fam is not None:
                 for sid in fam.GetFamilySymbolIds():
                     sym = doc.GetElement(sid)
                     if sym is not None:

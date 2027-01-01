@@ -10,6 +10,7 @@ Revit. Compativel com IronPython 2.7 e CPython 3 (testes com fakes).
 
 import hashlib
 import json
+import os
 import time
 import uuid
 
@@ -18,6 +19,12 @@ try:
 except NameError:
     unicode = str
 
+try:
+    from Autodesk.Revit.DB import BuiltInParameter, Element
+except Exception:
+    BuiltInParameter = None
+    Element = None
+
 TTL_PADRAO_SEGUNDOS = 300
 
 ACAO_LIMPEZA = "limpeza_diagnostico"
@@ -25,6 +32,9 @@ ACAO_CORTES = "cortes_revestimento"
 ACAO_VINCULO = "vinculo_sinapi"
 ACAO_RESETAR = "resetar_graficos"
 ACAO_CRIAR_MATERIAL = "criar_material"
+ACAO_BIBLIOTECA_CARREGAR = "biblioteca_carregar"
+ACAO_AFASTAR_BOLHAS = "afastar_bolhas"
+ACAO_CLONAR = "clonar_acabamentos"
 
 _CATALOGO = (
     {
@@ -52,6 +62,21 @@ _CATALOGO = (
         "descricao": u"Cria ou atualiza um material PBR + hachura .pat (mesmos parametros da rota /materiais/criar).",
         "parametros": ["nome_material", "padrao", "largura_mm", "altura_mm", "junta_h_mm", "cor_hex"],
     },
+    {
+        "id": ACAO_BIBLIOTECA_CARREGAR,
+        "descricao": u"Carrega uma familia .rfa no documento, sobrescrevendo valores da homonima (declarado na previa) e ativando os simbolos.",
+        "parametros": ["caminho_rfa"],
+    },
+    {
+        "id": ACAO_AFASTAR_BOLHAS,
+        "descricao": u"Aplica ou realinha desvios (elbows) nas bolhas de nivel da vista de corte/elevacao ativa.",
+        "parametros": ["dist_min_mm", "recuo_mm", "lado_bolha", "modo_reset"],
+    },
+    {
+        "id": ACAO_CLONAR,
+        "descricao": u"Clona acabamentos (piso, forro, revestimento, rodape) de um ambiente, preset ou receita para ambientes de destino.",
+        "parametros": ["origem_room_id", "preset_nome", "receita", "destinos_room_ids", "categorias", "politica", "modo_portas"],
+    },
 )
 
 _PREVIAS = {}
@@ -74,6 +99,41 @@ def _texto(valor):
         return unicode(valor)
     except Exception:
         return u""
+
+
+def _nome_elemento(el):
+    """Nome do elemento sem depender de el.Name.
+
+    Em alguns tipos (ex.: WallType) o acesso a .Name levanta
+    AttributeError no IronPython, e getattr(el, "Name", u"") mascara a
+    falha devolvendo "". Tenta, nesta ordem: Element.Name.__get__,
+    el.Name e os parametros ALL_MODEL_TYPE_NAME/SYMBOL_NAME_PARAM.
+    """
+    if el is None:
+        return u""
+    if Element is not None:
+        try:
+            val = Element.Name.__get__(el)
+            if val:
+                return unicode(val)
+        except Exception:
+            pass
+    try:
+        val = getattr(el, "Name", None)
+        if val:
+            return unicode(val)
+    except Exception:
+        pass
+    if BuiltInParameter is not None:
+        for bip in (BuiltInParameter.ALL_MODEL_TYPE_NAME,
+                    BuiltInParameter.SYMBOL_NAME_PARAM):
+            try:
+                p = el.get_Parameter(bip)
+                if p and p.HasValue and p.AsString():
+                    return unicode(p.AsString())
+            except Exception:
+                pass
+    return u""
 
 
 def _eid_int(elem_or_id):
@@ -125,6 +185,9 @@ def _erro(mensagem, codigo=None):
     res = {"ok": False, "error": _texto(mensagem)}
     if codigo:
         res["codigo"] = codigo
+    diagnostico = getattr(mensagem, "diagnostico", None)
+    if isinstance(diagnostico, dict) and diagnostico:
+        res["diagnostico"] = diagnostico
     return res
 
 
@@ -387,7 +450,7 @@ def _planejar_vinculo(doc, parametros, motores):
     codigos_antes = sinapi.codigos(tipo) or {}
     antes = codigos_antes.get(categoria)
     preco = _preco_base_local(sinapi, codigo, unidade) if codigo else None
-    nome_tipo = _texto(getattr(tipo, "Name", u"") or u"")
+    nome_tipo = _nome_elemento(tipo)
     estado = {
         "tipo_id": int(tipo_id),
         "categoria": categoria,
@@ -436,7 +499,7 @@ def _planejar_resetar(doc, parametros, motores):
         ids = []
     itens = [{
         "id": eid,
-        "descricao": u"Elemento com override grafico na vista {0}".format(_texto(getattr(view, "Name", u""))),
+        "descricao": u"Elemento com override grafico na vista {0}".format(_nome_elemento(view)),
         "antes": u"override ativo",
         "depois": u"override limpo",
     } for eid in ids]
@@ -449,11 +512,11 @@ def _planejar_resetar(doc, parametros, motores):
             "aplicados": len(ids),
             "elementos_processados": int(qtd or 0),
             "erros": [],
-            "view": _texto(getattr(view_exec, "Name", u"")),
+            "view": _nome_elemento(view_exec),
         }
 
     return {
-        "resumo": {"total": len(ids), "view": _texto(getattr(view, "Name", u""))},
+        "resumo": {"total": len(ids), "view": _nome_elemento(view)},
         "itens": itens,
         "estado": estado,
         "executar": executar,
@@ -519,12 +582,401 @@ def _planejar_criar_material(doc, parametros, motores):
     }
 
 
+def _sha256_arquivo(caminho):
+    digest = hashlib.sha256()
+    with open(caminho, "rb") as fh:
+        while True:
+            bloco = fh.read(65536)
+            if not bloco:
+                break
+            digest.update(bloco)
+    return digest.hexdigest()
+
+
+def _planejar_biblioteca_carregar(doc, parametros, motores):
+    bib = _motor(motores, "biblioteca", "_biblioteca_autobim")
+    if bib is None:
+        raise ValueError(u"Modulo _biblioteca_autobim indisponivel.")
+    caminho = _texto(parametros.get("caminho_rfa")).strip()
+    if not caminho or not caminho.lower().endswith(".rfa"):
+        raise ValueError(u"Informe um 'caminho_rfa' valido terminando em .rfa.")
+    if not os.path.isfile(caminho):
+        raise ValueError(u"Arquivo .rfa nao encontrado: " + caminho)
+    caminho_abs = os.path.abspath(caminho)
+    nome_presumido = os.path.splitext(os.path.basename(caminho_abs))[0]
+    stat = os.stat(caminho_abs)
+    sha256 = _sha256_arquivo(caminho_abs)
+
+    metadados = dict(bib.inferir_metadados_rfa(caminho_abs) or {})
+    item_catalogo = None
+    procurar_item = getattr(bib, "item_catalogo_por_caminho", None)
+    if procurar_item is not None:
+        item_catalogo = procurar_item(caminho_abs)
+    if isinstance(item_catalogo, dict):
+        for chave in ("titulo", "origem", "categoria", "tipo_produto"):
+            if item_catalogo.get(chave):
+                metadados[chave] = _texto(item_catalogo.get(chave))
+    no_catalogo = isinstance(item_catalogo, dict)
+
+    homonima = bib.familia_por_nome(doc, nome_presumido)
+    sobrescreve = homonima is not None
+    tipos_existentes = list((homonima or {}).get("tipos") or [])
+    estado = {
+        "caminho_rfa": os.path.normcase(caminho_abs),
+        "sha256": sha256,
+        "tamanho_bytes": int(stat.st_size),
+        "homonima": None if homonima is None else {
+            "id": homonima.get("id"),
+            "nome": _texto(homonima.get("nome")),
+            "tipos": sorted(
+                [[t.get("id"), _texto(t.get("nome")), bool(t.get("ativo"))]
+                 for t in tipos_existentes],
+                key=lambda t: t[1].lower(),
+            ),
+        },
+        "no_catalogo": no_catalogo,
+    }
+
+    def executar(doc_exec):
+        res = bib.carregar_familia_no_documento(doc_exec, caminho_abs) or {}
+        carregada = bool(res.get("carregada"))
+        return {
+            "aplicados": 1 if carregada else 0,
+            "erros": [] if carregada else [u"Familia nao carregada."],
+            "caminho_rfa": caminho_abs,
+            "familia": res.get("familia"),
+            "tipos_ativados": int(res.get("tipos_ativados") or 0),
+            "sobrescreveu_valores": bool(res.get("sobrescreveu_valores")),
+            "recarregada": bool(res.get("recarregada")),
+            "ja_presente": bool(res.get("ja_presente", sobrescreve)),
+            "sem_alteracao": bool(res.get("sem_alteracao")),
+            "on_family_found": bool(res.get("on_family_found")),
+            "diagnostico": res.get("diagnostico"),
+            "no_catalogo": bool(res.get("no_catalogo", no_catalogo)),
+            "marcou_uso_catalogo": bool(res.get("marcou_uso_catalogo")),
+        }
+
+    return {
+        "resumo": {
+            "total": 1,
+            "familia": nome_presumido,
+            "caminho_rfa": caminho_abs,
+            "tamanho_bytes": int(stat.st_size),
+            "homonima_existente": sobrescreve,
+            "sobrescreve_valores": sobrescreve,
+            "no_catalogo": no_catalogo,
+            "metadados": dict(
+                (k, _texto(metadados.get(k)))
+                for k in ("titulo", "origem", "categoria", "tipo_produto")
+            ),
+            "avisos": (
+                [u"Ja existe familia homonima no documento: se o .rfa "
+                 u"estiver alterado, os valores dos parametros serao "
+                 u"sobrescritos pelos do .rfa; se estiver inalterado, "
+                 u"o Revit mantem a familia como esta."]
+                if sobrescreve else []
+            ) + [u"Os tipos que entram so sao conhecidos apos carregar o .rfa."],
+        },
+        "itens": [{
+            "id": (homonima or {}).get("id"),
+            "descricao": nome_presumido,
+            "antes": {
+                "homonima": homonima,
+                "tipos_existentes": tipos_existentes,
+            },
+            "depois": {
+                "familia_carregada": nome_presumido,
+                "tipos_que_entram": u"desconhecidos ate carregar o .rfa",
+                "sobrescreve_valores": sobrescreve,
+                "ativa_simbolos": True,
+                "marca_uso_catalogo": no_catalogo,
+            },
+        }],
+        "estado": estado,
+        "executar": executar,
+    }
+
+
+def _transacao(doc, motores, nome):
+    db = _motor(motores, "db")
+    if db is None:
+        try:
+            from Autodesk.Revit import DB as db
+        except Exception:
+            db = None
+    if db is not None and hasattr(db, "Transaction"):
+        return db.Transaction(doc, nome)
+    return None
+
+
+def _planejar_afastar_bolhas(doc, parametros, motores):
+    prod = _motor(motores, "produtividade", "_produtividade_v110")
+    if prod is None:
+        raise ValueError(u"Modulo _produtividade_v110 indisponivel.")
+    view = getattr(doc, "ActiveView", None)
+    if view is None:
+        raise ValueError(u"Nenhuma vista ativa no documento.")
+    plano = prod.planejar_afastador_bolhas(
+        doc,
+        view,
+        dist_min_mm=float(parametros.get("dist_min_mm", 7.5)),
+        recuo_mm=float(parametros.get("recuo_mm", 10.0)),
+        lado_bolha=int(parametros.get("lado_bolha", 0)),
+        modo_reset=bool(parametros.get("modo_reset", False)),
+    ) or {}
+    itens = []
+    for item in (plano.get("itens") or []):
+        itens.append({
+            "id": item.get("nivel_id"),
+            "descricao": _texto(item.get("nivel")),
+            "antes": {
+                "elevacao_m": item.get("elevacao_m"),
+                "lado": _texto(item.get("lado")),
+                "leader_existe": bool(item.get("leader_existe")),
+            },
+            "depois": {
+                "acao": _texto(item.get("acao")),
+                "deslocamento_mm_papel": item.get("deslocamento_mm_papel"),
+            },
+        })
+
+    def executar(doc_exec):
+        view_exec = getattr(doc_exec, "ActiveView", None)
+        tx = _transacao(doc_exec, motores, u"AutoBIM MCP - Afastar Bolhas de Nivel")
+        try:
+            if tx is not None:
+                tx.Start()
+            res = prod.aplicar_plano_bolhas(doc_exec, view_exec, plano) or {}
+            if tx is not None:
+                tx.Commit()
+        except Exception:
+            if tx is not None:
+                try:
+                    tx.RollBack()
+                except Exception:
+                    pass
+            raise
+        return {
+            "aplicados": int(res.get("aplicados") or 0),
+            "erros": [_texto(e) for e in (res.get("erros") or [])],
+            "view": _nome_elemento(view_exec),
+            "modo_reset": bool((plano.get("resumo") or {}).get("modo_reset")),
+            "itens": list(res.get("itens") or []),
+        }
+
+    return {
+        "resumo": dict(plano.get("resumo") or {}),
+        "itens": itens,
+        "estado": dict(plano.get("estado") or {}),
+        "executar": executar,
+    }
+
+
+def _planejar_clonar(doc, parametros, motores):
+    clonar = _motor(motores, "clonar", "_clonar_acabamentos")
+    receita_mod = _motor(motores, "receita", "_receita_ambiente")
+    presets = _motor(motores, "presets", "_presets_acabamentos")
+    if clonar is None or receita_mod is None:
+        raise ValueError(u"Modulos de Clonar Acabamentos indisponiveis.")
+
+    origem_id = parametros.get("origem_room_id")
+    preset_nome = _texto(parametros.get("preset_nome")).strip()
+    receita_inline = parametros.get("receita")
+    fontes = [bool(origem_id is not None), bool(preset_nome),
+              isinstance(receita_inline, dict)]
+    if sum(fontes) != 1:
+        raise ValueError(
+            u"Informe exatamente uma fonte: 'origem_room_id', 'preset_nome' ou 'receita'.")
+
+    destinos_ids = parametros.get("destinos_room_ids")
+    if not isinstance(destinos_ids, (list, tuple)) or not destinos_ids:
+        raise ValueError(u"Campo 'destinos_room_ids' obrigatorio (lista de IDs).")
+    destinos_unicos = []
+    for destino in destinos_ids:
+        destino_int = int(destino)
+        if destino_int not in destinos_unicos:
+            destinos_unicos.append(destino_int)
+    destinos_ids = destinos_unicos
+    if origem_id is not None and int(origem_id) in destinos_ids:
+        raise ValueError(u"O ambiente de origem nao pode ser tambem destino.")
+
+    categorias_todas = list(getattr(receita_mod, "CATEGORIAS",
+                                   ("piso", "forro", "revestimento", "rodape")))
+    categorias = parametros.get("categorias")
+    if categorias is None:
+        categorias = list(categorias_todas)
+    categorias = [_texto(c).strip() for c in categorias]
+    invalidas = [c for c in categorias if c not in categorias_todas]
+    if invalidas or not categorias:
+        raise ValueError(u"Categorias invalidas: {0}. Use {1}.".format(
+            u", ".join(invalidas), u", ".join(categorias_todas)))
+    politica = _texto(parametros.get("politica") or u"preservar").strip().lower()
+    if politica not in (u"preservar", u"substituir"):
+        raise ValueError(u"Politica invalida: use 'preservar' ou 'substituir'.")
+
+    cache = clonar.construir_cache_documento(doc)
+    fonte = {}
+    if origem_id is not None:
+        room_origem = _obter_elemento(doc, int(origem_id), motores)
+        if room_origem is None:
+            raise ValueError(u"Ambiente de origem {0} nao encontrado.".format(origem_id))
+        insp_origem = clonar.inspecionar_ambiente_revit(doc, room_origem, cache=cache)
+        receita = clonar.receita_de_inspecao(insp_origem)
+        fonte = {"tipo": "origem_room_id", "origem_room_id": int(origem_id),
+                 "nome": _texto(insp_origem.get("nome"))}
+    elif preset_nome:
+        if presets is None:
+            raise ValueError(u"Modulo _presets_acabamentos indisponivel.")
+        receita = presets.carregar_preset(preset_nome)
+        fonte = {"tipo": "preset_nome", "preset_nome": preset_nome}
+    else:
+        receita = receita_inline
+        fonte = {"tipo": "receita_inline"}
+    receita = receita_mod.normalizar_receita(receita)
+
+    modo_portas = _texto(
+        parametros.get("modo_portas") or receita["piso"].get("modo_portas") or u"sem"
+    ).strip().lower()
+    modos_validos = list(getattr(receita_mod, "MODOS_PORTAS",
+                                 ("sem", "soleira", "continuo")))
+    if modo_portas not in modos_validos:
+        raise ValueError(u"Modo de portas invalido: use {0}.".format(
+            u", ".join(modos_validos)))
+    receita["piso"]["modo_portas"] = modo_portas
+    if not any(receita[cat].get("ativo") for cat in categorias):
+        raise ValueError(u"A receita nao tem acabamento ativo nas categorias escolhidas.")
+
+    rooms_por_id = {}
+    inspecoes = []
+    for destino_id in destinos_ids:
+        room = _obter_elemento(doc, destino_id, motores)
+        if room is None:
+            raise ValueError(u"Ambiente de destino {0} nao encontrado.".format(destino_id))
+        rooms_por_id[destino_id] = room
+        inspecoes.append(clonar.inspecionar_ambiente_revit(doc, room, cache=cache))
+
+    tipos_disp = clonar.tipos_disponiveis_para_planejador(doc, receita) or {}
+    plano = receita_mod.planejar_aplicacao_receita(
+        receita, categorias, inspecoes,
+        politica=politica, tipos_disponiveis=tipos_disp,
+    ) or {}
+
+    avisos = [_texto(a) for a in (plano.get("avisos") or [])]
+    resumo_plano = dict(plano.get("resumo") or {})
+    if int(resumo_plano.get("substituir") or 0) > 0:
+        avisos.append(
+            u"Substituir deleta o acabamento existente (Delete simples, sem a "
+            u"protecao anti-cascata da limpeza do diagnostico).")
+    for cat in ("piso", "forro"):
+        if cat in categorias and receita[cat].get("ativo") and not tipos_disp.get(cat):
+            avisos.append(
+                u"Criacao de {0} bloqueada nesta versao do Revit ou tipo "
+                u"ausente no projeto (no Revit 2021 piso/forro nao sao "
+                u"criaveis pela API usada).".format(cat))
+
+    insp_por_id = dict((i.get("room_id"), i) for i in inspecoes)
+    itens = []
+    for item in (plano.get("itens") or []):
+        insp = insp_por_id.get(item.get("room_id")) or {}
+        existentes = insp.get("existentes") or {}
+        for cat in categorias_todas:
+            ac = (item.get("acoes") or {}).get(cat) or {}
+            ex = existentes.get(cat) or {}
+            itens.append({
+                "id": item.get("room_id"),
+                "descricao": _texto(item.get("nome")),
+                "categoria": cat,
+                "acao": _texto(ac.get("acao")),
+                "motivo": _texto(ac.get("motivo")),
+                "antes": {
+                    "tipo_nome": _texto(ex.get("tipo_nome")),
+                    "existentes_ids": list(ex.get("element_ids") or []),
+                    "compartilhado": bool(ex.get("compartilhado")),
+                },
+                "depois": {
+                    "tipo_nome": _texto(receita[cat].get("tipo_nome")),
+                    "resumo": _texto(receita_mod.resumir_receita_categoria(receita, cat)),
+                },
+            })
+
+    estado = {
+        "fonte": fonte,
+        "receita": receita,
+        "categorias": sorted(categorias),
+        "politica": politica,
+        "modo_portas": modo_portas,
+        "destinos": [
+            {
+                "room_id": insp.get("room_id"),
+                "nome": _texto(insp.get("nome")),
+                "area_m2": round(float(insp.get("area_m2") or 0.0), 6),
+                "valido": bool(insp.get("valido")),
+                "existentes": dict(
+                    (cat, {
+                        "existe": bool(((insp.get("existentes") or {}).get(cat) or {}).get("existe")),
+                        "element_ids": sorted(
+                            int(i) for i in
+                            (((insp.get("existentes") or {}).get(cat) or {}).get("element_ids") or [])),
+                        "tipo_nome": _texto(
+                            ((insp.get("existentes") or {}).get(cat) or {}).get("tipo_nome")),
+                        "compartilhado": bool(
+                            ((insp.get("existentes") or {}).get(cat) or {}).get("compartilhado")),
+                    })
+                    for cat in categorias_todas
+                ),
+            }
+            for insp in inspecoes
+        ],
+        "tipos_disponiveis": dict(
+            (cat, sorted(_texto(t) for t in (tipos_disp.get(cat) or [])))
+            for cat in categorias_todas
+        ),
+    }
+
+    def executar(doc_exec):
+        res = clonar.aplicar_plano_clonagem(
+            doc_exec, receita, plano, rooms_por_id,
+            opcoes={"modo_portas": modo_portas},
+        ) or {}
+        criados = dict(res.get("criados") or {})
+        substituidos = dict(res.get("substituidos") or {})
+        return {
+            "aplicados": sum(int(v or 0) for v in criados.values())
+                         + sum(int(v or 0) for v in substituidos.values()),
+            "erros": [_texto(e) for e in (res.get("erros") or [])],
+            "ambientes_ok": int(res.get("ambientes_ok") or 0),
+            "ambientes_erro": int(res.get("ambientes_erro") or 0),
+            "criados": criados,
+            "substituidos": substituidos,
+        }
+
+    resumo = dict(resumo_plano)
+    resumo.update({
+        "total": len(itens),
+        "destinos": len(destinos_ids),
+        "categorias": categorias,
+        "politica": politica,
+        "modo_portas": modo_portas,
+        "fonte": fonte,
+        "avisos": avisos,
+    })
+    return {
+        "resumo": resumo,
+        "itens": itens,
+        "estado": estado,
+        "executar": executar,
+    }
+
+
 _PLANEJADORES = {
     ACAO_LIMPEZA: _planejar_limpeza,
     ACAO_CORTES: _planejar_cortes,
     ACAO_VINCULO: _planejar_vinculo,
     ACAO_RESETAR: _planejar_resetar,
     ACAO_CRIAR_MATERIAL: _planejar_criar_material,
+    ACAO_BIBLIOTECA_CARREGAR: _planejar_biblioteca_carregar,
+    ACAO_AFASTAR_BOLHAS: _planejar_afastar_bolhas,
+    ACAO_CLONAR: _planejar_clonar,
 }
 
 

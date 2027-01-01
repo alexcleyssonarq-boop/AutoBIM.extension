@@ -205,6 +205,627 @@ class TestBibliotecaAutoBIM(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_familia_por_nome_e_item_catalogo(self):
+        bib = self.bib
+
+        class FakeId(object):
+            def __init__(self, v):
+                self.IntegerValue = v
+
+        class FakeSym(object):
+            def __init__(self, sid, nome, ativo):
+                self.Id = FakeId(sid)
+                self.Name = nome
+                self.IsActive = ativo
+
+        class FakeFam(object):
+            def __init__(self, fid, nome, syms):
+                self.Id = FakeId(fid)
+                self.Name = nome
+                self._syms = syms
+
+            def GetFamilySymbolIds(self):
+                return [s.Id for s in self._syms]
+
+        syms = [FakeSym(43, u"80x210", True), FakeSym(44, u"70x210", False)]
+        fam = FakeFam(42, u"Porta Giro", syms)
+        elementos = dict((s.Id, s) for s in syms)
+
+        class FakeDoc(object):
+            def GetElement(self, eid):
+                return elementos.get(eid)
+
+        class FakeCollector(object):
+            def __init__(self, doc):
+                pass
+
+            def OfClass(self, cls):
+                return [fam, FakeFam(50, u"Outra", [])]
+
+        original_collector = bib.FilteredElementCollector
+        original_family = bib.Family
+        bib.FilteredElementCollector = FakeCollector
+        bib.Family = object
+        try:
+            achada = bib.familia_por_nome(FakeDoc(), u"Porta Giro")
+            self.assertEqual(achada["id"], 42)
+            self.assertEqual([t["nome"] for t in achada["tipos"]],
+                             [u"70x210", u"80x210"])
+            self.assertFalse(achada["tipos"][0]["ativo"])
+            # Fallback sem diferenciar maiusculas.
+            self.assertEqual(
+                bib.familia_por_nome(FakeDoc(), u"porta giro")["id"], 42)
+            self.assertIsNone(bib.familia_por_nome(FakeDoc(), u"Inexistente"))
+        finally:
+            bib.FilteredElementCollector = original_collector
+            bib.Family = original_family
+
+        tmp = tempfile.mkdtemp()
+        try:
+            catalogo = os.path.join(tmp, "catalogo.json")
+            caminho = os.path.join(tmp, "porta.rfa")
+            bib.salvar_catalogo_json(
+                {"versao": 1, "itens": [
+                    {"caminho_rfa": caminho, "titulo": u"Porta"}]},
+                catalogo_path=catalogo)
+            item = bib.item_catalogo_por_caminho(caminho, catalogo_path=catalogo)
+            self.assertEqual(item["titulo"], u"Porta")
+            self.assertIsNone(bib.item_catalogo_por_caminho(
+                os.path.join(tmp, "outra.rfa"), catalogo_path=catalogo))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+    def test_familia_por_nome_com_name_que_levanta(self):
+        # Regressao: em alguns tipos (ex.: WallType) .Name levanta
+        # AttributeError no IronPython e getattr(..., "Name", u"")
+        # mascara a falha; a homonima precisa ser detectada pelo
+        # parametro ALL_MODEL_TYPE_NAME mesmo assim.
+        bib = self.bib
+
+        class FakeId(object):
+            def __init__(self, v):
+                self.IntegerValue = v
+
+        class FakeParam(object):
+            HasValue = True
+
+            def __init__(self, valor):
+                self._valor = valor
+
+            def AsString(self):
+                return self._valor
+
+        class FakeBip(object):
+            ALL_MODEL_TYPE_NAME = "ALL_MODEL_TYPE_NAME"
+            SYMBOL_NAME_PARAM = "SYMBOL_NAME_PARAM"
+
+        class FakeSemName(object):
+            def __init__(self, eid, nome):
+                self.Id = FakeId(eid)
+                self._nome = nome
+
+            @property
+            def Name(self):
+                raise AttributeError("Name")
+
+            def get_Parameter(self, bip):
+                if bip == FakeBip.ALL_MODEL_TYPE_NAME:
+                    return FakeParam(self._nome)
+                return None
+
+        class FakeSym(FakeSemName):
+            IsActive = True
+
+        class FakeFam(FakeSemName):
+            def __init__(self, fid, nome, syms):
+                FakeSemName.__init__(self, fid, nome)
+                self._syms = syms
+
+            def GetFamilySymbolIds(self):
+                return [s.Id for s in self._syms]
+
+        sym = FakeSym(43, u"80x210")
+        fam = FakeFam(42, u"Porta Giro", [sym])
+
+        class FakeDoc(object):
+            def GetElement(self, eid):
+                return sym if eid is sym.Id else None
+
+        class FakeCollector(object):
+            def __init__(self, doc):
+                pass
+
+            def OfClass(self, cls):
+                return [fam]
+
+        originais = (bib.FilteredElementCollector, bib.Family,
+                     bib.Element, bib.BuiltInParameter)
+        bib.FilteredElementCollector = FakeCollector
+        bib.Family = object
+        bib.Element = None
+        bib.BuiltInParameter = FakeBip
+        try:
+            achada = bib.familia_por_nome(FakeDoc(), u"Porta Giro")
+            self.assertIsNotNone(achada)
+            self.assertEqual(achada["id"], 42)
+            self.assertEqual(achada["nome"], u"Porta Giro")
+            self.assertEqual([t["nome"] for t in achada["tipos"]],
+                             [u"80x210"])
+        finally:
+            (bib.FilteredElementCollector, bib.Family,
+             bib.Element, bib.BuiltInParameter) = originais
+
+
+    def test_carregar_familia_homonima_loadfamily_false(self):
+        # Regressao (validacao 2a, Revit 2021): LoadFamily devolve
+        # False quando a familia ja estava carregada, mesmo recarregando
+        # com sobrescrita via IFamilyLoadOptions; o sucesso e o
+        # out-param Family preenchido, nao o retorno booleano.
+        bib = self.bib
+
+        class FakeId(object):
+            def __init__(self, v):
+                self.IntegerValue = v
+
+        class FakeSym(object):
+            def __init__(self):
+                self.Id = FakeId(43)
+                self.Name = u"80x210"
+                self.IsActive = False
+
+            def Activate(self):
+                self.IsActive = True
+
+        sym = FakeSym()
+
+        class FakeFam(object):
+            Id = FakeId(42)
+            Name = u"Porta Giro"
+
+            def GetFamilySymbolIds(self):
+                return [sym.Id]
+
+        fam = FakeFam()
+        chamadas = []
+
+        class FakeStrongBox(object):
+            def __init__(self):
+                self.Value = None
+
+        class FakeDoc(object):
+            def GetElement(self, eid):
+                return sym if eid is sym.Id else None
+
+            def LoadFamily(self, caminho, opts, fam_ref):
+                # OnFamilyFound recebe o out como StrongBox (.Value).
+                caixa = FakeStrongBox()
+                self.assert_opts = opts.OnFamilyFound(True, caixa)
+                chamadas.append(caixa.Value)
+                fam_ref.Value = fam
+                return False  # ja carregada: recarregou, mas retorna False
+
+        class FakeTransaction(object):
+            def __init__(self, doc, nome):
+                self.committed = False
+                self.rolled_back = False
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def Start(self):
+                pass
+
+            def Commit(self):
+                self.committed = True
+
+            def RollBack(self):
+                self.rolled_back = True
+
+        class FakeRef(object):
+            def __init__(self):
+                self.Value = None
+
+        class FakeRefFactory(object):
+            def __getitem__(self, cls):
+                return FakeRef
+
+        class FakeClr(object):
+            Reference = FakeRefFactory()
+
+        tmp = tempfile.mkdtemp()
+        caminho = os.path.join(tmp, "porta.rfa")
+        with open(caminho, "wb") as fh:
+            fh.write(b"rfa")
+        originais = (bib.Transaction, bib.Family, bib.clr,
+                     bib.item_catalogo_por_caminho)
+        bib.Transaction = FakeTransaction
+        bib.Family = object
+        bib.clr = FakeClr()
+        bib.item_catalogo_por_caminho = lambda c: None
+        try:
+            res = bib.carregar_familia_no_documento(FakeDoc(), caminho)
+        finally:
+            (bib.Transaction, bib.Family, bib.clr,
+             bib.item_catalogo_por_caminho) = originais
+            shutil.rmtree(tmp, ignore_errors=True)
+        self.assertTrue(res["carregada"])
+        self.assertTrue(res["recarregada"])
+        self.assertEqual(chamadas, [True])  # sobrescrever valores
+        self.assertTrue(sym.IsActive)  # simbolo reativado
+        self.assertEqual(res["familia"]["nome"], u"Porta Giro")
+        self.assertFalse(res["marcou_uso_catalogo"])
+
+
+    def test_carregar_homonima_out_param_vazio(self):
+        # Regressao (validacao 2a, Revit 2021): no reload de homonima
+        # LoadFamily pode devolver False E deixar o out-param vazio,
+        # mesmo recarregando com sobrescrita. Sucesso = OnFamilyFound
+        # chamado aceitando + familia presente no documento depois.
+        bib = self.bib
+
+        class FakeId(object):
+            def __init__(self, v):
+                self.IntegerValue = int(v)
+
+        class FakeSym(object):
+            Id = FakeId(43)
+            Name = u"80x210"
+            IsActive = True
+
+            def Activate(self):
+                pass
+
+        sym = FakeSym()
+
+        class FakeFam(object):
+            Id = FakeId(42)
+            Name = u"porta"
+
+            def GetFamilySymbolIds(self):
+                return [sym.Id]
+
+        fam = FakeFam()
+
+        class FakeStrongBox(object):
+            def __init__(self):
+                self.Value = None
+
+        class FakeDoc(object):
+            def GetElement(self, eid):
+                if getattr(eid, "IntegerValue", None) == 42:
+                    return fam
+                return sym
+
+            def LoadFamily(self, caminho, opts, fam_ref):
+                caixa = FakeStrongBox()
+                assert opts.OnFamilyFound(True, caixa)
+                assert caixa.Value is True
+                # out-param NAO preenchido, retorno False (reload 2021)
+                return False
+
+        class FakeTransaction(object):
+            def __init__(self, doc, nome):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def Start(self):
+                pass
+
+            def Commit(self):
+                pass
+
+            def RollBack(self):
+                raise AssertionError("nao deveria reverter reload aceito")
+
+        class FakeRef(object):
+            def __init__(self):
+                self.Value = None
+
+        class FakeRefFactory(object):
+            def __getitem__(self, cls):
+                return FakeRef
+
+        class FakeClr(object):
+            Reference = FakeRefFactory()
+
+        tmp = tempfile.mkdtemp()
+        caminho = os.path.join(tmp, "porta.rfa")
+        with open(caminho, "wb") as fh:
+            fh.write(b"rfa")
+        originais = (bib.Transaction, bib.Family, bib.clr, bib.ElementId,
+                     bib.item_catalogo_por_caminho, bib.familia_por_nome,
+                     bib._familia_elemento_por_nome)
+        bib.Transaction = FakeTransaction
+        bib.Family = object
+        bib.clr = FakeClr()
+        bib.ElementId = FakeId
+        bib.item_catalogo_por_caminho = lambda c: None
+        bib.familia_por_nome = lambda d, n: {
+            "id": 42, "nome": u"porta",
+            "tipos": [{"id": 43, "nome": u"80x210", "ativo": True}]}
+        bib._familia_elemento_por_nome = lambda d, n: fam
+        try:
+            res = bib.carregar_familia_no_documento(FakeDoc(), caminho)
+        finally:
+            (bib.Transaction, bib.Family, bib.clr, bib.ElementId,
+             bib.item_catalogo_por_caminho,
+             bib.familia_por_nome,
+             bib._familia_elemento_por_nome) = originais
+            shutil.rmtree(tmp, ignore_errors=True)
+        self.assertTrue(res["carregada"])
+        self.assertTrue(res["recarregada"])
+        self.assertTrue(res["on_family_found"])
+        self.assertEqual(res["familia"]["nome"], u"porta")
+
+
+    def test_carregar_homonima_inalterada_sem_chamada_opcoes(self):
+        # Regressao (validacao 2a, Revit 2021): familia ja carregada e
+        # .rfa inalterado => LoadFamily devolve False, out-param vazio
+        # e OnFamilyFound NUNCA e chamado (comportamento documentado
+        # da API). Isso e sucesso "ja presente sem alteracao", nao
+        # recusa; sobrescrita so com .rfa alterado.
+        bib = self.bib
+
+        class FakeId(object):
+            def __init__(self, v):
+                self.IntegerValue = int(v)
+
+        class FakeSym(object):
+            Id = FakeId(43)
+            Name = u"80x210"
+            IsActive = True
+
+            def Activate(self):
+                pass
+
+        sym = FakeSym()
+
+        class FakeFam(object):
+            Id = FakeId(42)
+            Name = u"porta"
+
+            def GetFamilySymbolIds(self):
+                return [sym.Id]
+
+        fam = FakeFam()
+
+        class FakeDoc(object):
+            def GetElement(self, eid):
+                if getattr(eid, "IntegerValue", None) == 42:
+                    return fam
+                return sym
+
+            def LoadFamily(self, caminho, opts, fam_ref):
+                # Nao chama opts: familia inalterada.
+                return False
+
+        class FakeTransaction(object):
+            def __init__(self, doc, nome):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def Start(self):
+                pass
+
+            def Commit(self):
+                pass
+
+            def RollBack(self):
+                raise AssertionError("nao deveria reverter homonima inalterada")
+
+        class FakeRef(object):
+            def __init__(self):
+                self.Value = None
+
+        class FakeRefFactory(object):
+            def __getitem__(self, cls):
+                return FakeRef
+
+        class FakeClr(object):
+            Reference = FakeRefFactory()
+
+        tmp = tempfile.mkdtemp()
+        caminho = os.path.join(tmp, "porta.rfa")
+        with open(caminho, "wb") as fh:
+            fh.write(b"rfa")
+        originais = (bib.Transaction, bib.Family, bib.clr, bib.ElementId,
+                     bib.item_catalogo_por_caminho, bib.familia_por_nome,
+                     bib._familia_elemento_por_nome)
+        bib.Transaction = FakeTransaction
+        bib.Family = object
+        bib.clr = FakeClr()
+        bib.ElementId = FakeId
+        bib.item_catalogo_por_caminho = lambda c: None
+        bib.familia_por_nome = lambda d, n: {
+            "id": 42, "nome": u"porta",
+            "tipos": [{"id": 43, "nome": u"80x210", "ativo": True}]}
+        bib._familia_elemento_por_nome = lambda d, n: fam
+        try:
+            res = bib.carregar_familia_no_documento(FakeDoc(), caminho)
+        finally:
+            (bib.Transaction, bib.Family, bib.clr, bib.ElementId,
+             bib.item_catalogo_por_caminho,
+             bib.familia_por_nome,
+             bib._familia_elemento_por_nome) = originais
+            shutil.rmtree(tmp, ignore_errors=True)
+        self.assertTrue(res["carregada"])
+        self.assertTrue(res["ja_presente"])
+        self.assertTrue(res["sem_alteracao"])
+        self.assertFalse(res["recarregada"])
+        self.assertFalse(res["sobrescreveu_valores"])
+        self.assertFalse(res["on_family_found"])
+
+
+
+    def _carregar_cenario(self, comportamento):
+        # Cenario fake de carregar_familia_no_documento para as
+        # combinacoes de retorno/out-param/chamadas do LoadFamily.
+        bib = self.bib
+
+        class FakeId(object):
+            def __init__(self, v):
+                self.Value = int(v)
+                self.IntegerValue = int(v)
+
+        class FakeSym(object):
+            Id = FakeId(43)
+            Name = u"80x210"
+            IsActive = True
+
+            def Activate(self):
+                pass
+
+        sym = FakeSym()
+
+        class FakeFam(object):
+            Id = FakeId(42)
+            Name = u"porta"
+
+            def GetFamilySymbolIds(self):
+                return [sym.Id]
+
+        fam = FakeFam()
+
+        class FakeStrongBox(object):
+            def __init__(self):
+                self.Value = None
+
+        class FakeDoc(object):
+            def GetElement(self, eid):
+                return sym
+
+            def LoadFamily(self, caminho, opts, fam_ref):
+                if comportamento == "excecao":
+                    raise RuntimeError("falha simulada do Revit")
+                if comportamento in ("chamada_out_vazio",):
+                    caixa = FakeStrongBox()
+                    assert opts.OnFamilyFound(True, caixa)
+                    assert caixa.Value is True
+                    return False
+                if comportamento == "retorno_true_sem_chamada":
+                    return True
+                # ausente_depois: nao chama opcoes, nao preenche out
+                return False
+
+        class FakeTransaction(object):
+            def __init__(self, doc, nome):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def Start(self):
+                pass
+
+            def Commit(self):
+                pass
+
+            def RollBack(self):
+                pass
+
+        class FakeRef(object):
+            def __init__(self):
+                self.Value = None
+
+        class FakeRefFactory(object):
+            def __getitem__(self, cls):
+                return FakeRef
+
+        class FakeClr(object):
+            Reference = FakeRefFactory()
+
+        def element_id_2026(v):
+            raise TypeError("ElementId(int) nao aceito no Revit 2026")
+
+        tmp = tempfile.mkdtemp()
+        caminho = os.path.join(tmp, "porta.rfa")
+        with open(caminho, "wb") as fh:
+            fh.write(b"rfa")
+        originais = (bib.Transaction, bib.Family, bib.clr, bib.ElementId,
+                     bib.item_catalogo_por_caminho, bib.familia_por_nome,
+                     bib._familia_elemento_por_nome)
+        bib.Transaction = FakeTransaction
+        bib.Family = object
+        bib.clr = FakeClr()
+        bib.ElementId = element_id_2026
+        bib.item_catalogo_por_caminho = lambda c: None
+        bib.familia_por_nome = lambda d, n: {
+            "id": 42, "nome": u"porta",
+            "tipos": [{"id": 43, "nome": u"80x210", "ativo": True}]}
+        bib._familia_elemento_por_nome = (
+            (lambda d, n: None) if comportamento == "ausente_depois"
+            else (lambda d, n: fam))
+        try:
+            return bib.carregar_familia_no_documento(FakeDoc(), caminho)
+        finally:
+            (bib.Transaction, bib.Family, bib.clr, bib.ElementId,
+             bib.item_catalogo_por_caminho,
+             bib.familia_por_nome,
+             bib._familia_elemento_por_nome) = originais
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_carregar_2026_chamada_out_vazio_homonima_presente(self):
+        # Regressao (validacao 2a, Revit 2026, executar4): reload da
+        # mesma copia modificada com out-param vazio era reportado
+        # como recusa porque a busca da homonima reconstruia
+        # ElementId(int), que o 2026 nao aceita. Sucesso = homonima
+        # presente apos a chamada, com diagnostico completo.
+        res = self._carregar_cenario("chamada_out_vazio")
+        self.assertTrue(res["carregada"])
+        self.assertTrue(res["recarregada"])
+        self.assertTrue(res["sobrescreveu_valores"])
+        self.assertFalse(res["sem_alteracao"])
+        diag = res["diagnostico"]
+        self.assertEqual(diag["retorno_loadfamily"], False)
+        self.assertFalse(diag["out_param_presente"])
+        self.assertEqual(diag["chamadas_opcoes"], ["OnFamilyFound"])
+        self.assertEqual(diag["homonima_antes"]["id"], 42)
+        self.assertEqual(diag["homonima_depois"]["id"], 42)
+        self.assertIsNone(diag["excecao"])
+
+    def test_carregar_retorno_true_sem_chamada_e_sem_alteracao(self):
+        res = self._carregar_cenario("retorno_true_sem_chamada")
+        self.assertTrue(res["carregada"])
+        self.assertTrue(res["sem_alteracao"])
+        self.assertFalse(res["recarregada"])
+        self.assertFalse(res["sobrescreveu_valores"])
+        self.assertEqual(res["diagnostico"]["retorno_loadfamily"], True)
+        self.assertEqual(res["diagnostico"]["chamadas_opcoes"], [])
+
+    def test_carregar_recusa_traz_diagnostico(self):
+        with self.assertRaises(RuntimeError) as ctx:
+            self._carregar_cenario("ausente_depois")
+        diag = ctx.exception.diagnostico
+        self.assertEqual(diag["retorno_loadfamily"], False)
+        self.assertFalse(diag["out_param_presente"])
+        self.assertEqual(diag["chamadas_opcoes"], [])
+        self.assertEqual(diag["homonima_antes"]["id"], 42)
+        self.assertIsNone(diag["homonima_depois"])
+
+    def test_carregar_excecao_traz_diagnostico(self):
+        with self.assertRaises(RuntimeError) as ctx:
+            self._carregar_cenario("excecao")
+        diag = ctx.exception.diagnostico
+        self.assertIn("falha simulada", diag["excecao"])
+        self.assertIsNone(diag["retorno_loadfamily"])
+
 
 if __name__ == "__main__":
     unittest.main()

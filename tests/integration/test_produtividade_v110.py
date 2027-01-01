@@ -425,6 +425,268 @@ class TestProdutividadeV110(unittest.TestCase):
 
         self.assertEqual([self.pv._elem_name(st) for st in resultado], [u"Alvo (Projeto)", u"Nível Planta"])
 
+    def test_planejar_e_aplicar_bolhas_com_erros_por_extremidade(self):
+        pv = self.pv
+
+        class XYZ(object):
+            def __init__(self, x, y, z):
+                self.X, self.Y, self.Z = x, y, z
+
+            def __add__(self, outro):
+                return XYZ(self.X + outro.X, self.Y + outro.Y, self.Z + outro.Z)
+
+            def __sub__(self, outro):
+                return XYZ(self.X - outro.X, self.Y - outro.Y, self.Z - outro.Z)
+
+            def __mul__(self, fator):
+                return XYZ(self.X * fator, self.Y * fator, self.Z * fator)
+
+            def DotProduct(self, outro):
+                return self.X * outro.X + self.Y * outro.Y + self.Z * outro.Z
+
+        class FakeId(object):
+            def __init__(self, v):
+                self.IntegerValue = v
+
+        class FakeCurve(object):
+            def __init__(self, z):
+                self._p0 = XYZ(-10.0, 0.0, z)
+                self._p1 = XYZ(10.0, 0.0, z)
+
+            def GetEndPoint(self, i):
+                return self._p0 if i == 0 else self._p1
+
+        class FakeCurves(object):
+            def __init__(self, z):
+                self._c = [FakeCurve(z)]
+                self.Count = 1
+
+            def __getitem__(self, i):
+                return self._c[i]
+
+        class FakeLeader(object):
+            def __init__(self):
+                self.Elbow = XYZ(0.0, 0.0, 0.0)
+                self.End = XYZ(0.0, 0.0, 0.0)
+
+        class FakeLevel(object):
+            def __init__(self, lid, nome, elevacao, falhar=False):
+                self.Id = FakeId(lid)
+                self.Name = nome
+                self.Elevation = elevacao
+                self.leader = None
+                self.falhar = falhar
+                self.set_calls = 0
+
+            def IsBubbleVisibleInView(self, end, view):
+                return end == "End1"
+
+            def GetCurvesInView(self, tipo, view):
+                return FakeCurves(self.Elevation)
+
+            def GetLeader(self, end, view):
+                return self.leader
+
+            def AddLeader(self, end, view):
+                if self.falhar:
+                    raise RuntimeError(u"sem leader")
+                self.leader = FakeLeader()
+                return self.leader
+
+            def SetLeader(self, end, view, leader):
+                self.set_calls += 1
+
+            def get_Parameter(self, bip):
+                return None
+
+        niveis = [FakeLevel(301, u"P1", 10.0), FakeLevel(302, u"P2", 10.2),
+                  FakeLevel(303, u"P3", 20.0),
+                  FakeLevel(304, u"P4", 20.2, falhar=True)]
+        view = types.SimpleNamespace(
+            Id=FakeId(900), Name=u"Corte 01", Scale=50,
+            Origin=XYZ(0.0, 0.0, 0.0), RightDirection=XYZ(1.0, 0.0, 0.0))
+
+        class FakeCollector(object):
+            def __init__(self, doc, view_id=None):
+                pass
+
+            def OfClass(self, cls):
+                return self
+
+            def ToElements(self):
+                return list(niveis)
+
+        with patch.multiple(
+            pv, create=True,
+            FilteredElementCollector=FakeCollector,
+            Level=object,
+            DatumEnds=types.SimpleNamespace(End0="End0", End1="End1"),
+            DatumExtentType=types.SimpleNamespace(ViewSpecific="ViewSpecific"),
+            XYZ=XYZ,
+            HAS_REVIT=False,
+        ):
+            plano = pv.planejar_afastador_bolhas(object(), view)
+            # Somente leitura: nenhum leader criado na previa.
+            self.assertTrue(all(n.leader is None for n in niveis))
+            self.assertEqual(plano["resumo"]["total"], 4)
+            self.assertTrue(all(i["acao"] == "criar_leader" for i in plano["itens"]))
+            self.assertTrue(all(i["lado"] == u"direita" for i in plano["itens"]))
+            self.assertEqual(plano["estado"]["view_id"], 900)
+
+            resultado = pv.aplicar_plano_bolhas(object(), view, plano)
+            self.assertEqual(resultado["aplicados"], 3)
+            self.assertEqual(len(resultado["erros"]), 1)
+            self.assertIn(u"P4", resultado["erros"][0])
+
+            # Reset: realinha os leaders existentes.
+            plano_reset = pv.planejar_afastador_bolhas(
+                object(), view, modo_reset=True)
+            self.assertEqual(plano_reset["resumo"]["total"], 3)
+            self.assertTrue(all(
+                i["acao"] == "realinhar_leader" for i in plano_reset["itens"]))
+            res_reset = pv.aplicar_plano_bolhas(object(), view, plano_reset)
+            self.assertEqual(res_reset["aplicados"], 3)
+            self.assertEqual(res_reset["erros"], [])
+
+
+    def test_bolhas_leader_end_na_curva_anchor_somente_leitura(self):
+        # Regressao (validacao 2a, Revit 2021): SetLeader recusava a
+        # geometria antiga (End deslocado em Z, fora da curva do
+        # datum). Anchor e somente leitura; o deslocamento entra no
+        # Elbow e o End fica sobre a curva, validado via IsLeaderValid.
+        pv = self.pv
+
+        class XYZ(object):
+            def __init__(self, x, y, z):
+                self.X, self.Y, self.Z = x, y, z
+
+            def __add__(self, outro):
+                return XYZ(self.X + outro.X, self.Y + outro.Y, self.Z + outro.Z)
+
+            def __sub__(self, outro):
+                return XYZ(self.X - outro.X, self.Y - outro.Y, self.Z - outro.Z)
+
+            def __mul__(self, fator):
+                return XYZ(self.X * fator, self.Y * fator, self.Z * fator)
+
+            def DotProduct(self, outro):
+                return self.X * outro.X + self.Y * outro.Y + self.Z * outro.Z
+
+        class FakeId(object):
+            def __init__(self, v):
+                self.IntegerValue = v
+
+        class FakeCurve(object):
+            def __init__(self, z):
+                self._p0 = XYZ(-10.0, 0.0, z)
+                self._p1 = XYZ(10.0, 0.0, z)
+
+            def GetEndPoint(self, i):
+                return self._p0 if i == 0 else self._p1
+
+        class FakeCurves(object):
+            def __init__(self, z):
+                self._c = [FakeCurve(z)]
+                self.Count = 1
+
+            def __getitem__(self, i):
+                return self._c[i]
+
+        class FakeLeader(object):
+            def __init__(self, elevacao):
+                self._anchor = XYZ(11.0, 0.0, elevacao)
+                self.Elbow = XYZ(10.5, 0.0, elevacao)
+                self.End = XYZ(10.0, 0.0, elevacao)
+
+            @property
+            def Anchor(self):
+                return self._anchor
+
+            @Anchor.setter
+            def Anchor(self, valor):
+                raise AttributeError("Anchor somente leitura")
+
+        class FakeLevel(object):
+            def __init__(self, lid, nome, elevacao):
+                self.Id = FakeId(lid)
+                self.Name = nome
+                self.Elevation = elevacao
+                self.leader = None
+
+            def IsBubbleVisibleInView(self, end, view):
+                return end == "End1"
+
+            def GetCurvesInView(self, tipo, view):
+                return FakeCurves(self.Elevation)
+
+            def GetLeader(self, end, view):
+                return self.leader
+
+            def AddLeader(self, end, view):
+                self.leader = FakeLeader(self.Elevation)
+                return self.leader
+
+            def IsLeaderValid(self, end, view, leader):
+                # Regras do SetLeader: End na curva do datum e Elbow
+                # entre End e Anchor (projecao horizontal da vista).
+                if abs(leader.End.Z - self.Elevation) > 1e-9:
+                    return False
+                if not (-10.0 - 1e-9 <= leader.End.X <= 10.0 + 1e-9):
+                    return False
+                lo = min(leader.End.X, leader.Anchor.X)
+                hi = max(leader.End.X, leader.Anchor.X)
+                return lo - 1e-9 <= leader.Elbow.X <= hi + 1e-9
+
+            def SetLeader(self, end, view, leader):
+                if not self.IsLeaderValid(end, view, leader):
+                    raise RuntimeError(u"leader invalido")
+                self.leader = leader
+
+            def get_Parameter(self, bip):
+                return None
+
+        niveis = [FakeLevel(301, u"P1", 10.0), FakeLevel(302, u"P2", 10.2)]
+        view = types.SimpleNamespace(
+            Id=FakeId(900), Name=u"Elevacao North", Scale=100,
+            Origin=XYZ(0.0, 0.0, 0.0), RightDirection=XYZ(1.0, 0.0, 0.0),
+            UpDirection=XYZ(0.0, 0.0, 1.0))
+
+        class FakeCollector(object):
+            def __init__(self, doc, view_id=None):
+                pass
+
+            def OfClass(self, cls):
+                return self
+
+            def ToElements(self):
+                return list(niveis)
+
+        with patch.multiple(
+            pv, create=True,
+            FilteredElementCollector=FakeCollector,
+            Level=object,
+            DatumEnds=types.SimpleNamespace(End0="End0", End1="End1"),
+            DatumExtentType=types.SimpleNamespace(ViewSpecific="ViewSpecific"),
+            XYZ=XYZ,
+            HAS_REVIT=False,
+        ):
+            plano = pv.planejar_afastador_bolhas(object(), view)
+            self.assertGreaterEqual(plano["resumo"]["total"], 1)
+            resultado = pv.aplicar_plano_bolhas(object(), view, plano)
+            self.assertEqual(resultado["erros"], [])
+            self.assertGreaterEqual(resultado["aplicados"], 1)
+            for nivel in niveis:
+                if nivel.leader is not None:
+                    self.assertAlmostEqual(
+                        nivel.leader.End.Z, nivel.Elevation)
+            plano_reset = pv.planejar_afastador_bolhas(
+                object(), view, modo_reset=True)
+            res_reset = pv.aplicar_plano_bolhas(object(), view, plano_reset)
+            self.assertEqual(res_reset["erros"], [])
+            self.assertGreaterEqual(res_reset["aplicados"], 1)
+
+
+
 
 if __name__ == "__main__":
     unittest.main()

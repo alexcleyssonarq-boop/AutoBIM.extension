@@ -109,7 +109,19 @@ def _titulo_documento(doc):
 def _nome_vista(view):
     if view is None:
         return None
-    nome = getattr(view, "Name", None)
+    # .Name pode levantar AttributeError em alguns tipos no IronPython;
+    # getattr mascararia a falha. Tenta Element.Name.__get__ antes.
+    if _REVIT_DB is not None:
+        try:
+            nome = _REVIT_DB.Element.Name.__get__(view)
+            if nome:
+                return _texto(nome)
+        except Exception:
+            pass
+    try:
+        nome = getattr(view, "Name", None)
+    except Exception:
+        nome = None
     if nome is None:
         return None
     return _texto(nome)
@@ -172,17 +184,17 @@ def obter_catalogo_ferramentas():
             {
                 "method": "POST",
                 "path": "/autobim/biblioteca/escanear",
-                "description": u"Reescaneia a pasta generated_families e retorna o resumo atualizado da Biblioteca.",
+                "description": u"Consulta somente leitura: reescaneia generated_families em memoria e retorna o resumo, sem gravar o catalogo nem alterar o modelo.",
             },
             {
                 "method": "POST",
                 "path": "/autobim/biblioteca/carregar",
-                "description": u"Carrega uma familia .rfa da Biblioteca no documento ativo do Revit.",
+                "description": u"Recusa sem previa: use POST /autobim/acoes/previa com acao biblioteca_carregar e execute com o token aprovado.",
             },
             {
                 "method": "POST",
                 "path": "/autobim/produtividade/afastar-bolhas",
-                "description": u"Aplica ou remove desvios (elbows) em niveis proximos na vista ativa.",
+                "description": u"Recusa sem previa: use POST /autobim/acoes/previa com acao afastar_bolhas e execute com o token aprovado.",
             },
             {
                 "method": "POST",
@@ -228,7 +240,7 @@ def obter_catalogo_ferramentas():
             {"id": "esquadrias", "status": "ativo", "description": u"Consulta de modelos de portas e janelas parametricas."},
             {"id": "materiais", "status": "ativo", "description": u"Consulta de receitas e criacao de materiais PBR e hachuras .pat."},
             {"id": "conversor_blocos", "status": "planejado", "description": u"Conversao de blocos 3D para familias .rfa."},
-            {"id": "biblioteca", "status": "ativo", "description": u"Consulta, varredura e carregamento de familias da Biblioteca AutoBIM."},
+            {"id": "biblioteca", "status": "ativo", "description": u"Consulta e varredura (somente leitura) da Biblioteca AutoBIM; carregamento de familia via acao segura com previa."},
             {"id": "produtividade", "status": "ativo", "description": u"Automacoes de documentacao (afastador de bolhas de nivel)."},
             {"id": "auditoria", "status": "ativo", "description": u"Diagnostico do modelo e reset de overrides graficos da vista ativa."},
             {"id": "acabamentos", "status": "ativo", "description": u"Inspecao de receitas de acabamentos e previa de cortes de revestimento."},
@@ -427,7 +439,11 @@ def criar_material_via_rota(doc, payload, mat_mod=None, _confirmado=False):
 
 
 def escanear_biblioteca_via_rota(bib_mod=None, pasta_raiz=None, catalogo_path=None):
-    """Reescaneia a pasta de familias geradas e devolve o resumo do catalogo."""
+    """Consulta somente leitura: reescaneia familias geradas em memoria.
+
+    Nao grava o catalogo JSON nem altera o modelo (AutoBIM + IA, fase 2a:
+    escanear e consulta, nao escrita; nao exige previa).
+    """
     mod = bib_mod if bib_mod is not None else _bib
     if mod is None:
         return {"ok": False, "error": u"Modulo _biblioteca_autobim indisponivel."}
@@ -463,45 +479,44 @@ def escanear_biblioteca_via_rota(bib_mod=None, pasta_raiz=None, catalogo_path=No
     }
 
 
-def carregar_familia_biblioteca(doc, payload, db_mod=None):
-    """Carrega uma familia .rfa no documento ativo dentro de uma Transaction."""
+def carregar_familia_biblioteca(doc, payload, bib_mod=None, _confirmado=False):
+    """Carrega uma familia .rfa no documento ativo (sobrescreve homonima).
+
+    Sem _confirmado (fluxo de previa aprovada), recusa: escrita direta nao e
+    mais aceita nesta rota (AutoBIM + IA, fase 2a).
+    """
+    if not _confirmado:
+        return _recusa_sem_previa("biblioteca_carregar")
     if doc is None:
         return {"ok": False, "error": u"Nenhum documento ativo no Revit."}
     if not isinstance(payload, dict):
         return {"ok": False, "error": u"Payload JSON invalido."}
-
+    mod = bib_mod if bib_mod is not None else _bib
+    if mod is None:
+        return {"ok": False, "error": u"Modulo _biblioteca_autobim indisponivel."}
     caminho = _texto(payload.get("caminho_rfa")).strip()
-    if not caminho or not caminho.lower().endswith(".rfa"):
-        return {"ok": False, "error": u"Informe um 'caminho_rfa' valido terminando em .rfa."}
-    if not os.path.isfile(caminho):
-        return {"ok": False, "error": u"Arquivo .rfa nao encontrado: " + caminho}
-
-    db = db_mod if db_mod is not None else _REVIT_DB
-    if db is None:
-        return {"ok": False, "error": u"Revit DB indisponivel fora do Revit."}
-
-    tx = None
     try:
-        tx = db.Transaction(doc, u"AutoBIM MCP - Carregar Familia")
-        tx.Start()
-        carregado = bool(doc.LoadFamily(caminho))
-        tx.Commit()
-        return {
-            "ok": True,
-            "loaded": carregado,
-            "caminho_rfa": caminho,
-        }
+        res = mod.carregar_familia_no_documento(doc, caminho) or {}
     except Exception as exc:
-        if tx is not None:
-            try:
-                tx.RollBack()
-            except Exception:
-                pass
         return {"ok": False, "error": _texto(exc)}
+    return {
+        "ok": bool(res.get("carregada")),
+        "loaded": bool(res.get("carregada")),
+        "caminho_rfa": _texto(res.get("caminho_rfa") or caminho),
+        "familia": res.get("familia"),
+        "tipos_ativados": int(res.get("tipos_ativados") or 0),
+        "marcou_uso_catalogo": bool(res.get("marcou_uso_catalogo")),
+    }
 
 
-def afastar_bolhas_via_rota(doc, payload=None, view=None, prod_mod=None, db_mod=None):
-    """Aplica ou remove desvios (elbows) em niveis proximos na vista ativa."""
+def afastar_bolhas_via_rota(doc, payload=None, view=None, prod_mod=None, db_mod=None, _confirmado=False):
+    """Aplica ou realinha desvios (elbows) em niveis proximos na vista ativa.
+
+    Sem _confirmado (fluxo de previa aprovada), recusa: escrita direta nao e
+    mais aceita nesta rota (AutoBIM + IA, fase 2a).
+    """
+    if not _confirmado:
+        return _recusa_sem_previa("afastar_bolhas")
     if doc is None:
         return {"ok": False, "error": u"Nenhum documento ativo no Revit."}
 
@@ -514,31 +529,29 @@ def afastar_bolhas_via_rota(doc, payload=None, view=None, prod_mod=None, db_mod=
         return {"ok": False, "error": u"Modulo _produtividade_v110 indisponivel."}
 
     dados = payload if isinstance(payload, dict) else {}
-    dist_min_mm = float(dados.get("dist_min_mm", 7.5))
-    recuo_mm = float(dados.get("recuo_mm", 10.0))
-    lado_bolha = int(dados.get("lado_bolha", 0))
-    modo_reset = bool(dados.get("modo_reset", False))
-
     db = db_mod if db_mod is not None else _REVIT_DB
     tx = None
     try:
+        plano = mod.planejar_afastador_bolhas(
+            doc,
+            vista_alvo,
+            dist_min_mm=float(dados.get("dist_min_mm", 7.5)),
+            recuo_mm=float(dados.get("recuo_mm", 10.0)),
+            lado_bolha=int(dados.get("lado_bolha", 0)),
+            modo_reset=bool(dados.get("modo_reset", False)),
+        )
         if db is not None and hasattr(db, "Transaction"):
             tx = db.Transaction(doc, u"AutoBIM MCP - Afastar Bolhas de Nivel")
             tx.Start()
-        resultado = mod.aplicar_afastador_bolhas_na_vista(
-            doc,
-            vista_alvo,
-            dist_min_mm=dist_min_mm,
-            recuo_mm=recuo_mm,
-            lado_bolha=lado_bolha,
-            modo_reset=modo_reset,
-        )
+        resultado = mod.aplicar_plano_bolhas(doc, vista_alvo, plano) or {}
         if tx is not None:
             tx.Commit()
         return {
-            "ok": True,
+            "ok": not resultado.get("erros"),
             "view": _nome_vista(vista_alvo),
-            "resultado": resultado,
+            "resultado": int(resultado.get("aplicados") or 0),
+            "erros": [_texto(e) for e in (resultado.get("erros") or [])],
+            "itens": list(resultado.get("itens") or []),
         }
     except Exception as exc:
         if tx is not None:

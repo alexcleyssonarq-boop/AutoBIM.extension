@@ -3,6 +3,7 @@
 
 import os
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -12,6 +13,7 @@ if LIB_DIR not in sys.path:
     sys.path.insert(0, LIB_DIR)
 
 from Snippets import _acoes_mcp as acoes  # noqa: E402
+from Snippets import _receita_ambiente as receita_mod  # noqa: E402
 from Snippets import _routes_api  # noqa: E402
 
 
@@ -317,6 +319,321 @@ class TestAcoesMcp(unittest.TestCase):
         )
         self.assertTrue(res["ok"])
         self.assertEqual(res["acao"], "limpeza_diagnostico")
+
+    # ------------------------------------------------------------------
+    # Fase 2a: biblioteca_carregar, afastar_bolhas, clonar_acabamentos
+    # ------------------------------------------------------------------
+
+    def _bib_fake(self, homonima=None, no_catalogo=False):
+        bib = mock.Mock()
+        bib.inferir_metadados_rfa.return_value = {
+            "titulo": "Porta Giro", "origem": "esquadrias",
+            "categoria": "Portas", "tipo_produto": "PORTA",
+        }
+        bib.item_catalogo_por_caminho.return_value = (
+            {"titulo": "Porta do Catalogo", "categoria": "Portas"}
+            if no_catalogo else None
+        )
+        bib.familia_por_nome.return_value = homonima
+        bib.carregar_familia_no_documento.return_value = {
+            "carregada": True,
+            "recarregada": homonima is not None,
+            "ja_presente": homonima is not None,
+            "sem_alteracao": False,
+            "sobrescreveu_valores": homonima is not None,
+            "on_family_found": homonima is not None,
+            "familia": {"id": 42, "nome": "porta", "tipos": [
+                {"id": 43, "nome": "80x210", "ativo": True}]},
+            "tipos_ativados": 1,
+            "no_catalogo": no_catalogo,
+            "marcou_uso_catalogo": no_catalogo,
+        }
+        return bib
+
+    def test_biblioteca_carregar_previa_homonima_e_execucao(self):
+        homonima = {"id": 40, "nome": "porta", "tipos": [
+            {"id": 41, "nome": "70x210", "ativo": True}]}
+        bib = self._bib_fake(homonima=homonima)
+        motores = {"biblioteca": bib}
+        fd, caminho = tempfile.mkstemp(suffix="_porta.rfa")
+        os.close(fd)
+        try:
+            with open(caminho, "wb") as fh:
+                fh.write(b"conteudo-v1")
+            previa = acoes.criar_previa(
+                self.doc, "biblioteca_carregar", {"caminho_rfa": caminho},
+                motores=motores, agora=100.0)
+            self.assertTrue(previa["ok"], previa)
+            self.assertTrue(previa["resumo"]["homonima_existente"])
+            self.assertTrue(previa["resumo"]["sobrescreve_valores"])
+            self.assertTrue(any(u"sobrescritos" in a for a in previa["resumo"]["avisos"]))
+            self.assertEqual(
+                previa["itens"][0]["antes"]["tipos_existentes"][0]["nome"], "70x210")
+            self.assertIn(u"desconhecidos", previa["itens"][0]["depois"]["tipos_que_entram"])
+            bib.carregar_familia_no_documento.assert_not_called()
+
+            # Arquivo muda entre previa e execucao: hash recusa.
+            with open(caminho, "wb") as fh:
+                fh.write(b"conteudo-v2-maior")
+            divergente = acoes.executar_previa(
+                self.doc, previa["previa_id"], confirmar=True,
+                motores=motores, agora=101.0)
+            self.assertFalse(divergente["ok"])
+            self.assertEqual(divergente["codigo"], "estado_divergente")
+            bib.carregar_familia_no_documento.assert_not_called()
+
+            previa2 = acoes.criar_previa(
+                self.doc, "biblioteca_carregar", {"caminho_rfa": caminho},
+                motores=motores, agora=102.0)
+            res = acoes.executar_previa(
+                self.doc, previa2["previa_id"], confirmar=True,
+                motores=motores, agora=103.0)
+            self.assertTrue(res["ok"], res)
+            self.assertEqual(res["aplicados"], 1)
+            self.assertTrue(res["sobrescreveu_valores"])
+            self.assertFalse(res["marcou_uso_catalogo"])
+            self.assertEqual(res["familia"]["tipos"][0]["nome"], "80x210")
+        finally:
+            if os.path.exists(caminho):
+                os.remove(caminho)
+
+    def test_biblioteca_carregar_sem_homonima_no_catalogo(self):
+        bib = self._bib_fake(homonima=None, no_catalogo=True)
+        motores = {"biblioteca": bib}
+        fd, caminho = tempfile.mkstemp(suffix="_porta.rfa")
+        os.close(fd)
+        try:
+            previa = acoes.criar_previa(
+                self.doc, "biblioteca_carregar", {"caminho_rfa": caminho},
+                motores=motores)
+            self.assertTrue(previa["ok"], previa)
+            self.assertFalse(previa["resumo"]["sobrescreve_valores"])
+            self.assertTrue(previa["resumo"]["no_catalogo"])
+            self.assertEqual(previa["resumo"]["metadados"]["titulo"], "Porta do Catalogo")
+            res = acoes.executar_previa(
+                self.doc, previa["previa_id"], confirmar=True, motores=motores)
+            self.assertTrue(res["ok"])
+            self.assertTrue(res["marcou_uso_catalogo"])
+        finally:
+            if os.path.exists(caminho):
+                os.remove(caminho)
+        invalida = acoes.criar_previa(
+            self.doc, "biblioteca_carregar",
+            {"caminho_rfa": r"C:\nao_existe\x.rfa"}, motores=motores)
+        self.assertFalse(invalida["ok"])
+
+
+    def test_biblioteca_carregar_hash_muda_com_ativo_do_simbolo(self):
+        # Regressao (validacao 2a): desativar um simbolo da homonima
+        # entre a previa e a execucao precisa divergir o hash.
+        homonima_ativa = {"id": 40, "nome": "porta", "tipos": [
+            {"id": 41, "nome": "70x210", "ativo": True}]}
+        homonima_inativa = {"id": 40, "nome": "porta", "tipos": [
+            {"id": 41, "nome": "70x210", "ativo": False}]}
+        bib = self._bib_fake(homonima=homonima_ativa)
+        # previa, replanejamento divergente, previa2, replanejamento ok
+        bib.familia_por_nome.side_effect = [
+            homonima_ativa, homonima_inativa,
+            homonima_inativa, homonima_inativa]
+        motores = {"biblioteca": bib}
+        fd, caminho = tempfile.mkstemp(suffix="_porta.rfa")
+        os.close(fd)
+        try:
+            previa = acoes.criar_previa(
+                self.doc, "biblioteca_carregar", {"caminho_rfa": caminho},
+                motores=motores, agora=0.0)
+            self.assertTrue(previa["ok"], previa)
+            divergente = acoes.executar_previa(
+                self.doc, previa["previa_id"], confirmar=True,
+                motores=motores, agora=1.0)
+            self.assertFalse(divergente["ok"])
+            self.assertEqual(divergente["codigo"], "estado_divergente")
+            bib.carregar_familia_no_documento.assert_not_called()
+
+            previa2 = acoes.criar_previa(
+                self.doc, "biblioteca_carregar", {"caminho_rfa": caminho},
+                motores=motores, agora=2.0)
+            res = acoes.executar_previa(
+                self.doc, previa2["previa_id"], confirmar=True,
+                motores=motores, agora=3.0)
+            self.assertTrue(res["ok"], res)
+            bib.carregar_familia_no_documento.assert_called_once()
+        finally:
+            if os.path.exists(caminho):
+                os.remove(caminho)
+
+    def _prod_fake(self, erros=None):
+        prod = mock.Mock()
+        estado = {"leader": False}
+        def _planejar(doc, view, dist_min_mm=7.5, recuo_mm=10.0,
+                      lado_bolha=0, modo_reset=False):
+            return {
+                "itens": [{
+                    "nivel_id": 301, "nivel": "P1", "elevacao_m": 3.0,
+                    "lado": "direita",
+                    "acao": "ajustar_leader" if estado["leader"] else "criar_leader",
+                    "leader_existe": estado["leader"],
+                    "deslocamento_mm_papel": -3.75,
+                }],
+                "resumo": {"total": 1, "niveis": 2, "ignoradas": 3,
+                           "modo_reset": modo_reset, "view": "Corte 01",
+                           "escala": 50.0},
+                "estado": {"view_id": 900, "escala": 50.0,
+                           "leader_existe": estado["leader"]},
+            }
+        prod.planejar_afastador_bolhas.side_effect = _planejar
+        prod.aplicar_plano_bolhas.return_value = {
+            "aplicados": 0 if erros else 1, "erros": erros or [], "itens": [],
+        }
+        prod._estado = estado
+        return prod
+
+    def test_afastar_bolhas_previa_hash_e_execucao(self):
+        prod = self._prod_fake()
+        motores = {"produtividade": prod}
+        previa = acoes.criar_previa(self.doc, "afastar_bolhas", {}, motores=motores, agora=0.0)
+        self.assertTrue(previa["ok"], previa)
+        self.assertEqual(previa["itens"][0]["depois"]["acao"], "criar_leader")
+        self.assertEqual(previa["itens"][0]["antes"]["lado"], "direita")
+        prod.aplicar_plano_bolhas.assert_not_called()
+
+        prod._estado["leader"] = True
+        divergente = acoes.executar_previa(
+            self.doc, previa["previa_id"], confirmar=True, motores=motores, agora=1.0)
+        self.assertEqual(divergente["codigo"], "estado_divergente")
+        prod.aplicar_plano_bolhas.assert_not_called()
+
+        previa2 = acoes.criar_previa(self.doc, "afastar_bolhas", {}, motores=motores, agora=2.0)
+        res = acoes.executar_previa(
+            self.doc, previa2["previa_id"], confirmar=True, motores=motores, agora=3.0)
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(res["aplicados"], 1)
+        self.assertEqual(res["view"], "Planta 01")
+
+    def test_afastar_bolhas_erro_por_extremidade_no_relatorio(self):
+        prod = self._prod_fake(erros=[u"P1 (direita): falhou"])
+        motores = {"produtividade": prod}
+        previa = acoes.criar_previa(
+            self.doc, "afastar_bolhas", {"modo_reset": True}, motores=motores)
+        res = acoes.executar_previa(
+            self.doc, previa["previa_id"], confirmar=True, motores=motores)
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["erros"], [u"P1 (direita): falhou"])
+        self.assertTrue(res["modo_reset"])
+
+    def _clonar_fake(self, tipos_piso=None):
+        clonar = mock.Mock()
+        receita = receita_mod.criar_receita_vazia(u"Banho")
+        receita["piso"].update({"ativo": True, "tipo_nome": u"Porcelanato"})
+        receita["revestimento"].update({
+            "ativo": True, "tipo_nome": u"Ceramica",
+            "origem_parcial": True, "cobertura_origem": 0.5,
+        })
+        clonar.construir_cache_documento.return_value = {}
+        inspecoes = {
+            601: {"room_id": 601, "nome": u"Banho Origem", "area_m2": 4.0,
+                  "valido": True, "existentes": {}, "detectados": {}},
+            602: {"room_id": 602, "nome": u"Banho Destino", "area_m2": 5.0,
+                  "valido": True,
+                  "existentes": {
+                      "piso": {"existe": True, "element_ids": [701],
+                               "compartilhado": False, "tipo_nome": u"Laje"},
+                  },
+                  "detectados": {}},
+        }
+        clonar.inspecionar_ambiente_revit.side_effect = (
+            lambda doc, room, cache=None: inspecoes[int(room.Id)])
+        clonar.receita_de_inspecao.return_value = receita
+        clonar.tipos_disponiveis_para_planejador.return_value = {
+            "piso": set(tipos_piso if tipos_piso is not None else [u"Porcelanato"]),
+            "forro": set(),
+            "revestimento": set([u"Ceramica"]),
+            "rodape": set(),
+        }
+        clonar.aplicar_plano_clonagem.return_value = {
+            "ambientes_ok": 1, "ambientes_erro": 0,
+            "criados": {"piso": 0, "forro": 0, "revestimento": 4, "rodape": 0},
+            "substituidos": {"piso": 1, "forro": 0, "revestimento": 0, "rodape": 0},
+            "erros": [],
+        }
+        clonar._inspecoes = inspecoes
+        return clonar
+
+    def test_clonar_previa_origem_substituir_e_execucao(self):
+        clonar = self._clonar_fake()
+        self.doc.elementos[601] = _FakeTipo(601, "Banho Origem")
+        self.doc.elementos[602] = _FakeTipo(602, "Banho Destino")
+        motores = {"clonar": clonar, "receita": receita_mod}
+        previa = acoes.criar_previa(
+            self.doc, "clonar_acabamentos",
+            {"origem_room_id": 601, "destinos_room_ids": [602],
+             "categorias": ["piso", "revestimento"], "politica": "substituir"},
+            motores=motores, agora=0.0)
+        self.assertTrue(previa["ok"], previa)
+        por_cat = dict((i["categoria"], i) for i in previa["itens"]
+                       if i["categoria"] in ("piso", "revestimento"))
+        self.assertEqual(por_cat["piso"]["acao"], "substituir")
+        self.assertEqual(por_cat["piso"]["antes"]["tipo_nome"], u"Laje")
+        self.assertEqual(por_cat["piso"]["antes"]["existentes_ids"], [701])
+        self.assertEqual(por_cat["revestimento"]["acao"], "criar")
+        self.assertTrue(any(u"parcial" in a for a in previa["resumo"]["avisos"]))
+        self.assertTrue(any(u"Delete simples" in a for a in previa["resumo"]["avisos"]))
+        clonar.aplicar_plano_clonagem.assert_not_called()
+
+        # Destino muda entre previa e execucao: hash recusa.
+        clonar._inspecoes[602]["existentes"]["piso"]["element_ids"] = [702]
+        divergente = acoes.executar_previa(
+            self.doc, previa["previa_id"], confirmar=True, motores=motores, agora=1.0)
+        self.assertEqual(divergente["codigo"], "estado_divergente")
+        clonar.aplicar_plano_clonagem.assert_not_called()
+
+        previa2 = acoes.criar_previa(
+            self.doc, "clonar_acabamentos",
+            {"origem_room_id": 601, "destinos_room_ids": [602],
+             "categorias": ["piso", "revestimento"], "politica": "substituir"},
+            motores=motores, agora=2.0)
+        res = acoes.executar_previa(
+            self.doc, previa2["previa_id"], confirmar=True, motores=motores, agora=3.0)
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(res["aplicados"], 5)
+        self.assertEqual(res["ambientes_ok"], 1)
+        self.assertEqual(res["substituidos"]["piso"], 1)
+
+    def test_clonar_preset_receita_inline_e_validacoes(self):
+        clonar = self._clonar_fake(tipos_piso=[])
+        self.doc.elementos[602] = _FakeTipo(602, "Banho Destino")
+        presets = mock.Mock()
+        receita_preset = receita_mod.criar_receita_vazia(u"Preset Banho")
+        receita_preset["piso"].update({"ativo": True, "tipo_nome": u"Porcelanato"})
+        presets.carregar_preset.return_value = receita_preset
+        motores = {"clonar": clonar, "receita": receita_mod, "presets": presets}
+
+        previa = acoes.criar_previa(
+            self.doc, "clonar_acabamentos",
+            {"preset_nome": "Preset Banho", "destinos_room_ids": [602],
+             "categorias": ["piso"]},
+            motores=motores)
+        self.assertTrue(previa["ok"], previa)
+        item_piso = [i for i in previa["itens"] if i["categoria"] == "piso"][0]
+        # Sem tipos de piso disponiveis (ex.: Revit 2021): bloqueado declarado.
+        self.assertEqual(item_piso["acao"], "bloqueado")
+        self.assertTrue(any(u"bloqueada" in a for a in previa["resumo"]["avisos"]))
+
+        sem_fonte = acoes.criar_previa(
+            self.doc, "clonar_acabamentos", {"destinos_room_ids": [602]},
+            motores=motores)
+        self.assertFalse(sem_fonte["ok"])
+        duas_fontes = acoes.criar_previa(
+            self.doc, "clonar_acabamentos",
+            {"preset_nome": "X", "receita": {}, "destinos_room_ids": [602]},
+            motores=motores)
+        self.assertFalse(duas_fontes["ok"])
+        origem_destino = acoes.criar_previa(
+            self.doc, "clonar_acabamentos",
+            {"origem_room_id": 602, "destinos_room_ids": [602]},
+            motores=motores)
+        self.assertFalse(origem_destino["ok"])
+
 
 
 if __name__ == "__main__":

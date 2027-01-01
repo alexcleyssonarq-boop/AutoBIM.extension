@@ -31,6 +31,8 @@ try:
     HAS_REVIT = True
 except Exception:
     HAS_REVIT = False
+    Element = None
+    BuiltInParameter = None
     forms = None
     revit = None
     script = None
@@ -1667,73 +1669,339 @@ if HAS_REVIT:
             self.Close()
 
 
-def aplicar_afastador_bolhas_na_vista(doc, view, dist_min_mm=7.5, recuo_mm=10.0, lado_bolha=0, modo_reset=False):
-    """Aplica ou remove desvios (elbows) em Levels visiveis na ViewSection."""
+def _validar_vista_bolhas(view):
+    if view is None:
+        raise ValueError(u"Nenhuma vista ativa no documento.")
+    if HAS_REVIT and "ViewSection" in globals() and not isinstance(view, ViewSection):
+        raise ValueError(u"Abra um Corte ou Elevação para organizar as bolhas de nível.")
+
+
+def _ends_alvo_bolhas(lado_bolha):
+    # 1 = somente direita (End1), 2 = somente esquerda (End0);
+    # 0 (automatico) e 3 (ambos) tratam os dois lados com bolha visivel.
+    if int(lado_bolha or 0) == 1:
+        return (DatumEnds.End1,)
+    if int(lado_bolha or 0) == 2:
+        return (DatumEnds.End0,)
+    return (DatumEnds.End0, DatumEnds.End1)
+
+
+def _xyz_lista(pt):
+    if pt is None:
+        return None
+    return [round(float(pt.X), 9), round(float(pt.Y), 9), round(float(pt.Z), 9)]
+
+
+
+def _nome_elemento(el):
+    """Nome do elemento sem depender de el.Name.
+
+    Em alguns tipos (ex.: WallType) o acesso a .Name levanta
+    AttributeError no IronPython, e getattr(el, "Name", u"") mascara a
+    falha devolvendo "". Tenta, nesta ordem: Element.Name.__get__,
+    el.Name e os parametros ALL_MODEL_TYPE_NAME/SYMBOL_NAME_PARAM.
+    """
+    if el is None:
+        return u""
+    if Element is not None:
+        try:
+            val = Element.Name.__get__(el)
+            if val:
+                return unicode(val)
+        except Exception:
+            pass
+    try:
+        val = getattr(el, "Name", None)
+        if val:
+            return unicode(val)
+    except Exception:
+        pass
+    if BuiltInParameter is not None:
+        for bip in (BuiltInParameter.ALL_MODEL_TYPE_NAME,
+                    BuiltInParameter.SYMBOL_NAME_PARAM):
+            try:
+                p = el.get_Parameter(bip)
+                if p and p.HasValue and p.AsString():
+                    return unicode(p.AsString())
+            except Exception:
+                pass
+    return u""
+
+
+def planejar_afastador_bolhas(doc, view, dist_min_mm=7.5, recuo_mm=10.0, lado_bolha=0, modo_reset=False):
+    """Planeja o afastamento de bolhas sem tocar no modelo (somente leitura).
+
+    Devolve itens acionaveis por nivel/extremidade, resumo, o estado
+    relevante para o hash da previa MCP e a coleta interna ("_coleta")
+    usada por aplicar_plano_bolhas. Valida ViewSection como a UI.
+    """
+    _validar_vista_bolhas(view)
+    dist_min_mm = max(2.0, float(dist_min_mm or 7.5))
+    recuo_mm = max(3.0, float(recuo_mm or 10.0))
+    lado_bolha = int(lado_bolha or 0)
+    modo_reset = bool(modo_reset)
+    escala = max(1.0, float(getattr(view, "Scale", 50) or 50))
+    recuo_ft = (recuo_mm * MM) * escala
+
     levels = list(FilteredElementCollector(doc, view.Id).OfClass(Level).ToElements())
-    if not levels:
-        return 0
-
-    escala = max(1.0, float(view.Scale or 50))
-    recuo_ft = (max(3.0, float(recuo_mm or 10.0)) * MM) * escala
-    pares = [(lvl, lvl.Elevation) for lvl in levels]
-    desvios = calcular_desvios_bolhas_nivel(pares, dist_min_papel_mm=dist_min_mm, escala_vista=escala)
-
-    if lado_bolha == 1:
-        ends_alvo = (DatumEnds.End1,)
-    elif lado_bolha == 2:
-        ends_alvo = (DatumEnds.End0,)
-    else:
-        ends_alvo = (DatumEnds.End0, DatumEnds.End1)
-
+    pares = [(lvl, float(lvl.Elevation)) for lvl in levels]
+    desvios = calcular_desvios_bolhas_nivel(
+        pares, dist_min_papel_mm=dist_min_mm, escala_vista=escala)
+    ends_alvo = _ends_alvo_bolhas(lado_bolha)
     rdir = view.RightDirection
-    ajustados = 0
+
+    itens = []
+    coleta = []
+    estado_niveis = []
+    estado_extremidades = []
+    ignoradas = 0
     for item in desvios:
         lvl = item["id"]
-        dz = 0.0 if modo_reset else item["dz_ft"]
+        lvl_id = _eid_int(lvl.Id)
+        nome = _elem_name(lvl)
+        elevacao_ft = float(lvl.Elevation)
+        estado_niveis.append([lvl_id, round(elevacao_ft, 9)])
+        dz = 0.0 if modo_reset else float(item["dz_ft"])
         for end in ends_alvo:
+            lado = u"esquerda" if end == DatumEnds.End0 else u"direita"
+            visivel = False
+            pt_end = None
+            sinal = -1.0 if end == DatumEnds.End0 else 1.0
+            leader = None
             try:
-                if not lvl.IsBubbleVisibleInView(end, view):
+                visivel = bool(lvl.IsBubbleVisibleInView(end, view))
+                if visivel:
+                    crvs = lvl.GetCurvesInView(DatumExtentType.ViewSpecific, view)
+                    if crvs and crvs.Count > 0:
+                        crv = crvs[0]
+                        p0 = crv.GetEndPoint(0)
+                        p1 = crv.GetEndPoint(1)
+                        d0 = (p0 - view.Origin).DotProduct(rdir)
+                        d1 = (p1 - view.Origin).DotProduct(rdir)
+                        if d0 <= d1:
+                            pt_end = p0 if end == DatumEnds.End0 else p1
+                        else:
+                            pt_end = p1 if end == DatumEnds.End0 else p0
+                    leader = lvl.GetLeader(end, view)
+            except Exception:
+                visivel = False
+                pt_end = None
+                leader = None
+            estado_extremidades.append([
+                lvl_id, lado, visivel, _xyz_lista(pt_end),
+                leader is not None,
+                _xyz_lista(getattr(leader, "Elbow", None)) if leader is not None else None,
+                _xyz_lista(getattr(leader, "End", None)) if leader is not None else None,
+            ])
+            if not visivel or pt_end is None:
+                ignoradas += 1
+                continue
+            if modo_reset:
+                if leader is None:
+                    ignoradas += 1
                     continue
-                crvs = lvl.GetCurvesInView(DatumExtentType.ViewSpecific, view)
-                if not crvs or crvs.Count == 0:
-                    continue
-                crv = crvs[0]
-                p0 = crv.GetEndPoint(0)
-                p1 = crv.GetEndPoint(1)
-                d0 = (p0 - view.Origin).DotProduct(rdir)
-                d1 = (p1 - view.Origin).DotProduct(rdir)
-                if d0 <= d1:
-                    pt_end = p0 if end == DatumEnds.End0 else p1
-                    sinal = -1.0 if end == DatumEnds.End0 else 1.0
-                else:
-                    pt_end = p1 if end == DatumEnds.End0 else p0
-                    sinal = -1.0 if end == DatumEnds.End0 else 1.0
+                acao = "realinhar_leader"
+            elif not item["precisa_elbow"]:
+                ignoradas += 1
+                continue
+            elif leader is None:
+                acao = "criar_leader"
+            else:
+                acao = "ajustar_leader"
+            itens.append({
+                "nivel_id": lvl_id,
+                "nivel": nome,
+                "elevacao_m": round(elevacao_ft * 0.3048, 4),
+                "lado": lado,
+                "acao": acao,
+                "leader_existe": leader is not None,
+                "deslocamento_mm_papel": round(dz * 304.8 / escala, 3),
+                "deslocamento_ft": round(dz, 9),
+            })
+            coleta.append({
+                "nivel": lvl,
+                "nivel_id": lvl_id,
+                "nome": nome,
+                "end": end,
+                "lado": lado,
+                "acao": acao,
+                "pt_end": pt_end,
+                "sinal": sinal,
+                "dz_ft": dz,
+            })
 
-                leader = lvl.GetLeader(end, view)
-                if modo_reset:
-                    if leader is None:
-                        continue
-                    leader.Elbow = XYZ(leader.Elbow.X, leader.Elbow.Y, pt_end.Z)
-                    leader.End = XYZ(leader.End.X, leader.End.Y, pt_end.Z)
-                    lvl.SetLeader(end, view, leader)
-                    ajustados += 1
-                    continue
+    return {
+        "itens": itens,
+        "resumo": {
+            "total": len(itens),
+            "niveis": len(levels),
+            "ignoradas": ignoradas,
+            "modo_reset": modo_reset,
+            "view": _nome_elemento(view),
+            "escala": escala,
+        },
+        "estado": {
+            "view_id": _eid_int(view.Id),
+            "escala": escala,
+            "dist_min_mm": dist_min_mm,
+            "recuo_mm": recuo_mm,
+            "lado_bolha": lado_bolha,
+            "modo_reset": modo_reset,
+            "niveis": sorted(estado_niveis),
+            "extremidades": sorted(
+                estado_extremidades, key=lambda e: (e[0], e[1])),
+        },
+        "_coleta": coleta,
+        "_recuo_ft": recuo_ft,
+    }
 
-                if not item["precisa_elbow"]:
-                    continue
+
+def _candidatos_leader_bolha(leader, pt_end, rdir, up, sinal, recuo_ft, dz):
+    """Geometrias candidatas (anchor, elbow, end) para o leader.
+
+    Regras do Revit (SetLeader): End sobre a curva do datum na vista,
+    Elbow entre End e Anchor, tudo dentro da vista. Anchor e somente
+    leitura na API (ponto da bolha, calculado pelo Revit); por isso
+    os candidatos com anchor novo podem ser recusados na atribuicao e
+    sao tentados em ordem, validados com IsLeaderValid quando houver.
+    A geometria padrao do AddLeader/GetLeader e a referencia: o
+    deslocamento vertical da bolha entra no Elbow (e no Anchor, se
+    gravavel), nunca no End, que precisa ficar sobre a curva.
+    """
+    anchor0 = getattr(leader, "Anchor", None)
+    elbow0 = getattr(leader, "Elbow", None)
+    end0 = getattr(leader, "End", None)
+    candidatos = []
+    if anchor0 is not None and elbow0 is not None and end0 is not None:
+        candidatos.append((u"anchor_elbow_deslocados",
+                           anchor0 + up * dz, elbow0 + up * dz, end0))
+        candidatos.append((u"elbow_deslocado", None,
+                           elbow0 + up * dz, end0))
+        meio = (anchor0 + end0) * 0.5
+        candidatos.append((u"elbow_meio_deslocado", None,
+                           meio + up * dz, end0))
+    if pt_end is not None:
+        elbow_curva = pt_end + rdir * (sinal * recuo_ft * 0.45) + up * dz
+        candidatos.append((u"end_na_curva", None, elbow_curva, pt_end))
+        candidatos.append((u"end_na_curva_anchor",
+                           pt_end + rdir * (sinal * recuo_ft) + up * dz,
+                           elbow_curva, pt_end))
+    if elbow0 is not None and end0 is not None:
+        candidatos.append((u"elbow_metade_deslocamento", None,
+                           elbow0 + up * (dz * 0.5), end0))
+    return candidatos
+
+
+def _aplicar_candidato_leader(lvl, end, view, leader, candidato):
+    nome, anchor, elbow, fim = candidato
+    if anchor is not None:
+        leader.Anchor = anchor
+    leader.Elbow = elbow
+    leader.End = fim
+    valido = getattr(lvl, "IsLeaderValid", None)
+    if callable(valido) and not valido(end, view, leader):
+        raise RuntimeError(u"leader invalido ({0})".format(nome))
+    lvl.SetLeader(end, view, leader)
+    return nome
+
+
+def aplicar_plano_bolhas(doc, view, plano):
+    """Executa o plano de planejar_afastador_bolhas (dentro de Transaction).
+
+    Erros por extremidade vao para o relatorio, nao sao engolidos.
+    """
+    _validar_vista_bolhas(view)
+    rdir = view.RightDirection
+    up = getattr(view, "UpDirection", None) or XYZ(0.0, 0.0, 1.0)
+    recuo_ft = float((plano or {}).get("_recuo_ft") or 0.0)
+    modo_reset = bool(((plano or {}).get("resumo") or {}).get("modo_reset"))
+    aplicados = 0
+    erros = []
+    resultados = []
+    for entrada in ((plano or {}).get("_coleta") or []):
+        lvl = entrada["nivel"]
+        end = entrada["end"]
+        rotulo = u"{0} ({1})".format(entrada["nome"], entrada["lado"])
+        try:
+            leader = lvl.GetLeader(end, view)
+            estrategia = None
+            if modo_reset:
+                if leader is None:
+                    raise RuntimeError(u"leader nao encontrado para realinhar")
+                pt_end = entrada["pt_end"]
+                # Realinha no eixo vertical da vista: projeta Elbow/End
+                # de volta a altura da curva do datum.
+                def _realinhar(pt):
+                    return pt - up * ((pt - pt_end).DotProduct(up))
+                candidatos = [(u"reset_projecao", None,
+                               _realinhar(leader.Elbow),
+                               _realinhar(leader.End))]
+                ultimo_erro = None
+                for candidato in candidatos:
+                    try:
+                        estrategia = _aplicar_candidato_leader(
+                            lvl, end, view, leader, candidato)
+                        break
+                    except Exception as exc:
+                        ultimo_erro = exc
+                if estrategia is None:
+                    raise ultimo_erro
+            else:
                 if leader is None:
                     leader = lvl.AddLeader(end, view)
                 if leader is None:
-                    continue
-                p_elbow = pt_end + rdir * (sinal * recuo_ft * 0.45) + XYZ(0, 0, dz)
-                p_tip = pt_end + rdir * (sinal * recuo_ft) + XYZ(0, 0, dz)
-                leader.Elbow = p_elbow
-                leader.End = p_tip
-                lvl.SetLeader(end, view, leader)
-                ajustados += 1
-            except Exception:
-                continue
-    return ajustados
+                    raise RuntimeError(u"Revit nao criou o leader")
+                candidatos = _candidatos_leader_bolha(
+                    leader, entrada["pt_end"], rdir, up,
+                    entrada["sinal"], recuo_ft, entrada["dz_ft"])
+                ultimo_erro = None
+                for candidato in candidatos:
+                    # Geometria fresca a cada tentativa: uma atribuicao
+                    # recusada pode deixar o objeto Leader alterado.
+                    atual = lvl.GetLeader(end, view) or leader
+                    try:
+                        estrategia = _aplicar_candidato_leader(
+                            lvl, end, view, atual, candidato)
+                        leader = atual
+                        break
+                    except Exception as exc:
+                        ultimo_erro = exc
+                if estrategia is None:
+                    raise ultimo_erro or RuntimeError(
+                        u"nenhuma geometria de leader valida")
+            aplicados += 1
+            aplicado = lvl.GetLeader(end, view) or leader
+            resultados.append({
+                "nivel_id": entrada["nivel_id"], "lado": entrada["lado"],
+                "acao": entrada["acao"], "ok": True,
+                "estrategia": estrategia,
+                "anchor": _xyz_lista(getattr(aplicado, "Anchor", None)),
+                "elbow": _xyz_lista(getattr(aplicado, "Elbow", None)),
+                "end": _xyz_lista(getattr(aplicado, "End", None)),
+            })
+        except Exception as exc:
+            erros.append(u"{0}: {1}".format(rotulo, unicode(exc)))
+            resultados.append({
+                "nivel_id": entrada["nivel_id"], "lado": entrada["lado"],
+                "acao": entrada["acao"], "ok": False, "erro": unicode(exc),
+            })
+    return {"aplicados": aplicados, "erros": erros, "itens": resultados}
+
+
+def aplicar_afastador_bolhas_na_vista(doc, view, dist_min_mm=7.5, recuo_mm=10.0, lado_bolha=0, modo_reset=False):
+    """Aplica ou remove desvios (elbows) em Levels visiveis na ViewSection.
+
+    Compatibilidade com UI/Corte Pronto: devolve a contagem de extremidades
+    ajustadas. O relatorio com erros por extremidade esta em
+    aplicar_plano_bolhas (usado pela acao MCP com previa).
+    """
+    plano = planejar_afastador_bolhas(
+        doc, view, dist_min_mm=dist_min_mm, recuo_mm=recuo_mm,
+        lado_bolha=lado_bolha, modo_reset=modo_reset)
+    if not plano["itens"]:
+        return 0
+    resultado = aplicar_plano_bolhas(doc, view, plano)
+    return int(resultado.get("aplicados") or 0)
 
 
 def run_afastador_bolhas_nivel():

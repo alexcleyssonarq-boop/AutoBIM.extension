@@ -450,9 +450,14 @@ CICLO POSTERIOR COM ESCOPO PROPRIO
       (_acoes_mcp.py, token de uso unico com TTL de 5 min e hash de estado).
       Acoes: limpeza do diagnostico, cortes de revestimento, vinculo SINAPI,
       resetar graficos e criar material (rotas antigas recusam escrita direta).
-    - Pendente (segunda entrega): migrar escanear/carregar biblioteca e
-      afastar bolhas; expor correcao guiada do Check e Clonar Acabamentos
-      apos desacoplar da UI.
+    - Segunda entrega, fase 2a implementada: biblioteca_escanear e
+      consulta somente leitura (nao grava catalogo); biblioteca_carregar
+      (sobrescrita de homonima declarada na previa) e afastar_bolhas
+      migradas para previa/confirmacao; clonar_acabamentos exposto via
+      MCP (origem, preset ou receita). Validada no Revit 2021/2026
+      (projetos descartaveis, 301 testes aprovados).
+    - Pendente (fase 2b): expor correcao guiada do memorial via MCP apos
+      desacoplar da UI.
 
 [ ] 5. Busca universal de comandos
     - Pesquisar ferramentas por nome ou finalidade, favoritos e recentes.

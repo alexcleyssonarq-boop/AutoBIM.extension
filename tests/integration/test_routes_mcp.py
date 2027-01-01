@@ -222,7 +222,8 @@ class TestRoutesAndMcp(unittest.TestCase):
         self.assertEqual(
             ids_acoes,
             ["limpeza_diagnostico", "cortes_revestimento", "vinculo_sinapi",
-             "resetar_graficos", "criar_material"],
+             "resetar_graficos", "criar_material", "biblioteca_carregar",
+             "afastar_bolhas", "clonar_acabamentos"],
         )
 
     def test_obter_biblioteca_com_filtros(self):
@@ -356,42 +357,66 @@ class TestRoutesAndMcp(unittest.TestCase):
         self.assertEqual(scan["total"], 1)
         self.assertTrue(scan["itens_resumo"][0]["favorito"])
 
-        inexistente = _routes_api.carregar_familia_biblioteca(
+        # Escrita direta recusada (fase 2a): carregar exige previa aprovada.
+        recusa = _routes_api.carregar_familia_biblioteca(
             _FakeDoc("Bib.rvt"),
-            {"caminho_rfa": r"C:\nao_existe\familia.rfa"},
-            db_mod=_FakeDB(),
+            {"caminho_rfa": r"C:\Temp\familia.rfa"},
+            bib_mod=fake_bib,
         )
-        self.assertFalse(inexistente["ok"])
+        self.assertFalse(recusa["ok"])
+        self.assertEqual(recusa["codigo"], "previa_obrigatoria")
+        self.assertEqual(recusa["acao"], "biblioteca_carregar")
+        fake_bib.carregar_familia_no_documento.assert_not_called()
 
-        fd, tmp_rfa = tempfile.mkstemp(suffix=".rfa")
-        os.close(fd)
-        try:
-            doc = _FakeDoc("Bib.rvt")
-            ok_load = _routes_api.carregar_familia_biblioteca(
-                doc,
-                {"caminho_rfa": tmp_rfa},
-                db_mod=_FakeDB(),
-            )
-            self.assertTrue(ok_load["ok"])
-            self.assertTrue(ok_load["loaded"])
-            self.assertEqual(doc.loaded, [tmp_rfa])
-        finally:
-            if os.path.exists(tmp_rfa):
-                os.remove(tmp_rfa)
+        fake_bib.carregar_familia_no_documento.return_value = {
+            "carregada": True,
+            "caminho_rfa": r"C:\Temp\familia.rfa",
+            "familia": {"id": 42, "nome": "familia", "tipos": []},
+            "tipos_ativados": 2,
+            "marcou_uso_catalogo": False,
+        }
+        ok_load = _routes_api.carregar_familia_biblioteca(
+            _FakeDoc("Bib.rvt"),
+            {"caminho_rfa": r"C:\Temp\familia.rfa"},
+            bib_mod=fake_bib,
+            _confirmado=True,
+        )
+        self.assertTrue(ok_load["ok"])
+        self.assertTrue(ok_load["loaded"])
+        self.assertEqual(ok_load["familia"]["id"], 42)
+        self.assertEqual(ok_load["tipos_ativados"], 2)
 
     def test_afastar_bolhas_e_resetar_graficos(self):
         doc = _FakeDoc("Prod.rvt", active_view=_FakeView("Corte 01"))
         fake_prod = mock.Mock()
-        fake_prod.aplicar_afastador_bolhas_na_vista.return_value = 3
-        res_bolhas = _routes_api.afastar_bolhas_via_rota(
+        # Escrita direta recusada (fase 2a): afastar bolhas exige previa.
+        recusa_bolhas = _routes_api.afastar_bolhas_via_rota(
             doc,
             {"dist_min_mm": 8.0, "recuo_mm": 12.0, "lado_bolha": 1, "modo_reset": False},
             prod_mod=fake_prod,
             db_mod=_FakeDB(),
         )
+        self.assertFalse(recusa_bolhas["ok"])
+        self.assertEqual(recusa_bolhas["codigo"], "previa_obrigatoria")
+        self.assertEqual(recusa_bolhas["acao"], "afastar_bolhas")
+        fake_prod.planejar_afastador_bolhas.assert_not_called()
+        fake_prod.aplicar_plano_bolhas.assert_not_called()
+
+        fake_prod.planejar_afastador_bolhas.return_value = {"itens": [1, 2, 3]}
+        fake_prod.aplicar_plano_bolhas.return_value = {
+            "aplicados": 3, "erros": [], "itens": [],
+        }
+        res_bolhas = _routes_api.afastar_bolhas_via_rota(
+            doc,
+            {"dist_min_mm": 8.0, "recuo_mm": 12.0, "lado_bolha": 1, "modo_reset": False},
+            prod_mod=fake_prod,
+            db_mod=_FakeDB(),
+            _confirmado=True,
+        )
         self.assertTrue(res_bolhas["ok"])
         self.assertEqual(res_bolhas["view"], "Corte 01")
         self.assertEqual(res_bolhas["resultado"], 3)
+        self.assertEqual(res_bolhas["erros"], [])
 
         fake_audit = mock.Mock()
         fake_audit._resetar_overrides_vista.return_value = 17
@@ -484,6 +509,17 @@ class TestRoutesAndMcp(unittest.TestCase):
             self.assertIn("48884", err["hint"])
 
         self.assertEqual(len(autobim_mcp_server.REGISTERED_TOOLS), 17)
+
+    def test_tools_carregar_e_bolhas_geram_previa(self):
+        # As tools homonimas geram previa; escrita direta nao e mais chamada.
+        caminho = os.path.join(SCRIPTS_DIR, "autobim_mcp_server.py")
+        with io.open(caminho, "r", encoding="utf-8") as fh:
+            fonte = fh.read()
+        self.assertIn('"acao": "biblioteca_carregar"', fonte)
+        self.assertIn('"acao": "afastar_bolhas"', fonte)
+        self.assertIn("clonar_acabamentos", fonte)
+        self.assertNotIn('enviar_rota("/biblioteca/carregar"', fonte)
+        self.assertNotIn('enviar_rota("/produtividade/afastar-bolhas"', fonte)
 
     def test_novas_rotas_consulta_v120(self):
         fake_diag = mock.Mock()
