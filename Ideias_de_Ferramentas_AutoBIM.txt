@@ -4,7 +4,7 @@
 ===========================================================================
 
 RESUMO ATUAL:
-  - 71 ferramentas organizadas em 6 paineis (Revit 2021-2027).
+  - 72 ferramentas organizadas em 6 paineis (Revit 2021-2027).
   - Identidade visual AutoBIM (#0F172A / #0284C7 / cards #FFFFFF) com
     fonte embutida Plus Jakarta Sans (Regular, Medium, SemiBold, Bold) e previas 2D/3D
     ao vivo em WPF (_ui_theme.py / _viewport3d_wpf.py).
@@ -13,7 +13,7 @@ RESUMO ATUAL:
   - 247 de 247 testes automatizados de integracao aprovados.
 
 
-FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (71 ferramentas / 6 paineis):
+FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (72 ferramentas / 6 paineis):
 ---------------------------------------------------------------------------
 [Painel: AutoBIM]
   1. Sobre e Atualizacoes (_updater.py)
@@ -432,9 +432,11 @@ CICLO POSTERIOR COM ESCOPO PROPRIO
     - 260 testes aprovados. Troca de tipo com ID preservado em projetos
       descartaveis no Revit 2021 e 2026.
 
-[ ] 2. Modo Projeto Executivo
-    - Reunir cotas, tags, cortes, quadros, vistas e pranchas em um fluxo
-      guiado com etapas selecionaveis e revisao antes de exportar.
+[x] 2. Modo Projeto Executivo
+    - Fluxo inicial com cotas, tags, cortes, quadros, vistas e pranchas.
+      Permite selecionar, pular e revisar etapas antes de abrir o exportador.
+    - Seis etapas e DWG validados no Revit 2021 e 2026. PDF nativo validado
+      no Revit 2026. Projetos descartaveis e 260 testes aprovados.
 
 [ ] 3. Quantitativos e orcamento
     - Extrair quantidades por ambiente ou pavimento com rastreabilidade.

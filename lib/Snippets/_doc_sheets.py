@@ -1188,10 +1188,16 @@ class ExportarPranchasWindow(forms.WPFWindow):
         self.tb_out_dir.Text = unicode(default_dir)
         self.tb_tpl.Text = unicode(prefs.get("exp_tpl", u"{Prefixo}_{Numero} - {Nome}"))
         self.tb_prefixo.Text = unicode(prefs.get("exp_prefixo", u""))
-        self.ck_pdf.IsChecked = bool(prefs.get("exp_pdf", True))
+        pdf_disponivel = "PDFExportOptions" in globals()
+        self.ck_pdf.IsEnabled = pdf_disponivel
+        self.ck_pdf.IsChecked = pdf_disponivel and bool(prefs.get("exp_pdf", True))
+        self.ck_pdf_comb.IsEnabled = pdf_disponivel
+        self.ck_pdf_clean.IsEnabled = pdf_disponivel
+        if not pdf_disponivel:
+            self.ck_pdf.Content = u"Exportação PDF nativa disponível a partir do Revit 2022"
         self.ck_pdf_comb.IsChecked = bool(prefs.get("exp_pdf_comb", False))
         self.ck_pdf_clean.IsChecked = bool(prefs.get("exp_pdf_clean", True))
-        self.ck_dwg.IsChecked = bool(prefs.get("exp_dwg", True))
+        self.ck_dwg.IsChecked = not pdf_disponivel or bool(prefs.get("exp_dwg", True))
         self.ck_dwg_unico.IsChecked = bool(prefs.get("exp_dwg_unico", bool(accore_path)))
 
         for sh in sheets:
@@ -1334,10 +1340,13 @@ def run_exportar_pranchas():
                 pdf_opts.Combine = True
                 pdf_opts.FileName = u"{}_Pranchas".format(proj_nome)
                 ids = List[ElementId]([sh.Id for sh in op["sheets"]])
-                doc.Export(out_dir, ids, pdf_opts)
+                if not doc.Export(out_dir, ids, pdf_opts):
+                    raise RuntimeError(u"O Revit não gerou o PDF combinado.")
                 resumo.append(u"✔ PDF único gerado: {}.pdf".format(pdf_opts.FileName))
             else:
-                pdf_opts.Combine = False
+                # PDFExportOptions.FileName applies only when Combine is enabled.
+                # Export one sheet at a time so each file uses the selected template.
+                pdf_opts.Combine = True
                 cnt_pdf = 0
                 for sh in op["sheets"]:
                     rev = _ultima_revisao_prancha(doc, sh)

@@ -144,7 +144,7 @@ Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `p
 - Ao alterar rotas, rode `tests/integration/test_routes_mcp.py`. As 4 funções foram validadas no Revit 2026.5.10 (`Teste AutoBIM.rvt`, somente leitura no IronPython 2.7.12).
 
 ### Outros
-Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), auditoria/visualização (colorir, conflitos, modo fantasma, section box 3D), paredes, pisos por ambiente, forros e telhados. Painéis e pulldowns padronizados sem `&` (usando `e`). O repositório reúne **71 ferramentas** em 6 painéis (painel `Modelagem` consolidado em 7 itens).
+Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), auditoria/visualização (colorir, conflitos, modo fantasma, section box 3D), paredes, pisos por ambiente, forros e telhados. Painéis e pulldowns padronizados sem `&` (usando `e`). O repositório reúne **72 ferramentas** em 6 painéis (painel `Modelagem` consolidado em 7 itens).
 
 ## Roadmap acordado (v1.1.5 / v1.2.0)
 
@@ -226,3 +226,8 @@ Sempre que projetar, revisar ou polir interfaces (WPF/XAML, previews HTML/web, c
 - Conferência de memorial validada em projetos descartáveis no Revit 2021 e 2026. O teste verificou a abertura das janelas, a detecção de piso ausente e a correspondência pelo tipo de piso depois da modelagem. 258 testes automatizados aprovados.
 - A correção guiada oferece criação do acabamento ausente e troca de tipo compatível em pisos e forros individuais. Mostre o ambiente, o tipo, a operação e a medida aplicável antes da confirmação. Preserve o ID ao trocar tipo e reverta qualquer troca que recrie o elemento. Bloqueie alvos compartilhados, fixados ou agrupados.
 - Validação final: 260 testes automatizados aprovados. A troca de tipo de um piso em projeto descartável preservou seu ID no Revit 2021 e 2026. A criação usa o planejador e as transações de Clonar Acabamentos e exige uma versão do Revit compatível com a categoria escolhida.
+
+### Modo Projeto Executivo
+
+- Em Documentação → Projeto Executivo, selecione as etapas e abra os comandos existentes individualmente. Marque cada etapa como revisada ou pule-a. A revisão final exige confirmação explícita para abrir o exportador de pranchas.
+- Validação no Revit 2021 e 2026 com projetos descartáveis e respostas automatizadas nos diálogos. As seis etapas geraram cotas de nível, tags em planta e corte, quadro, duas plantas por ambiente e uma prancha duplicada. A revisão bloqueou o exportador até a confirmação. DWG validado nas duas versões e PDF no Revit 2026, respeitando o nome configurado. 260 testes aprovados.
