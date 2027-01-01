@@ -192,39 +192,155 @@ def _eh_vista_auditavel_fora_prancha(view_type_nome):
     return bool(vt) and (vt not in VIEW_TYPES_SISTEMA_IGNORADOS)
 
 
+def _dependentes_do_item(item):
+    """Dependentes previstos do item (listados na inspeção), como dicts simples."""
+    deps = []
+    for dep in (item.get("dependentes") or []):
+        if not isinstance(dep, dict):
+            continue
+        dep_id = dep.get("id")
+        if dep_id is None or int(dep_id) <= 0:
+            continue
+        deps.append({
+            "id": int(dep_id),
+            "nome": unicode(dep.get("nome") or u""),
+            "categoria": unicode(dep.get("categoria") or u""),
+        })
+    return deps
+
+
 def planejar_limpeza(achados, categorias_marcadas, incluir_vinculos=False):
-    """Filtra de forma segura os itens elegíveis para remoção em lote."""
+    """Filtra de forma segura os itens elegíveis para remoção em lote.
+
+    Excluir um elemento (ex.: uma vista) apaga também os dependentes dele.
+    Por isso a prévia inclui, de forma explícita e distinguível, os
+    dependentes previstos de cada item: ``ids`` são os alvos primários e
+    ``ids_aprovados`` é o conjunto completo aprovado (primários +
+    dependentes). O executor só aceita exclusões dentro desse conjunto.
+    """
     cats = set(categorias_marcadas or [])
-    elegiveis = []
-    ids = []
-    bloqueados = 0
+    candidatos = []
+    bloqueados_itens = []
+    ids_vista_ativa = set()
+
+    for item in (achados or []):
+        if item.get("eh_vista_ativa") and item.get("id") is not None:
+            ids_vista_ativa.add(int(item.get("id")))
 
     for item in (achados or []):
         cat = item.get("categoria")
         if cat not in cats:
             continue
-        if item.get("eh_vista_ativa"):
-            bloqueados += 1
-            continue
-        if cat == CAT_CAD_LINK and not incluir_vinculos:
-            bloqueados += 1
-            continue
         eid = item.get("id")
         if eid is None or int(eid) <= 0:
             continue
+        if item.get("eh_vista_ativa"):
+            bloqueados_itens.append({
+                "id": int(eid), "nome": unicode(item.get("nome") or u""),
+                "categoria": cat, "motivo": u"vista ativa",
+            })
+            continue
+        if cat == CAT_CAD_LINK and not incluir_vinculos:
+            bloqueados_itens.append({
+                "id": int(eid), "nome": unicode(item.get("nome") or u""),
+                "categoria": cat, "motivo": u"vínculo não incluído",
+            })
+            continue
+        candidatos.append(item)
+
+    elegiveis = []
+    ids = []
+    for item in candidatos:
+        deps = _dependentes_do_item(item)
+        # Nunca apagar a vista ativa em cascata ao excluir outro item.
+        if any(dep["id"] in ids_vista_ativa for dep in deps):
+            bloqueados_itens.append({
+                "id": int(item.get("id")), "nome": unicode(item.get("nome") or u""),
+                "categoria": item.get("categoria"),
+                "motivo": u"exclusão atingiria a vista ativa",
+            })
+            continue
         elegiveis.append(item)
-        ids.append(int(eid))
+        ids.append(int(item.get("id")))
+
+    ids_aprovados = list(ids)
+    vistos = set(ids)
+    dependentes = []
+    for item in elegiveis:
+        pai_id = int(item.get("id"))
+        for dep in _dependentes_do_item(item):
+            if dep["id"] in vistos:
+                continue
+            vistos.add(dep["id"])
+            ids_aprovados.append(dep["id"])
+            dependentes.append({
+                "id": dep["id"],
+                "nome": dep["nome"],
+                "categoria": dep["categoria"],
+                "pai_id": pai_id,
+                "papel": "dependente",
+            })
 
     return {
         "itens": elegiveis,
         "ids": ids,
-        "bloqueados": bloqueados,
+        "ids_aprovados": ids_aprovados,
+        "dependentes": dependentes,
+        "total_dependentes": len(dependentes),
+        "bloqueados": len(bloqueados_itens),
+        "bloqueados_itens": bloqueados_itens,
     }
 
 
 # =============================================================================
 # MOTOR REVIT
 # =============================================================================
+
+def _dependentes_elemento(doc, elemento):
+    """Dependentes (transitivos) que o Revit apaga junto ao excluir o elemento.
+
+    Somente leitura, via ``GetDependentElements(None)`` em largura, sem
+    repetir IDs e sem incluir o próprio elemento. Cada dependente volta como
+    dict simples (id/nome/categoria) para a prévia mostrar o que sai junto.
+    """
+    dependentes = []
+    if elemento is None:
+        return dependentes
+    visitados = set([_eid_int(elemento.Id)])
+    fila = [elemento]
+    while fila:
+        atual = fila.pop(0)
+        try:
+            dep_ids = atual.GetDependentElements(None)
+        except Exception:
+            continue
+        for dep_id in (dep_ids or []):
+            did = _eid_int(dep_id)
+            if did <= 0 or did in visitados:
+                continue
+            visitados.add(did)
+            dep_el = None
+            try:
+                dep_el = doc.GetElement(dep_id)
+            except Exception:
+                dep_el = None
+            nome = u""
+            categoria = u""
+            if dep_el is not None:
+                try:
+                    nome = unicode(dep_el.Name or u"")
+                except Exception:
+                    nome = u""
+                try:
+                    cat = dep_el.Category
+                    categoria = unicode(cat.Name or u"") if cat is not None else u""
+                except Exception:
+                    categoria = u""
+                fila.append(dep_el)
+            dependentes.append({"id": did, "nome": nome, "categoria": categoria})
+    dependentes.sort(key=lambda dep: dep["id"])
+    return dependentes
+
 
 def inspecionar_modelo_revit(doc, active_view=None):
     """Coleta achados de diagnóstico em modo 100% somente leitura."""
@@ -246,6 +362,7 @@ def inspecionar_modelo_revit(doc, active_view=None):
                     "nome": nome,
                     "detalhe": u"Vínculo externo" if is_link else u"Importado no modelo",
                     "eh_vista_ativa": False,
+                    "_elemento": imp,
                 })
             except Exception:
                 pass
@@ -270,6 +387,7 @@ def inspecionar_modelo_revit(doc, active_view=None):
                     "nome": nome.strip(u" -"),
                     "detalhe": u"Área = 0 ou não colocado",
                     "eh_vista_ativa": False,
+                    "_elemento": rm,
                 })
     except Exception:
         pass
@@ -298,6 +416,7 @@ def inspecionar_modelo_revit(doc, active_view=None):
                     "nome": unicode(v.Name or u"Vista"),
                     "detalhe": unicode(v.ViewType),
                     "eh_vista_ativa": False,
+                    "_elemento": v,
                 })
             except Exception:
                 pass
@@ -315,11 +434,20 @@ def inspecionar_modelo_revit(doc, active_view=None):
                         "nome": unicode(getattr(gt, "Name", u"") or u"Grupo"),
                         "detalhe": u"0 instâncias colocadas",
                         "eh_vista_ativa": False,
+                        "_elemento": gt,
                     })
             except Exception:
                 pass
     except Exception:
         pass
+
+    # Dependentes que sairiam junto na exclusão (prévia completa da limpeza).
+    for item in achados:
+        elemento = item.pop("_elemento", None)
+        try:
+            item["dependentes"] = _dependentes_elemento(doc, elemento)
+        except Exception:
+            item["dependentes"] = []
 
     return achados
 
@@ -342,14 +470,21 @@ def _revit_id(valor):
     return ElementId(Int64(valor) if hasattr(ElementId, "Value") else Int32(valor))
 
 
-def executar_limpeza_lote(doc, ids, executores=None):
-    """Remove os IDs fornecidos em Transaction única com SubTransaction isolada."""
+def executar_limpeza_lote(doc, ids, ids_aprovados=None, executores=None):
+    """Remove os IDs fornecidos em Transaction única com SubTransaction isolada.
+
+    ``ids`` são os alvos primários; ``ids_aprovados`` é o conjunto completo
+    aprovado na prévia (primários + dependentes previstos). Se a exclusão de
+    um item atingir qualquer ID fora desse conjunto, o item é revertido.
+    Sem ``ids_aprovados``, só os próprios ``ids`` são aceitos.
+    """
     execs = executores if isinstance(executores, dict) else {}
-    res = {"removidos": 0, "erros": []}
+    res = {"removidos": 0, "erros": [], "ids_removidos": []}
     if not ids:
         return res
 
-    aprovados = set(ids)
+    aprovados = set(ids_aprovados) if ids_aprovados else set()
+    aprovados.update(ids)
     removidos = set()
     t = Transaction(doc, u"AutoBIM - Limpeza Rápida do Modelo")
     if t.Start() != TransactionStatus.Started:
@@ -383,6 +518,7 @@ def executar_limpeza_lote(doc, ids, executores=None):
         if t.Commit() != TransactionStatus.Committed:
             raise RuntimeError(u"A limpeza não foi confirmada pelo Revit.")
         res["removidos"] = len(removidos)
+        res["ids_removidos"] = sorted(removidos)
     except Exception:
         try:
             if t.HasStarted():
@@ -526,7 +662,8 @@ class DiagnosticoModeloWindow(object):
         self._view = view
         self._achados = []
         self._checks_cat = {}
-        self._plano_atual = {"itens": [], "ids": [], "bloqueados": 0}
+        self._plano_atual = {"itens": [], "ids": [], "ids_aprovados": [],
+                             "total_dependentes": 0, "bloqueados": 0}
 
         xaml = XAML_DIAGNOSTICO_MODELO
         try:
@@ -618,7 +755,11 @@ class DiagnosticoModeloWindow(object):
                 tb_n.FontSize = 11.5
                 tb_n.Foreground = _brush("#0F172A")
                 tb_d = TextBlock()
-                tb_d.Text = u"{0} · {1}".format(ROTULOS_CATEGORIA[it["categoria"]], it["detalhe"])
+                qtd_dep = len(it.get("dependentes") or [])
+                detalhe = u"{0} · {1}".format(ROTULOS_CATEGORIA[it["categoria"]], it["detalhe"])
+                if qtd_dep:
+                    detalhe += u" · +{0} dependente(s) removido(s) junto".format(qtd_dep)
+                tb_d.Text = detalhe
                 tb_d.FontSize = 10.5
                 tb_d.Foreground = _brush("#64748B")
                 sp.Children.Add(tb_n)
@@ -629,7 +770,8 @@ class DiagnosticoModeloWindow(object):
         n = len(self._plano_atual["ids"])
         self._btn_sel.IsEnabled = n > 0
         self._btn_limpar.IsEnabled = n > 0 and forms is not None
-        self._tx_rodape.Text = u"{0} item(ns) selecionado(s) para revisão/limpeza.".format(n)
+        total_dep = int(self._plano_atual.get("total_dependentes") or 0)
+        self._tx_rodape.Text = u"{0} item(ns) + {1} dependente(s) para revisão/limpeza.".format(n, total_dep)
 
     def _on_selecionar(self, sender, args):
         n = selecionar_achados_no_revit(self._uidoc, self._plano_atual["ids"])
@@ -640,8 +782,12 @@ class DiagnosticoModeloWindow(object):
         ids = tuple(self._plano_atual["ids"])
         if not ids or forms is None:
             return
+        ids_aprovados = tuple(self._plano_atual.get("ids_aprovados") or ids)
+        total_dep = int(self._plano_atual.get("total_dependentes") or 0)
         ok = forms.alert(
-            u"Excluir os {0} elemento(s) da prévia?\nVocê pode desfazer a limpeza com Ctrl+Z.".format(len(ids)),
+            u"Excluir os {0} elemento(s) da prévia, mais {1} dependente(s) "
+            u"que o Revit remove junto?\nVocê pode desfazer a limpeza com Ctrl+Z.".format(
+                len(ids), total_dep),
             title=u"Confirmar Limpeza",
             yes=True,
             no=True,
@@ -650,7 +796,7 @@ class DiagnosticoModeloWindow(object):
         if not ok:
             return
         try:
-            res = executar_limpeza_lote(self._doc, ids)
+            res = executar_limpeza_lote(self._doc, ids, ids_aprovados=ids_aprovados)
         except Exception as ex:
             forms.alert(unicode(ex), title=u"Diagnóstico do Modelo", warn_icon=True)
             return

@@ -165,6 +165,7 @@ class TestRoutesAndMcp(unittest.TestCase):
     def test_arquivos_ironpython_sem_bom_fstring_ou_marcas(self):
         alvos = [
             os.path.join(LIB_DIR, "Snippets", "_routes_api.py"),
+            os.path.join(LIB_DIR, "Snippets", "_acoes_mcp.py"),
             os.path.join(ROOT_DIR, "startup.py"),
         ]
         for caminho in alvos:
@@ -209,8 +210,20 @@ class TestRoutesAndMcp(unittest.TestCase):
             "/autobim/biblioteca/carregar",
             "/autobim/produtividade/afastar-bolhas",
             "/autobim/auditoria/resetar-graficos",
+            "/autobim/diagnostico",
+            "/autobim/acabamentos/ambientes",
+            "/autobim/rampas/calcular",
+            "/autobim/revestimentos/cortes-previa",
+            "/autobim/acoes/previa",
+            "/autobim/acoes/executar",
         ):
             self.assertIn(esperado, paths)
+        ids_acoes = [a["id"] for a in cat["acoes_seguras"]]
+        self.assertEqual(
+            ids_acoes,
+            ["limpeza_diagnostico", "cortes_revestimento", "vinculo_sinapi",
+             "resetar_graficos", "criar_material"],
+        )
 
     def test_obter_biblioteca_com_filtros(self):
         fd, tmp_path = tempfile.mkstemp(suffix=".json")
@@ -294,7 +307,16 @@ class TestRoutesAndMcp(unittest.TestCase):
         self.assertEqual(res_rec["materiais"][0]["material_id"], 101)
         self.assertEqual(res_rec["materiais"][0]["nome"], "Porcelanato Cinza")
 
-        err_sem_doc = _routes_api.criar_material_via_rota(None, {"nome_material": "Teste"})
+        recusa = _routes_api.criar_material_via_rota(
+            _FakeDoc("Mat.rvt"), {"nome_material": "Teste"}, mat_mod=fake_mat_mod
+        )
+        self.assertFalse(recusa["ok"])
+        self.assertEqual(recusa["codigo"], "previa_obrigatoria")
+        fake_mat_mod.criar_ou_atualizar_material_completo.assert_not_called()
+
+        err_sem_doc = _routes_api.criar_material_via_rota(
+            None, {"nome_material": "Teste"}, _confirmado=True
+        )
         self.assertFalse(err_sem_doc["ok"])
 
         fake_mat_mod.criar_ou_atualizar_material_completo.return_value = {
@@ -309,6 +331,7 @@ class TestRoutesAndMcp(unittest.TestCase):
             _FakeDoc("Mat.rvt"),
             {"nome_material": "AutoBIM - Teste", "cor_hex": "#CCCCCC"},
             mat_mod=fake_mat_mod,
+            _confirmado=True,
         )
         self.assertTrue(res_cria["ok"])
         self.assertEqual(res_cria["material"]["material_id"], 202)
@@ -372,7 +395,11 @@ class TestRoutesAndMcp(unittest.TestCase):
 
         fake_audit = mock.Mock()
         fake_audit._resetar_overrides_vista.return_value = 17
-        res_reset = _routes_api.resetar_graficos_via_rota(doc, audit_mod=fake_audit)
+        recusa_reset = _routes_api.resetar_graficos_via_rota(doc, audit_mod=fake_audit)
+        self.assertFalse(recusa_reset["ok"])
+        self.assertEqual(recusa_reset["codigo"], "previa_obrigatoria")
+        fake_audit._resetar_overrides_vista.assert_not_called()
+        res_reset = _routes_api.resetar_graficos_via_rota(doc, audit_mod=fake_audit, _confirmado=True)
         self.assertTrue(res_reset["ok"])
         self.assertEqual(res_reset["view"], "Corte 01")
         self.assertEqual(res_reset["elementos_resetados"], 17)
@@ -398,8 +425,10 @@ class TestRoutesAndMcp(unittest.TestCase):
             "/acabamentos/ambientes": ["GET"],
             "/rampas/calcular": ["GET"],
             "/revestimentos/cortes-previa": ["GET"],
+            "/acoes/previa": ["POST"],
+            "/acoes/executar": ["POST"],
         }
-        self.assertEqual(len(api.routes), 15)
+        self.assertEqual(len(api.routes), 17)
         for rota, metodos in esperadas.items():
             self.assertIn(rota, api.routes)
             self.assertEqual(api.methods[rota], metodos)
@@ -454,7 +483,7 @@ class TestRoutesAndMcp(unittest.TestCase):
             self.assertIn("hint", err)
             self.assertIn("48884", err["hint"])
 
-        self.assertEqual(len(autobim_mcp_server.REGISTERED_TOOLS), 15)
+        self.assertEqual(len(autobim_mcp_server.REGISTERED_TOOLS), 17)
 
     def test_novas_rotas_consulta_v120(self):
         fake_diag = mock.Mock()

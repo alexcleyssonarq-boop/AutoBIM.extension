@@ -167,7 +167,7 @@ def obter_catalogo_ferramentas():
             {
                 "method": "POST",
                 "path": "/autobim/materiais/criar",
-                "description": u"Cria ou atualiza um material PBR + hachura .pat no documento ativo.",
+                "description": u"Recusa sem previa: use POST /autobim/acoes/previa com acao criar_material e execute com o token aprovado.",
             },
             {
                 "method": "POST",
@@ -187,7 +187,7 @@ def obter_catalogo_ferramentas():
             {
                 "method": "POST",
                 "path": "/autobim/auditoria/resetar-graficos",
-                "description": u"Limpa todos os overrides graficos por elemento na vista ativa.",
+                "description": u"Recusa sem previa: use POST /autobim/acoes/previa com acao resetar_graficos e execute com o token aprovado.",
             },
             {
                 "method": "GET",
@@ -212,7 +212,18 @@ def obter_catalogo_ferramentas():
                 "query_params": ["max_esp_cm", "tol_dist_cm"],
                 "description": u"Previa de pares parede hospedeira x revestimento/gesso pendentes de uniao ou corte.",
             },
+            {
+                "method": "POST",
+                "path": "/autobim/acoes/previa",
+                "description": u"Planeja uma acao de escrita sem alterar o modelo e devolve token de confirmacao de uso unico (TTL 5 min).",
+            },
+            {
+                "method": "POST",
+                "path": "/autobim/acoes/executar",
+                "description": u"Executa uma previa aprovada pelo usuario, revalidando token, documento e estado do modelo.",
+            },
         ],
+        "acoes_seguras": _catalogo_acoes_seguras(),
         "capabilities": [
             {"id": "esquadrias", "status": "ativo", "description": u"Consulta de modelos de portas e janelas parametricas."},
             {"id": "materiais", "status": "ativo", "description": u"Consulta de receitas e criacao de materiais PBR e hachuras .pat."},
@@ -222,6 +233,7 @@ def obter_catalogo_ferramentas():
             {"id": "auditoria", "status": "ativo", "description": u"Diagnostico do modelo e reset de overrides graficos da vista ativa."},
             {"id": "acabamentos", "status": "ativo", "description": u"Inspecao de receitas de acabamentos e previa de cortes de revestimento."},
             {"id": "rampas", "status": "ativo", "description": u"Calculadora e verificacao NBR 9050:2020 para rampas."},
+            {"id": "acoes_seguras", "status": "ativo", "description": u"Acoes de escrita com previa, confirmacao explicita e revalidacao de estado (AutoBIM + IA)."},
         ],
     }
 
@@ -354,8 +366,14 @@ def _serializar_arquivos_dict(val):
     return {}
 
 
-def criar_material_via_rota(doc, payload, mat_mod=None):
-    """Cria ou atualiza um material PBR + hachura .pat via motor _materiais_gen."""
+def criar_material_via_rota(doc, payload, mat_mod=None, _confirmado=False):
+    """Cria ou atualiza um material PBR + hachura .pat via motor _materiais_gen.
+
+    Sem _confirmado (fluxo de previa aprovada), recusa: escrita direta nao e
+    mais aceita nesta rota (AutoBIM + IA).
+    """
+    if not _confirmado:
+        return _recusa_sem_previa("criar_material")
     if doc is None:
         return {"ok": False, "error": u"Nenhum documento ativo no Revit."}
     if not isinstance(payload, dict):
@@ -531,8 +549,14 @@ def afastar_bolhas_via_rota(doc, payload=None, view=None, prod_mod=None, db_mod=
         return {"ok": False, "error": _texto(exc)}
 
 
-def resetar_graficos_via_rota(doc, view=None, audit_mod=None, db_mod=None):
-    """Limpa todos os overrides graficos por elemento na vista ativa."""
+def resetar_graficos_via_rota(doc, view=None, audit_mod=None, db_mod=None, _confirmado=False):
+    """Limpa todos os overrides graficos por elemento na vista ativa.
+
+    Sem _confirmado (fluxo de previa aprovada), recusa: escrita direta nao e
+    mais aceita nesta rota (AutoBIM + IA).
+    """
+    if not _confirmado:
+        return _recusa_sem_previa("resetar_graficos")
     if doc is None:
         return {"ok": False, "error": u"Nenhum documento ativo no Revit."}
 
@@ -795,6 +819,60 @@ def obter_previa_cortes_revestimento(doc=None, max_esp_cm=6.0, tol_dist_cm=3.0, 
     }
 
 
+
+def _catalogo_acoes_seguras():
+    mod = _importar_snippet("_acoes_mcp")
+    if mod is None:
+        return []
+    return mod.catalogo_acoes()
+
+
+def _motores_acoes():
+    return {
+        "executar_criar_material": lambda doc, payload: criar_material_via_rota(doc, payload, _confirmado=True),
+    }
+
+
+def previa_acao_via_rota(doc, payload, acoes_mod=None, motores=None):
+    """Gera previa de uma acao de escrita (sem alterar o modelo)."""
+    if not isinstance(payload, dict):
+        return {"ok": False, "error": u"Payload JSON invalido."}
+    mod = acoes_mod if acoes_mod is not None else _importar_snippet("_acoes_mcp")
+    if mod is None:
+        return {"ok": False, "error": u"Modulo _acoes_mcp indisponivel."}
+    return mod.criar_previa(
+        doc,
+        payload.get("acao"),
+        payload.get("parametros") if isinstance(payload.get("parametros"), dict) else {},
+        motores=motores if motores is not None else _motores_acoes(),
+    )
+
+
+def executar_acao_via_rota(doc, payload, acoes_mod=None, motores=None):
+    """Executa uma previa aprovada pelo usuario (token de uso unico)."""
+    if not isinstance(payload, dict):
+        return {"ok": False, "error": u"Payload JSON invalido."}
+    mod = acoes_mod if acoes_mod is not None else _importar_snippet("_acoes_mcp")
+    if mod is None:
+        return {"ok": False, "error": u"Modulo _acoes_mcp indisponivel."}
+    return mod.executar_previa(
+        doc,
+        payload.get("previa_id"),
+        confirmar=bool(payload.get("confirmar")),
+        motores=motores if motores is not None else _motores_acoes(),
+    )
+
+
+def _recusa_sem_previa(acao):
+    return {
+        "ok": False,
+        "codigo": "previa_obrigatoria",
+        "acao": acao,
+        "error": u"Escrita direta recusada. Gere a previa com autobim_acao_previa, "
+                 u"mostre ao usuario e, com a aprovacao dele, execute com autobim_acao_executar.",
+    }
+
+
 def registrar_rotas(routes_mod=None, revit_mod=None):
     """Registra as rotas experimentais do AutoBIM no servidor pyRevit Routes.
 
@@ -896,5 +974,17 @@ def registrar_rotas(routes_mod=None, revit_mod=None):
         return routes_mod.make_response(data=obter_previa_cortes_revestimento(
             active_doc, max_esp_cm=max_esp, tol_dist_cm=tol_dist
         ))
+
+    @api.route("/acoes/previa", methods=["POST"])
+    def handle_acoes_previa(doc=None, request=None):
+        active_doc = _resolver_doc(doc, revit_mod)
+        payload = _extrair_payload_json(request)
+        return routes_mod.make_response(data=previa_acao_via_rota(active_doc, payload))
+
+    @api.route("/acoes/executar", methods=["POST"])
+    def handle_acoes_executar(doc=None, request=None):
+        active_doc = _resolver_doc(doc, revit_mod)
+        payload = _extrair_payload_json(request)
+        return routes_mod.make_response(data=executar_acao_via_rota(active_doc, payload))
 
     return api

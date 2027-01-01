@@ -84,6 +84,60 @@ class TestDiagnosticoModelo(unittest.TestCase):
         self.assertIn("99", res["erros"][0])
         self.assertIn("sub_rollback", doc.eventos)
 
+    def test_planejar_limpeza_inclui_dependentes_no_conjunto_aprovado(self):
+        # Excluir uma vista apaga os dependentes dela junto: eles entram na
+        # previa de forma explicita, fora dos alvos primarios.
+        achados = [{
+            "id": 4, "categoria": dm.CAT_VISTAS_SOLTAS, "nome": u"Vista solta",
+            "eh_vista_ativa": False,
+            "dependentes": [
+                {"id": 41, "nome": u"Cota", "categoria": u"Cotas"},
+                {"id": 42, "nome": u"Texto", "categoria": u"Notas de texto"},
+            ],
+        }]
+        plano = dm.planejar_limpeza(achados, dm.CATEGORIAS)
+        self.assertEqual(plano["ids"], [4])
+        self.assertEqual(plano["ids_aprovados"], [4, 41, 42])
+        self.assertEqual(plano["total_dependentes"], 2)
+        self.assertEqual(plano["dependentes"][0]["pai_id"], 4)
+        self.assertEqual(plano["dependentes"][0]["papel"], "dependente")
+        self.assertEqual(plano["bloqueados"], 0)
+
+    def test_planejar_limpeza_bloqueia_cascata_na_vista_ativa(self):
+        achados = [
+            {"id": 9, "categoria": dm.CAT_VISTAS_SOLTAS, "nome": u"Ativa",
+             "eh_vista_ativa": True, "dependentes": []},
+            {"id": 4, "categoria": dm.CAT_VISTAS_SOLTAS, "nome": u"Pai da ativa",
+             "eh_vista_ativa": False,
+             "dependentes": [{"id": 9, "nome": u"Ativa", "categoria": u"Vistas"}]},
+        ]
+        plano = dm.planejar_limpeza(achados, dm.CATEGORIAS)
+        self.assertEqual(plano["ids"], [])
+        self.assertEqual(plano["bloqueados"], 2)
+
+    def test_executar_limpeza_aceita_dependentes_aprovados(self):
+        doc = FakeDoc()
+        with patch.object(dm, "Transaction", FakeTx), patch.object(dm, "SubTransaction", FakeSubTx):
+            res = dm.executar_limpeza_lote(
+                doc, [4], ids_aprovados=[4, 41, 42],
+                executores={"deletar": lambda d, eid: [eid, 41, 42]})
+        self.assertEqual(res["erros"], [])
+        self.assertEqual(res["removidos"], 3)
+        self.assertEqual(res["ids_removidos"], [4, 41, 42])
+        self.assertIn("sub_commit", doc.eventos)
+
+    def test_executar_limpeza_reverte_id_extra_fora_do_aprovado(self):
+        # Mesmo com dependentes aprovados, ID fora do conjunto reverte o item.
+        doc = FakeDoc()
+        with patch.object(dm, "Transaction", FakeTx), patch.object(dm, "SubTransaction", FakeSubTx):
+            res = dm.executar_limpeza_lote(
+                doc, [4], ids_aprovados=[4, 41],
+                executores={"deletar": lambda d, eid: [eid, 41, 99]})
+        self.assertEqual(res["removidos"], 0)
+        self.assertEqual(res["ids_removidos"], [])
+        self.assertIn("99", res["erros"][0])
+        self.assertIn("sub_rollback", doc.eventos)
+
     def test_limpeza_so_executa_apos_confirmacao(self):
         janela = dm.DiagnosticoModeloWindow.__new__(dm.DiagnosticoModeloWindow)
         janela._plano_atual = {"ids": [10]}

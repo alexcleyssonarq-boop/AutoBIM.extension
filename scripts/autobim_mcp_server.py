@@ -29,6 +29,8 @@ REGISTERED_TOOLS = (
     "autobim_acabamentos_ambientes",
     "autobim_calcular_rampa",
     "autobim_previa_cortes_revestimento",
+    "autobim_acao_previa",
+    "autobim_acao_executar",
 )
 
 
@@ -156,7 +158,11 @@ def criar_servidor():
         efeito_parede="liso",
         acabamento="Acetinado",
     ):
-        """Cria ou atualiza um material PBR com hachura .pat no documento ativo do Revit."""
+        """Gera a PREVIA de criar/atualizar material PBR (nao escreve no modelo).
+
+        Mostre a previa ao usuario e, com a aprovacao dele, execute com
+        autobim_acao_executar(previa_id). Escrita direta e recusada.
+        """
         payload = {
             "nome_material": nome_material,
             "padrao": padrao,
@@ -169,7 +175,7 @@ def criar_servidor():
             "efeito_parede": efeito_parede,
             "acabamento": acabamento,
         }
-        return enviar_rota("/materiais/criar", payload=payload)
+        return enviar_rota("/acoes/previa", payload={"acao": "criar_material", "parametros": payload})
 
     @mcp.tool()
     def autobim_biblioteca_escanear():
@@ -194,8 +200,12 @@ def criar_servidor():
 
     @mcp.tool()
     def autobim_resetar_graficos():
-        """Limpa todos os overrides graficos por elemento na vista ativa."""
-        return enviar_rota("/auditoria/resetar-graficos", payload={})
+        """Gera a PREVIA de limpar overrides graficos da vista ativa (nao escreve).
+
+        Mostre a previa ao usuario e, com a aprovacao dele, execute com
+        autobim_acao_executar(previa_id). Escrita direta e recusada.
+        """
+        return enviar_rota("/acoes/previa", payload={"acao": "resetar_graficos", "parametros": {}})
 
     @mcp.tool()
     def autobim_diagnostico_modelo():
@@ -240,6 +250,34 @@ def criar_servidor():
         return consultar_rota(
             "/revestimentos/cortes-previa",
             params={"max_esp_cm": max_esp_cm, "tol_dist_cm": tol_dist_cm},
+        )
+
+    @mcp.tool()
+    def autobim_acao_previa(acao, parametros=None):
+        """Planeja uma acao de escrita SEM alterar o modelo e devolve a previa.
+
+        Acoes: limpeza_diagnostico, cortes_revestimento, vinculo_sinapi,
+        resetar_graficos, criar_material (detalhes e parametros no
+        autobim_catalog, campo acoes_seguras). A previa traz itens afetados
+        (antes -> depois) e um previa_id de uso unico que expira em 5 min.
+        Mostre a previa ao usuario; so execute apos a aprovacao explicita dele.
+        """
+        return enviar_rota(
+            "/acoes/previa",
+            payload={"acao": acao, "parametros": parametros or {}},
+        )
+
+    @mcp.tool()
+    def autobim_acao_executar(previa_id):
+        """Executa uma previa APROVADA pelo usuario (token de uso unico).
+
+        So chame depois de mostrar a previa e receber aprovacao explicita.
+        O AutoBIM revalida token, documento e estado do modelo; se algo
+        mudou desde a previa, recusa e exige nova previa.
+        """
+        return enviar_rota(
+            "/acoes/executar",
+            payload={"previa_id": previa_id, "confirmar": True},
         )
 
     return mcp

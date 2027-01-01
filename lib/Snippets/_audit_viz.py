@@ -237,6 +237,59 @@ def _criar_ogs_cor(rgb, solid_id, transparencia=0, halftone=False):
     return ogs
 
 
+def _override_ativo(ogs):
+    """True se o OverrideGraphicSettings difere do padrao (sem override)."""
+    if ogs is None:
+        return False
+    for attr in (
+        "ProjectionLineColor", "CutLineColor",
+        "SurfaceForegroundPatternColor", "SurfaceBackgroundPatternColor",
+        "CutForegroundPatternColor", "CutBackgroundPatternColor",
+    ):
+        cor = getattr(ogs, attr, None)
+        if cor is not None and getattr(cor, "IsValid", False):
+            return True
+    for attr in (
+        "ProjectionLinePatternId", "CutLinePatternId",
+        "SurfaceForegroundPatternId", "SurfaceBackgroundPatternId",
+        "CutForegroundPatternId", "CutBackgroundPatternId",
+    ):
+        pid = getattr(ogs, attr, None)
+        if pid is not None and _eid_int(pid) > 0:
+            return True
+    for attr in ("ProjectionLineWeight", "CutLineWeight"):
+        peso = getattr(ogs, attr, -1)
+        try:
+            if int(peso) >= 0:
+                return True
+        except Exception:
+            pass
+    try:
+        if int(getattr(ogs, "SurfaceTransparency", 0) or 0) != 0:
+            return True
+    except Exception:
+        pass
+    if bool(getattr(ogs, "Halftone", False)):
+        return True
+    detalhe = getattr(ogs, "DetailLevel", None)
+    if detalhe is not None and unicode(detalhe) not in (u"Undefined", u""):
+        return True
+    return False
+
+
+def elementos_com_override_vista(documento, vista):
+    """IDs dos elementos da vista com override grafico ativo (somente leitura)."""
+    els = FilteredElementCollector(documento, vista.Id).WhereElementIsNotElementType().ToElements()
+    ids = []
+    for el in els:
+        try:
+            if _override_ativo(vista.GetElementOverrides(el.Id)):
+                ids.append(_eid_int(el.Id))
+        except Exception:
+            pass
+    return ids
+
+
 def _resetar_overrides_vista(documento, vista):
     """Limpa todos os overrides graficos por elemento na vista ativa."""
     els = FilteredElementCollector(documento, vista.Id).WhereElementIsNotElementType().ToElements()
