@@ -16,6 +16,7 @@ import tempfile
 import zlib
 
 from Snippets import _ui_theme as tema
+from Snippets._ui_guia import GuiaPassos
 
 try:
     unicode
@@ -3247,6 +3248,49 @@ def _texto_partes(total):
     return u"1 parte" if total == 1 else u"{} partes".format(total)
 
 
+PASSOS_CONVERSOR = (
+    ("guia_arquivo", "btn_lote", u"Escolha o modelo 3D",
+     u"Arraste um arquivo SKP, OBJ, STL, 3DM ou GLB para a janela ou clique em Escolher arquivo. "
+     u"Para converter várias peças, use Converter uma pasta inteira."),
+    ("guia_produto", "cb_categoria", u"Identifique a peça",
+     u"Escolha ou digite o tipo de produto. Fabricante, modelo e descrição ajudam a compor o nome da família. "
+     u"Confira a categoria sugerida ou escolha outra na lista."),
+    ("guia_escala", "guia_medida", u"Acerte o tamanho da peça",
+     u"Selecione altura, largura ou profundidade, informe a medida real e escolha a unidade. "
+     u"O Conversor calcula a escala. Se preferir, ajuste a porcentagem diretamente."),
+    ("guia_destino", "tb_nome_fam", u"Defina o destino",
+     u"Confira o nome do arquivo RFA e a pasta. Você pode carregar a família no projeto, "
+     u"guardá-la no catálogo ou marcar as duas opções."),
+    ("guia_insercao", None, u"Escolha onde inserir",
+     u"Use Livre para peças soltas ou escolha uma superfície de apoio. "
+     u"Para cubas e outras peças embutidas, confira a opção de recorte disponível para o apoio escolhido."),
+    ("guia_geometria", None, u"Revise a geometria",
+     u"Escolha o nível de detalhe da malha. Confira a representação em planta e, se necessário, "
+     u"configure o giro de portas ou os conectores hidráulicos."),
+    ("guia_previa", None, u"Confira a prévia",
+     u"Após carregar o arquivo, arraste para girar a peça e use a roda do mouse para aproximar. "
+     u"Clique em Ampliar para editar partes e materiais. A tela de ajustes tem seu próprio guia."),
+    ("btn_ok", None, u"Crie a família",
+     u"Depois de carregar a peça e revisar as medidas, clique em Criar família. "
+     u"Concluir fecha apenas este guia e mantém os dados preenchidos."),
+)
+
+PASSOS_AJUSTES = (
+    ("guia_vistas", "pnl_viewport_3d_adj", u"Examine a peça",
+     u"Alterne entre 3D, Planta e Frente. Use Enquadrar para voltar à visualização inicial."),
+    ("guia_giro", "lbl_adj_giro_status", u"Corrija a orientação",
+     u"Gire em torno de Z ou tombe a peça em X ou Y. Confira a posição na vista Frente e as medidas abaixo da prévia."),
+    ("guia_texturas", "btn_adj_tex_cores", u"Escolha o acabamento",
+     u"Mantenha as imagens do modelo ou use Só as cores para trabalhar sem os arquivos de textura."),
+    ("guia_partes", "pnl_partes", u"Edite as partes",
+     u"Agrupe por material ou por parte. Na lista abaixo, clique na cor para alterá-la. "
+     u"O olho oculta a parte na prévia e o × a remove da família."),
+    ("btn_voltar_dados", "btn_ok", u"Confira o resultado",
+     u"Volte aos dados para revisar o cadastro ou use Criar família quando estiver pronto. "
+     u"O arquivo 3D original permanece intacto."),
+)
+
+
 ICONE_CONVERSOR = os.path.join(
     EXT_ROOT, "AutoBIM.tab", u"Criação e Biblioteca.panel",
     "ConversaoBlocos.pulldown", "ConversorBlocos.pushbutton", "icon.png",
@@ -3355,7 +3399,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                             <TextBlock Text="* Campos obrigatórios" Style="{StaticResource HintText}" Margin="0,0,0,10"/>
 
                             <!-- Arquivo ou link * -->
-                            <Grid Margin="0,0,0,6">
+                            <Grid x:Name="guia_arquivo" Margin="0,0,0,6">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="120"/>
                                     <ColumnDefinition Width="*"/>
@@ -3390,7 +3434,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                             <Border Height="1" Background="#F1F5F9" Margin="0,0,0,10"/>
 
                             <!-- Tipo do produto * -->
-                            <Grid Margin="0,0,0,4">
+                            <Grid x:Name="guia_produto" Margin="0,0,0,4">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="120"/>
                                     <ColumnDefinition Width="*"/>
@@ -3441,7 +3485,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                             </Grid>
 
                             <!-- Escala * e Unidade -->
-                            <Grid Margin="0,0,0,4">
+                            <Grid x:Name="guia_escala" Margin="0,0,0,4">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="120"/>
                                     <ColumnDefinition Width="82"/>
@@ -3456,7 +3500,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                             <TextBlock Text="Informe a medida real para calcular a escala automaticamente." Style="{StaticResource HintText}" Margin="120,0,0,10"/>
 
                             <!-- Medida real -->
-                            <Grid Margin="0,0,0,6">
+                            <Grid x:Name="guia_medida" Margin="0,0,0,6">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="120"/>
                                     <ColumnDefinition Width="*"/>
@@ -3481,7 +3525,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                             <Border Height="1" Background="#F1F5F9" Margin="0,0,0,10"/>
 
                             <!-- Pasta do catalogo * -->
-                            <Grid Margin="0,0,0,6">
+                            <Grid x:Name="guia_destino" Margin="0,0,0,6">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="120"/>
                                     <ColumnDefinition Width="*"/>
@@ -3511,7 +3555,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                     </Border>
 
                     <!-- Card 2: INSERCAO -->
-                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="18,16" Margin="0,0,0,10">
+                    <Border x:Name="guia_insercao" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="18,16" Margin="0,0,0,10">
                         <StackPanel>
                             <TextBlock Text="INSERÇÃO" Style="{StaticResource SecTitle}" Margin="0,0,0,8"/>
                             <Grid Margin="0,0,0,4">
@@ -3548,7 +3592,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                     </Border>
 
                     <!-- Card 3: GEOMETRIA (OPCIONAL) -->
-                    <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="18,16" Margin="0,0,0,4">
+                    <Border x:Name="guia_geometria" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="18,16" Margin="0,0,0,4">
                         <StackPanel>
                             <TextBlock Text="GEOMETRIA (OPCIONAL)" Style="{StaticResource SecTitle}" Margin="0,0,0,8"/>
                             <Grid Margin="0,0,0,8">
@@ -3596,7 +3640,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                 <StackPanel>
 
                     <!-- Area de Previa Clicavel -->
-                    <Border Background="#EEF2F6" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Height="282" ClipToBounds="True" Margin="0,0,0,10">
+                    <Border x:Name="guia_previa" Background="#EEF2F6" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Height="282" ClipToBounds="True" Margin="0,0,0,10">
                         <Grid>
                             <StackPanel x:Name="pnl_sem_arquivo" VerticalAlignment="Center" HorizontalAlignment="Center">
                                 <Path Data="M24,2 L45,13 45,36 24,47 3,36 3,13 Z M3,13 L24,24 45,13 M24,24 V47"
@@ -3720,7 +3764,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
 
                 <TextBlock Grid.Row="0" Text="VISTA DA PEÇA" Style="{StaticResource SecTitle}" Margin="0,0,0,6"/>
 
-                <Grid Grid.Row="1" Margin="0,0,0,8">
+                <Grid Grid.Row="1" x:Name="guia_vistas" Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
@@ -3768,7 +3812,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
             <Border Grid.Column="2" Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14">
             <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
                 <StackPanel>
-                    <TextBlock Text="GIRO" Style="{StaticResource SecTitle}" Margin="0,0,0,6"/>
+                    <TextBlock x:Name="guia_giro" Text="GIRO" Style="{StaticResource SecTitle}" Margin="0,0,0,6"/>
                     <WrapPanel Margin="0,0,0,4">
                         <Button x:Name="btn_adj_alinhar" Content="✓ Alinhar aos eixos" Style="{StaticResource PillBtn}"/>
                         <Button x:Name="btn_adj_rot_z90" Content="Girar Z 90°" Style="{StaticResource PillBtn}"/>
@@ -3777,7 +3821,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                     </WrapPanel>
                     <TextBlock x:Name="lbl_adj_giro_status" Text="Alinhada aos eixos." Style="{StaticResource HintText}" Margin="0,0,0,14"/>
 
-                    <TextBlock Text="TEXTURAS" Style="{StaticResource SecTitle}" Margin="0,0,0,6"/>
+                    <TextBlock x:Name="guia_texturas" Text="TEXTURAS" Style="{StaticResource SecTitle}" Margin="0,0,0,6"/>
                     <WrapPanel Margin="0,0,0,4">
                         <Button x:Name="btn_adj_tex_manter" Content="Manter as texturas" Style="{StaticResource PillBtn}"/>
                         <Button x:Name="btn_adj_tex_cores" Content="Só as cores" Style="{StaticResource PillBtn}"/>
@@ -3790,7 +3834,7 @@ XAML_CONVERSOR_BLOCOS = u"""<Window xmlns="http://schemas.microsoft.com/winfx/20
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="PARTES" Style="{StaticResource SecTitle}" Margin="0"/>
+                        <TextBlock x:Name="guia_partes" Grid.Column="0" Text="PARTES" Style="{StaticResource SecTitle}" Margin="0"/>
                         <TextBlock x:Name="lbl_adj_qtd_partes" Grid.Column="1" Text="0" FontSize="11" Foreground="#64748B" VerticalAlignment="Center"/>
                     </Grid>
 
@@ -3956,6 +4000,7 @@ class ConversorBlocosWindow(_BaseWPFWindowBlocos):
         self.brd_drop_zone.DragOver += self._on_drag_over
         self.brd_drop_zone.Drop += self._on_drop
 
+        self._guia = GuiaPassos(self)
         self.btn_como_usar.Click += self._on_como_usar
         self.btn_escolher_arquivo.Click += self._on_escolher_arquivo
         self.btn_lote.Click += self._on_converter_lote
@@ -4039,17 +4084,14 @@ class ConversorBlocosWindow(_BaseWPFWindowBlocos):
         self.btn_voltar_dados.Click += lambda s, e: self._alternar_tela_ajustar(False)
         self.btn_ok.Click += self._on_ok
 
-    def _on_como_usar(self, s, e):
-        if forms is None:
+    def handle_input_key(self, sender, args):
+        guia = getattr(self, "_guia", None)
+        if guia is not None and guia.tecla(args):
             return
-        forms.alert(
-            u"1. Arraste ou escolha um arquivo .SKP, .OBJ, .STL, .3DM ou .GLB.\n"
-            u"2. Informe Tipo do produto, Fabricante/Modelo e a Medida real para a escala automática.\n"
-            u"3. Clique na prévia (ou em 'Ajustar antes de criar') para abrir as vistas 3D, Planta e Frente, esconder/excluir partes e editar cores.\n"
-            u"4. Clique em 'Criar família' para gerar o .RFA com planta 2D limpa.",
-            title=u"Conversor de Blocos 3D - AutoBIM",
-            warn_icon=False,
-        )
+        forms.WPFWindow.handle_input_key(self, sender, args)
+
+    def _on_como_usar(self, s, e):
+        self._guia.abrir(PASSOS_AJUSTES if self._tela_ajustar_aberta else PASSOS_CONVERSOR)
 
     def _on_drag_over(self, s, e):
         try:

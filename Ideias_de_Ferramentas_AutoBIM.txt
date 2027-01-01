@@ -10,7 +10,7 @@ RESUMO ATUAL:
     ao vivo em WPF (_ui_theme.py / _viewport3d_wpf.py).
   - Suporte local a ruff, pyrevit-stubs-26, RevitLookup, langextract-bim
     e servidor MCP autobim-revit via pyRevit Routes.
-  - 244 de 244 testes automatizados de integracao aprovados.
+  - 246 de 246 testes automatizados de integracao aprovados.
 
 
 FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (70 ferramentas / 6 paineis):
@@ -359,6 +359,13 @@ REDESIGN DAS JANELAS — OPCAO C
       a rolagem, as vistas 3D, Planta e Frente e a janela no tamanho minimo.
       Nenhuma familia foi criada e o modelo ativo foi preservado.
     - 244 de 244 testes automatizados aprovados.
+
+[x] Guia interativo “Como usar” no Conversor de Blocos
+    - Oito passos na tela principal e cinco na tela de ajustes, com
+      realce, rolagem automatica e navegacao por botoes ou teclado.
+    - Validado no Revit 2021.2 e 2026.5.10, com OBJ temporario, janela
+      redimensionada e lista longa de partes. Modelo ativo preservado.
+    - 246 de 246 testes automatizados aprovados.
 
 [ ] Aplicar o tema ao Criador de Materiais.
 [ ] Aplicar o tema a Biblioteca AutoBIM e preservar o ajuste das miniaturas.

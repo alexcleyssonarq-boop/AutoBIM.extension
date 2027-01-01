@@ -69,6 +69,30 @@ class TestConversorBlocos(unittest.TestCase):
         cls.cb = cb
         cls.vp3d = vp3d
 
+    def test_guias_apontam_para_controles_das_duas_telas(self):
+        from Snippets import _ui_guia as guia
+        root = ET.fromstring(self.cb.XAML_CONVERSOR_BLOCOS.encode("utf-8"))
+        key = "{http://schemas.microsoft.com/winfx/2006/xaml}Name"
+        nomes = set(e.get(key) for e in root.iter())
+        for passos, total in ((self.cb.PASSOS_CONVERSOR, 8), (self.cb.PASSOS_AJUSTES, 5)):
+            self.assertEqual(len(passos), total)
+            for inicio, fim, titulo, texto in passos:
+                self.assertIn(inicio, nomes)
+                self.assertIn(fim or inicio, nomes)
+                self.assertTrue(titulo and texto)
+        camada = ET.fromstring(guia.XAML_GUIA.encode("utf-8"))
+        self.assertTrue({"fechar", "anterior", "proximo", "pular", "realce"}.issubset(
+            set(e.get(key) for e in camada.iter())))
+
+    def test_cartao_nao_cobre_o_realce_na_janela_minima(self):
+        from Snippets._ui_guia import posicao_cartao
+        for alvo in ((16, 86, 492, 341), (530, 75, 922, 358),
+                     (800, 597, 929, 640), (60, 510, 900, 590), (30, 20, 920, 120)):
+            x, y = posicao_cartao((944, 641), alvo, (338, 230))
+            self.assertTrue(0 <= x <= 606 and 0 <= y <= 411)
+            self.assertTrue(x >= alvo[2] or x + 338 <= alvo[0] or
+                            y >= alvo[3] or y + 230 <= alvo[1])
+
     def test_tema_conversor_opcao_c(self):
         self.assertTrue(os.path.isfile(self.cb.ICONE_CONVERSOR))
         root = ET.fromstring(self.cb.XAML_CONVERSOR_BLOCOS.encode("utf-8"))
