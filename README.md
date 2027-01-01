@@ -1,8 +1,8 @@
 # AutoBIM — Extensão pyRevit para Autodesk Revit
 
-Conjunto com **73 ferramentas automatizadas** divididas em 6 painéis no Revit (**2021 a 2027**), com tema visual unificado **AutoBIM** e prévias ao vivo nas janelas:
+Conjunto com **74 ferramentas automatizadas** divididas em 6 painéis no Revit (**2021 a 2027**), com tema visual unificado **AutoBIM** e prévias ao vivo nas janelas:
 
-- **AutoBIM (2)** — Sobre e Atualizações e **Perfil do Escritório** para exportar e importar preferências locais e presets de acabamento.
+- **AutoBIM (3)** — Sobre e Atualizações e **Perfil do Escritório** para exportar e importar preferências locais e presets de acabamento, além de **Buscar Comandos** com favoritos e recentes.
 - **Modelagem (27, em 7 itens na barra)**: **Clonar Acabamentos** com Presets Locais, **Pisos e Soleiras** (Sem Tratamento / Soleira / Contínuo + Soleiras e Peitoris), **Forros e Gesso** (Forros por Ambiente + **Planta de Forro Automática**, **Luminárias por Ambiente**, **Tabicas (Pé Solto)**, Cortineiros, Sancas e Rodameios), **Revestimento e Rodapé** (perfis paramétricos AutoBIM, famílias lineares do projeto com corte por vazio, corte esquemático ao vivo e **Cortar Revestimento e Gesso** em portas, janelas e nichos), **Paginação (Piso e Parede)** (hachura de modelo em pisos e em paredes planas com continuidade nas esquinas, nichos/aberturas e otimizador anti-filetes), **Estrutura de Cobertura** (Trama, Vidraça Inclinada, Tesouras, Pontaletes, Estrutura Metálica 3D/Vidraça, Treliças e Lista de Corte/Quantitativo com diagrama + prévia 3D e Tabela Revit/CSV) e **Ajustes e União** (Altura de Paredes em Lote + Unir Geometria).
 - **Criação e Biblioteca (10)**:
   - **Circulação e Proteções**: **Tipos de Escada** (cria/edita tipos e modela escadas retas, em L ou em U entre níveis), **Gerador de Rampas (NBR 9050:2020)** (Tabelas 4 e 5, traçados Reta/L/U, prévia em planta/corte e modelagem opcional de pisos inclinados com patamares) e **Guarda-Corpos e Corrimãos** (perfis, materiais e alturas, com travessas horizontais, montantes metálicos ou vidro modular).

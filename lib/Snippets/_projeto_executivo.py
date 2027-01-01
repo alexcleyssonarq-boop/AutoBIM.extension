@@ -13,7 +13,7 @@ ETAPAS = (
 
 XAML = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Modo Projeto Executivo"
- Width="740" Height="520" MinWidth="600" MinHeight="430" WindowStartupLocation="CenterScreen">
+ Width="760" Height="640" MinWidth="620" MinHeight="450" WindowStartupLocation="CenterScreen">
  <Window.Resources>""" + tema.XAML_RESOURCES_AUTOBIM + u"""</Window.Resources>
  <DockPanel Margin="16">
   <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
@@ -24,9 +24,9 @@ XAML = u"""<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentat
   </StackPanel>
   <ScrollViewer VerticalScrollBarVisibility="Auto">
    <StackPanel>
-    <TextBlock x:Name="titulo" FontSize="17" FontWeight="SemiBold"/>
-    <TextBlock x:Name="descricao" TextWrapping="Wrap" Margin="0,6,0,12"/>
-    <StackPanel x:Name="corpo"/>
+    <TextBlock x:Name="titulo" FontSize="20" FontWeight="SemiBold" Foreground="#0F172A"/>
+    <TextBlock x:Name="descricao" Foreground="#475569" TextWrapping="Wrap" Margin="0,6,0,12"/>
+    <StackPanel x:Name="corpo" TextElement.Foreground="#0F172A"/>
    </StackPanel>
   </ScrollViewer>
  </DockPanel>
@@ -82,7 +82,8 @@ def _rodar(modulo, comando):
 
 def executar():
     from System.Windows import Thickness
-    from System.Windows.Controls import Button, CheckBox, TextBlock
+    from System.Windows.Controls import Border, Button, CheckBox, StackPanel, TextBlock
+    from System.Windows import CornerRadius, FontWeights, TextWrapping
     from pyrevit import forms, revit
 
     if revit.uidoc is None or revit.doc.IsFamilyDocument:
@@ -90,14 +91,30 @@ def executar():
         return
 
     win, campos, acao = _janela(
-        u"Escolha as etapas", u"Marque o que deseja preparar. Os comandos abrem um por vez.", u"Iniciar fluxo")
+        u"Escolha as etapas", u"Marque as etapas que deseja preparar. Abra uma ferramenta por vez, revise o resultado e confira o andamento antes de abrir o exportador.", u"Iniciar fluxo")
     escolhas = []
     for etapa in ETAPAS:
         ck = CheckBox()
         ck.Content = etapa[0]
-        ck.Margin = Thickness(0, 0, 0, 8)
+        ck.FontWeight = FontWeights.SemiBold
         ck.IsChecked = True
-        campos["corpo"].Children.Add(ck)
+        detalhe = TextBlock()
+        detalhe.Text = etapa[1]
+        detalhe.TextWrapping = TextWrapping.Wrap
+        detalhe.Margin = Thickness(20, 3, 0, 0)
+        detalhe.Foreground = tema._pincel(u"#475569")
+        bloco = StackPanel()
+        bloco.Children.Add(ck)
+        bloco.Children.Add(detalhe)
+        cartao = Border()
+        cartao.Background = tema._pincel(u"#FFFFFF")
+        cartao.BorderBrush = tema._pincel(u"#E2E8F0")
+        cartao.BorderThickness = Thickness(1)
+        cartao.CornerRadius = CornerRadius(6)
+        cartao.Padding = Thickness(12, 7, 12, 7)
+        cartao.Margin = Thickness(0, 0, 0, 6)
+        cartao.Child = bloco
+        campos["corpo"].Children.Add(cartao)
         escolhas.append((etapa, ck))
 
     def atualizar(sender=None, args=None):

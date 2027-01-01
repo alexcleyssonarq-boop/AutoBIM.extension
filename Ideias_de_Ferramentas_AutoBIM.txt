@@ -511,9 +511,10 @@ CICLO POSTERIOR COM ESCOPO PROPRIO
       por bounding box, 328 testes aprovados). Topico baixado;
       pendencias menores zeradas.
 
-[ ] 5. Busca universal de comandos
+[x] 5. Busca universal de comandos
     - Pesquisar ferramentas por nome ou finalidade, favoritos e recentes.
-      Avaliar disponibilidade de atalho Ctrl+K no contexto do Revit.
+      Ctrl+K avaliado como opcao nativa nos Atalhos de Teclado (KS),
+      mediante verificacao de conflitos. Sem atribuicao automatica.
 
 [ ] 6. Gerador de Nichos Parametricos
     - Avaliar cortes, moldura, prateleiras e materiais com previa.

@@ -26,7 +26,7 @@ python -m py_compile "G:\Downloads\AutoBIM.extension\lib\Snippets\_materiais_gen
 python -m unittest discover -s "G:\Downloads\AutoBIM.extension\tests\integration" -p "test_*.py" -v
 ```
 
-**333 de 333 testes automatizados aprovados**, incluindo as regressões da auditoria de Limpeza, Memorial, Rampas, consultas MCP, corte por vazios e Paginação de Revestimento em Paredes. A validação prática da Fase 2 de Escadas e Guarda-Corpos no Revit 2021, 2023 e 2025 está concluída. Os 10 cenários passaram em cada versão. No Revit 2026.5, a validação inclui as janelas com as correções do SearchableCombo, esquadrias (`Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`), tipos de circulação, escadas `Reta`/`L`/`U`, importação de presets e aplicação à seleção.
+**335 de 335 testes automatizados aprovados**, incluindo as regressões da auditoria de Limpeza, Memorial, Rampas, consultas MCP, corte por vazios e Paginação de Revestimento em Paredes. A validação prática da Fase 2 de Escadas e Guarda-Corpos no Revit 2021, 2023 e 2025 está concluída. Os 10 cenários passaram em cada versão. No Revit 2026.5, a validação inclui as janelas com as correções do SearchableCombo, esquadrias (`Maxim-ar`, `Basculante`, `Giro 2F`, `Correr 2F`), tipos de circulação, escadas `Reta`/`L`/`U`, importação de presets e aplicação à seleção.
 
 As seis correções da auditoria passaram em projetos descartáveis no Revit 2021.2 e 2026.5.10 com IronPython 2.7.12. Foram verificados a proteção contra exclusão em cascata, o Memorial local com substituição confirmada, as três rotas parametrizadas com `Request` do pyRevit, o recorte com uma família de vazio real e quatro eixos alinhados em duas paredes. No Revit 2026, a modelagem criou 5, 5 e 9 pisos e patamares nos traçados reto, L e U, com topos a 160, 160 e 320 cm. A detecção de piso distinguiu um furo e mediu a cota local em um piso inclinado. No Revit 2021, foram verificadas as prévias de rampas e a indisponibilidade da modelagem por `Floor.Create`. O modelo ativo foi preservado.
 
@@ -159,7 +159,7 @@ Ferramentas locais configuradas (`.venv` CPython 3.14): `ruff` (`ruff.toml`), `p
 - Ao alterar rotas, rode `tests/integration/test_routes_mcp.py`. As 4 funções foram validadas no Revit 2026.5.10 (`Teste AutoBIM.rvt`, somente leitura no IronPython 2.7.12).
 
 ### Outros
-Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), auditoria/visualização (colorir, conflitos, modo fantasma, section box 3D), paredes, pisos por ambiente, forros e telhados. Painéis e pulldowns padronizados sem `&` (usando `e`). O repositório reúne **73 ferramentas** em 6 painéis (painel `Modelagem` consolidado em 7 itens).
+Cotas automáticas, documentação (folhas, quadro de áreas, prefeitura), auditoria/visualização (colorir, conflitos, modo fantasma, section box 3D), paredes, pisos por ambiente, forros e telhados. Painéis e pulldowns padronizados sem `&` (usando `e`). O repositório reúne **74 ferramentas** em 6 painéis (painel `Modelagem` consolidado em 7 itens).
 
 ## Roadmap acordado (v1.1.5 / v1.2.0)
 
@@ -244,8 +244,17 @@ Sempre que projetar, revisar ou polir interfaces (WPF/XAML, previews HTML/web, c
 
 ### Modo Projeto Executivo
 
+- O botão usa o ícone transparente de checklist para temas claro e escuro. A descrição da faixa lista as seis etapas e a revisão para exportação. A seleção inicial apresenta cada etapa com a descrição e segue o tema WPF compartilhado.
+
 - Em Documentação → Projeto Executivo, selecione as etapas e abra os comandos existentes individualmente. Marque cada etapa como revisada ou pule-a. A revisão final exige confirmação explícita para abrir o exportador de pranchas.
 - Validação no Revit 2021 e 2026 com projetos descartáveis e respostas automatizadas nos diálogos. As seis etapas geraram cotas de nível, tags em planta e corte, quadro, duas plantas por ambiente e uma prancha duplicada. A revisão bloqueou o exportador até a confirmação. DWG validado nas duas versões e PDF no Revit 2026, respeitando o nome configurado. 260 testes aprovados.
+
+### Buscar Comandos
+
+- Em **AutoBIM → Buscar Comandos**, filtre as ferramentas da faixa por nome, painel ou descrição. Use os filtros Todos, Favoritos e Recentes. A lista de recentes registra até 15 comandos encaminhados pela busca. Favoritos e recentes são locais, em %LOCALAPPDATA%\AutoBIM\busca_comandos.json.
+- O catálogo usa os IDs registrados pelo pyRevit. Abra o comando por PostCommand depois de fechar a janela e confirme a disponibilidade no contexto. Em consulta somente leitura, Revit 2021 e 2026 resolveram os IDs dos 73 comandos existentes. O Revit 2026 indicou que o Projeto Executivo podia ser aberto no contexto verificado.
+- Ctrl+K pode ser atribuído pela configuração de atalhos do Revit (KS), se estiver livre. O AutoBIM não registra o atalho automaticamente.
+- Favoritos/recentes gravam a chave do comando em representação ASCII (`~00xxxx` por caractere não ASCII): o encoder JSON do IronPython falhava com caminhos acentuados (ex.: `Documentação.panel`). Validação no Revit 2026.5 (cópia QA sem salvar): diálogo com 73 resultados em Todos, busca por nome, favoritar/remover/refavoritar o Projeto Executivo persistindo em `busca_comandos.json`, execução por PostCommand abrindo o Modo Projeto Executivo e registro em recentes. No Revit 2021 o catálogo foi resolvido em consulta; repetir o fluxo do diálogo após a correção ASCII fica como conferência rápida.
 
 ### Quantitativos e Orçamento
 
