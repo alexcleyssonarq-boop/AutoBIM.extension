@@ -7,6 +7,8 @@ __pycache__/
 # Ambiente local / editor / skills de agentes
 .agents/
 .vscode/
+.codegraph/
+.codex-attachments/
 
 # Logs e arquivos temporarios
 *.bak

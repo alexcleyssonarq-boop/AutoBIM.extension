@@ -516,8 +516,11 @@ CICLO POSTERIOR COM ESCOPO PROPRIO
       Ctrl+K avaliado como opcao nativa nos Atalhos de Teclado (KS),
       mediante verificacao de conflitos. Sem atribuicao automatica.
 
-[ ] 6. Gerador de Nichos Parametricos
-    - Avaliar cortes, moldura, prateleiras e materiais com previa.
+[x] 6. Gerador de Nichos Parametricos
+    - Concluido em Modelagem -> Revestimento e Rodape -> Gerador de Nichos.
+      Parametros de instancia, moldura, prateleiras, LED opcional, previa
+      2D/3D, integracao com Biblioteca AutoBIM e validacao no Revit 2021 e
+      2026 (342 testes aprovados).
 
 [ ] 7. Catalogo Online — versionamento de familias
     - Planejar versoes, sincronizacao e permissoes antes de distribuir
