@@ -53,7 +53,6 @@ from Autodesk.Revit.DB import (
     ReferenceArray,
     SaveAsOptions,
     Sketch,
-    SketchEditScope,
     SketchPlane,
     Solid,
     SpatialElementBoundaryLocation,
@@ -67,6 +66,10 @@ from Autodesk.Revit.DB import (
     WallType,
     XYZ,
 )
+try:
+    from Autodesk.Revit.DB import SketchEditScope
+except Exception:
+    SketchEditScope = None
 from Autodesk.Revit.DB.Architecture import Room
 from Autodesk.Revit.DB.Structure import StructuralType
 from Autodesk.Revit.UI.Selection import ISelectionFilter, ObjectType
@@ -2664,6 +2667,8 @@ def _recuar_arestas_forro_encostadas(doc, ceil, walls_data, recuo_ft, max_search
     Se o forro possuir bordas encostadas em paredes (folga < 1.5 mm), recua seletivamente apenas
     essas bordas no Sketch do Ceiling via SketchEditScope.
     """
+    if SketchEditScope is None:
+        return False
     sk_id = getattr(ceil, "SketchId", ElementId.InvalidElementId)
     if _eid_int(sk_id) <= 0 or recuo_ft <= 1e-4:
         return False
@@ -3174,6 +3179,8 @@ XAML_CORTINEIROS = uit.montar_janela_duas_colunas_xaml(
 
 def _modificar_sketch_forro_cortineiro(doc, ceil, p_a_xy, p_b_xy, inward_dir, depth_ft):
     """Recua a aresta do Sketch de `ceil` que contem p_a_xy..p_b_xy usando SketchEditScope."""
+    if SketchEditScope is None:
+        return False
     sk_id = getattr(ceil, "SketchId", ElementId.InvalidElementId)
     if _eid_int(sk_id) <= 0:
         return False
@@ -3904,6 +3911,8 @@ def _modificar_sketch_forro_sanca(doc, ceil, outer_pts, offset_in_ft):
     except Exception:
         return False
 
+    if SketchEditScope is None:
+        return False
     all_sketch_mcs = list(sk.GetAllElements())
     scope = SketchEditScope(doc, "AutoBIM - Recuar Forro para Sanca Invertida")
     scope.Start(sk_id)
