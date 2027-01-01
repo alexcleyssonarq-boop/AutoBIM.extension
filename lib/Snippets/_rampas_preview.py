@@ -241,3 +241,88 @@ def renderizar_corte_rampa_png(dados):
     finally:
         g.Dispose()
         bmp.Dispose()
+
+
+def renderizar_3d_rampa_png(dados, segmentos=None):
+    """Previa isometrica (3D esquematico) com guias e corrimao duplo."""
+    resumo = _fmt_resumo(dados)
+    W, H = 380, 260
+    if not HAS_SD:
+        return (_png_minimo_fallback(W, H), resumo)
+    import math as _math
+    import Snippets._rampas as _rp
+    if segmentos is None:
+        try:
+            segmentos = _rp.planejar_protecoes(dados)
+        except Exception:
+            segmentos = []
+    pecas = dados.get("pecas") or []
+    cos30 = _math.cos(_math.radians(30.0))
+    sin30 = 0.5
+
+    def _proj(x, y, z):
+        return ((x - y) * cos30, (x + y) * sin30 - z)
+
+    pontos = []
+    for pc in pecas:
+        for (px, py) in pc["pts"]:
+            pontos.append(_proj(px, py, pc["z0"]))
+            pontos.append(_proj(px, py, pc["z1"] + 100.0))
+    for seg in segmentos:
+        pontos.append(_proj(seg["p0"][0], seg["p0"][1], seg["p0"][2]))
+        pontos.append(_proj(seg["p1"][0], seg["p1"][1], seg["p1"][2]))
+    if not pontos:
+        return (_png_minimo_fallback(W, H), resumo)
+    min_x = min(p[0] for p in pontos)
+    max_x = max(p[0] for p in pontos)
+    min_y = min(p[1] for p in pontos)
+    max_y = max(p[1] for p in pontos)
+    pad = 24.0
+    escala = min((W - 2 * pad) / max(1.0, max_x - min_x),
+                 (H - 2 * pad - 18.0) / max(1.0, max_y - min_y))
+
+    def _tela(x, y, z):
+        px, py = _proj(x, y, z)
+        return (pad + (px - min_x) * escala, pad + (py - min_y) * escala)
+
+    bmp = SD.Bitmap(W, H)
+    g = SD.Graphics.FromImage(bmp)
+    try:
+        g.SmoothingMode = SD2D.SmoothingMode.AntiAlias
+        g.Clear(SD.Color.FromArgb(248, 250, 252))
+        br_rampa = SD.SolidBrush(SD.Color.FromArgb(255, 255, 255))
+        br_pat = SD.SolidBrush(SD.Color.FromArgb(224, 242, 254))
+        pen_borda = SD.Pen(SD.Color.FromArgb(15, 23, 42), 1.4)
+        pen_guia = SD.Pen(SD.Color.FromArgb(217, 119, 6), 3.0)
+        pen_corr = SD.Pen(SD.Color.FromArgb(2, 132, 199), 2.2)
+        pen_poste = SD.Pen(SD.Color.FromArgb(100, 116, 139), 1.4)
+        br_txt = SD.SolidBrush(SD.Color.FromArgb(15, 23, 42))
+        fnt = uit.criar_fonte_sd(8.0) if hasattr(uit, "criar_fonte_sd") else SD.Font("Segoe UI", 8.0)
+
+        for pc in pecas:
+            pts = pc["pts"]
+            zs = (pc["z0"], pc["z1"], pc["z1"], pc["z0"])
+            # IronPython/System.Drawing exige Array[PointF]; lista crua
+            # levanta TypeError. Helper da casa converte (fallback CPython).
+            arr = uit._sd_pointf_array(
+                [_tela(px, py, pz) for (px, py), pz in zip(pts, zs)])
+            g.FillPolygon(br_pat if pc["tipo"] == "patamar" else br_rampa, arr)
+            g.DrawPolygon(pen_borda, arr)
+
+        for seg in segmentos:
+            pen = pen_guia if seg["tipo"] == "guia" else (
+                pen_corr if seg["tipo"] == "corrimao" else pen_poste)
+            x0, y0 = _tela(seg["p0"][0], seg["p0"][1], seg["p0"][2])
+            x1, y1 = _tela(seg["p1"][0], seg["p1"][1], seg["p1"][2])
+            g.DrawLine(pen, float(x0), float(y0), float(x1), float(y1))
+
+        g.DrawString(u"Prévia 3D esquemática · guia (laranja) · corrimão 70/92 cm (azul)",
+                     fnt, br_txt, float(pad), float(H - 20))
+        for obj in (fnt, br_txt, pen_poste, pen_corr, pen_guia, pen_borda, br_pat, br_rampa):
+            obj.Dispose()
+        ms = MemoryStream()
+        bmp.Save(ms, SDI.ImageFormat.Png)
+        return (bytes(ms.ToArray()), resumo)
+    finally:
+        g.Dispose()
+        bmp.Dispose()

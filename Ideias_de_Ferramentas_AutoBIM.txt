@@ -291,8 +291,10 @@ DEMAIS FRENTES (escopo inicial)
       patamares de inicio e fim na previa e na modelagem. A verificacao
       dimensional usa a Tabela 4 e exige confirmacao da condicao
       excepcional em reformas antes de aplicar a Tabela 5.
-    - Pendente: modelagem de guias de balizamento e corrimaos duplos,
-      e previa 3D.
+    - Menores lote 4: guias de balizamento (altura parametrizavel,
+      padrao 5 cm), corrimao duplo 70/92 cm com prolongamento de 30 cm
+      e postes como elementos gerados (DirectShape), previa 3D
+      isometrica na janela e previa no modelo com transacao revertida.
 
 [x] Extrator de Memorial Descritivo - texto e Presets Locais
     - Extrair acabamentos por ambiente com referencia ao trecho de origem
@@ -489,7 +491,15 @@ CICLO POSTERIOR COM ESCOPO PROPRIO
       consulta MCP somente leitura autobim_memorial_pdf (18
       ferramentas). Validado no Revit 2021/2026 (projetos
       descartaveis, divergencia detectada, 324 testes aprovados).
-      Topico baixado das pendencias menores.
+    - Menores, lote 4 concluido: guias de balizamento (altura
+      parametrizavel, padrao 5 cm) e corrimao duplo 70/92 cm com
+      prolongamento de 30 cm e postes como elementos gerados
+      (DirectShape), previa 3D isometrica na janela e previa no
+      modelo com transacao revertida sem residuo; no Revit 2021
+      gera protecoes e avisa que pisos requerem 2022+. Validado no
+      Revit 2021/2026 (projetos descartaveis, pisos 0/3, alturas
+      por bounding box, 328 testes aprovados). Topico baixado;
+      pendencias menores zeradas.
 
 [ ] 5. Busca universal de comandos
     - Pesquisar ferramentas por nome ou finalidade, favoritos e recentes.

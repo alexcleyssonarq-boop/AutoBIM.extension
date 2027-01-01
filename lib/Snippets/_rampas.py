@@ -334,3 +334,149 @@ def calcular_rampa(
         "conforme_nbr9050": erros_norma == 0,
         "avisos": avisos,
     }
+
+
+LADO_ESQUERDO = "esquerdo"
+LADO_DIREITO = "direito"
+LADOS_AMBOS = "ambos"
+LADOS = (LADO_ESQUERDO, LADO_DIREITO, LADOS_AMBOS)
+
+# NBR 9050:2020: guia de balizamento com altura minima de 5 cm quando nao ha
+# parede; corrimao em duas alturas (0,70 m e 0,92 m) com prolongamento
+# horizontal minimo de 30 cm nas extremidades.
+GUIA_ALTURA_PADRAO_CM = 5.0
+CORRIMAO_ALTURAS_PADRAO_CM = (70.0, 92.0)
+CORRIMAO_PROLONGAMENTO_PADRAO_CM = 30.0
+
+
+def _lados_selecionados(lados):
+    if lados == LADO_ESQUERDO:
+        return (1.0,)
+    if lados == LADO_DIREITO:
+        return (-1.0,)
+    return (1.0, -1.0)
+
+
+def _centros_peca(pc):
+    pts = pc["pts"]
+    ini = ((pts[0][0] + pts[3][0]) * 0.5, (pts[0][1] + pts[3][1]) * 0.5)
+    fim = ((pts[1][0] + pts[2][0]) * 0.5, (pts[1][1] + pts[2][1]) * 0.5)
+    return ini, fim
+
+
+def planejar_protecoes(
+    dados,
+    guia=True,
+    guia_lados=LADOS_AMBOS,
+    guia_altura_cm=GUIA_ALTURA_PADRAO_CM,
+    guia_largura_cm=5.0,
+    corrimao=True,
+    corrimao_lados=LADOS_AMBOS,
+    corrimao_alturas_cm=CORRIMAO_ALTURAS_PADRAO_CM,
+    corrimao_prolongamento_cm=CORRIMAO_PROLONGAMENTO_PADRAO_CM,
+    corrimao_afastamento_cm=5.0,
+    corrimao_espessura_cm=4.0,
+    poste_espacamento_max_cm=120.0,
+):
+    """Planeja guias de balizamento e corrimao duplo sobre as pecas da rampa.
+
+    Retorna lista de segmentos em coordenadas locais (cm), cada um com
+    tipo ("guia", "corrimao" ou "poste"), lado (+1 esquerdo / -1 direito em
+    relacao ao sentido de subida da peca), p0/p1 (x, y, z) da linha de centro
+    da base do segmento, altura_cm (topo acima da superficie no inicio) e
+    largura_cm (espessura transversal). Segmentos sao por peca (lance ou
+    patamar), acompanhando a inclinacao; o corrimao ganha prolongamento
+    horizontal nas pecas das extremidades. Modulo puro, sem Revit.
+    """
+    altura_guia = _num_float(guia_altura_cm, u"altura da guia", minimo=1.0, maximo=60.0)
+    largura_guia = _num_float(guia_largura_cm, u"largura da guia", minimo=1.0, maximo=30.0)
+    prolong = _num_float(corrimao_prolongamento_cm, u"prolongamento do corrimão",
+                         minimo=0.0, maximo=200.0)
+    afast = _num_float(corrimao_afastamento_cm, u"afastamento do corrimão",
+                       minimo=0.0, maximo=60.0)
+    espessura = _num_float(corrimao_espessura_cm, u"espessura do corrimão",
+                           minimo=1.0, maximo=15.0)
+    espac_poste = _num_float(poste_espacamento_max_cm, u"espaçamento dos postes",
+                             minimo=30.0, maximo=400.0)
+    alturas = []
+    for alt in corrimao_alturas_cm or ():
+        alturas.append(_num_float(alt, u"altura do corrimão", minimo=10.0, maximo=200.0))
+    alturas = sorted(set(alturas))
+
+    pecas = dados.get("pecas") or []
+    largura = float(dados.get("largura_cm") or 120.0)
+    segmentos = []
+    for idx, pc in enumerate(pecas):
+        dx = float(pc.get("dir_x", 1.0))
+        dy = float(pc.get("dir_y", 0.0))
+        nx, ny = -dy, dx  # normal a esquerda do sentido de subida
+        ini, fim = _centros_peca(pc)
+        z0 = float(pc["z0"])
+        z1 = float(pc["z1"])
+        comp = float(pc.get("comprimento_cm") or 0.0)
+
+        if guia:
+            recuo = max(0.0, largura * 0.5 - largura_guia * 0.5)
+            for lado in _lados_selecionados(guia_lados):
+                segmentos.append({
+                    "tipo": "guia",
+                    "lado": lado,
+                    "peca_tipo": pc["tipo"],
+                    "peca_indice": pc["indice"],
+                    "p0": (ini[0] + nx * lado * recuo, ini[1] + ny * lado * recuo, z0),
+                    "p1": (fim[0] + nx * lado * recuo, fim[1] + ny * lado * recuo, z1),
+                    "altura_cm": altura_guia,
+                    "largura_cm": largura_guia,
+                })
+
+        if corrimao and alturas:
+            recuo_c = max(0.0, largura * 0.5 - afast - espessura * 0.5)
+            ext_ini = prolong if idx == 0 else 0.0
+            ext_fim = prolong if idx == len(pecas) - 1 else 0.0
+            for lado in _lados_selecionados(corrimao_lados):
+                bx0 = ini[0] + nx * lado * recuo_c - dx * ext_ini
+                by0 = ini[1] + ny * lado * recuo_c - dy * ext_ini
+                bx1 = fim[0] + nx * lado * recuo_c + dx * ext_fim
+                by1 = fim[1] + ny * lado * recuo_c + dy * ext_fim
+                for alt in alturas:
+                    segmentos.append({
+                        "tipo": "corrimao",
+                        "lado": lado,
+                        "peca_tipo": pc["tipo"],
+                        "peca_indice": pc["indice"],
+                        "p0": (bx0, by0, z0 + alt - espessura),
+                        "p1": (bx1, by1, z1 + alt - espessura),
+                        "altura_cm": alt,
+                        "largura_cm": espessura,
+                        "espessura_cm": espessura,
+                    })
+                # Postes verticais da superficie ate a maior altura
+                n_vaos = max(1, int(math.ceil(comp / espac_poste))) if comp > 0 else 1
+                for k in range(n_vaos + 1):
+                    if idx > 0 and k == 0:
+                        continue  # poste da junta ja criado pela peca anterior
+                    t = float(k) / float(n_vaos)
+                    px = ini[0] + (fim[0] - ini[0]) * t + nx * lado * recuo_c
+                    py = ini[1] + (fim[1] - ini[1]) * t + ny * lado * recuo_c
+                    pz = z0 + (z1 - z0) * t
+                    segmentos.append({
+                        "tipo": "poste",
+                        "lado": lado,
+                        "peca_tipo": pc["tipo"],
+                        "peca_indice": pc["indice"],
+                        "p0": (px, py, pz),
+                        "p1": (px, py, pz + alturas[-1]),
+                        "altura_cm": alturas[-1],
+                        "largura_cm": espessura,
+                        "espessura_cm": espessura,
+                    })
+    return segmentos
+
+
+def resumo_protecoes(segmentos):
+    """Contagens por tipo para previa/relatorio."""
+    resumo = {"guia": 0, "corrimao": 0, "poste": 0}
+    for seg in segmentos or []:
+        if seg.get("tipo") in resumo:
+            resumo[seg["tipo"]] += 1
+    return resumo

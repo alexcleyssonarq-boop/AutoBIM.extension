@@ -138,6 +138,67 @@ class TestRampasNBR9050(unittest.TestCase):
                 for attr in elem.attrib:
                     self.assertNotIn(attr, proib_attrs, u"{0} com {1}".format(tag, attr))
 
+    def test_planejar_guias_e_corrimao_duplo(self):
+        d = rp.calcular_rampa(80.0)  # patamar + lance + patamar
+        segs = rp.planejar_protecoes(d)
+        resumo = rp.resumo_protecoes(segs)
+        self.assertEqual(resumo["guia"], 6)       # 3 pecas x 2 lados
+        self.assertEqual(resumo["corrimao"], 12)  # 3 pecas x 2 lados x 2 alturas
+        self.assertGreater(resumo["poste"], 0)
+        guias = [x for x in segs if x["tipo"] == "guia"]
+        self.assertTrue(all(x["altura_cm"] == 5.0 for x in guias))
+        # Guia do lance acompanha a inclinacao (z sobe 80 cm)
+        lance = [x for x in guias if x["peca_tipo"] == "rampa"][0]
+        self.assertAlmostEqual(lance["p1"][2] - lance["p0"][2], 80.0)
+        alturas = sorted(set(x["altura_cm"] for x in segs if x["tipo"] == "corrimao"))
+        self.assertEqual(alturas, [70.0, 92.0])
+        # Topo do corrimao na altura nominal (base = altura - espessura)
+        topo = [x for x in segs if x["tipo"] == "corrimao" and x["altura_cm"] == 92.0
+                and x["peca_tipo"] == "patamar" and x["peca_indice"] == 0][0]
+        self.assertAlmostEqual(topo["p0"][2] + topo["espessura_cm"], 92.0)
+        # Prolongamento horizontal de 30 cm nas extremidades
+        self.assertAlmostEqual(topo["p0"][0], -30.0)
+        fim = [x for x in segs if x["tipo"] == "corrimao" and x["peca_indice"] == 1
+               and x["peca_tipo"] == "patamar"][0]
+        self.assertAlmostEqual(fim["p1"][0], d["total_x_cm"] + 30.0, delta=0.1)
+
+    def test_planejar_protecoes_opcoes_e_validacao(self):
+        d = rp.calcular_rampa(80.0, tracado=rp.TRACADO_L)
+        so_guia_esq = rp.planejar_protecoes(
+            d, guia_lados=rp.LADO_ESQUERDO, guia_altura_cm=7.5, corrimao=False)
+        self.assertTrue(so_guia_esq)
+        self.assertTrue(all(x["tipo"] == "guia" and x["lado"] == 1.0
+                            and x["altura_cm"] == 7.5 for x in so_guia_esq))
+        sem_nada = rp.planejar_protecoes(d, guia=False, corrimao=False)
+        self.assertEqual(sem_nada, [])
+        with self.assertRaises(ValueError):
+            rp.planejar_protecoes(d, guia_altura_cm=0)
+        with self.assertRaises(ValueError):
+            rp.planejar_protecoes(d, corrimao_alturas_cm=(500.0,))
+
+    def test_previa_3d_e_fiacao_ui(self):
+        d = rp.calcular_rampa(160.0, tracado=rp.TRACADO_U)
+        png, _res = rpv.renderizar_3d_rampa_png(d)
+        self.assertTrue(png.startswith(PNG_SIG))
+        for nome in ("ck_guia", "cb_guia_lados", "tb_guia_altura",
+                     "ck_corrimao", "cb_corrimao_lados"):
+            self.assertIn(nome, rui.XAML_RAMPAS)
+        self.assertTrue(hasattr(rui, "modelar_rampa_completa"))
+        self.assertTrue(hasattr(rui, "prever_rampa_3d"))
+        self.assertIn(u"Prévia 3D no modelo", open(
+            os.path.join(LIB_DIR, "Snippets", "_rampas_ui.py"), encoding="utf-8").read())
+
+    def test_previa_3d_poligono_usa_array_pointf(self):
+        # Regressao Revit 2021: FillPolygon/DrawPolygon do System.Drawing
+        # no IronPython exigem Array[PointF]; lista crua levanta TypeError.
+        with open(os.path.join(LIB_DIR, "Snippets", "_rampas_preview.py"),
+                  encoding="utf-8") as f:
+            fonte = f.read()
+        trecho = fonte.split("def renderizar_3d_rampa_png", 1)[1]
+        self.assertIn("arr = uit._sd_pointf_array(", trecho)
+        self.assertNotIn("arr.append(SD.PointF", trecho)
+        self.assertNotIn("arr = []", trecho)
+
 
 if __name__ == "__main__":
     unittest.main()

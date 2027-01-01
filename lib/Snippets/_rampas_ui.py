@@ -20,12 +20,17 @@ except Exception:
 try:
     from System.Collections.Generic import List
     from Autodesk.Revit.DB import (
+        BuiltInCategory,
         BuiltInParameter,
         Curve,
         CurveLoop,
+        DirectShape,
+        ElementId,
         FilteredElementCollector,
         Floor,
         FloorType,
+        GeometryCreationUtilities,
+        GeometryObject,
         Level,
         Line,
         Transaction,
@@ -36,7 +41,12 @@ try:
     HAS_REVIT = True
 except Exception:
     List = None
+    BuiltInCategory = None
     BuiltInParameter = None
+    DirectShape = None
+    ElementId = None
+    GeometryCreationUtilities = None
+    GeometryObject = None
     Curve = None
     CurveLoop = None
     FilteredElementCollector = None
@@ -97,7 +107,7 @@ def salvar_preferencias(dados):
 XAML_RAMPAS = uit.montar_janela_duas_colunas_xaml(
     titulo_janela=u"Gerador de Rampas (NBR 9050:2020)",
     titulo_header=u"Gerador de Rampas",
-    subtitulo_header=u"Calculadora NBR 9050:2020 com prévia em planta/corte e modelagem opcional por pisos inclinados.",
+    subtitulo_header=u"Calculadora NBR 9050:2020 com prévia em planta/3D e modelagem por pisos, guias de balizamento e corrimão duplo.",
     conteudo_esq_xaml=u"""        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
             <StackPanel>
                 <TextBlock Text="OPERAÇÃO E NORMA" Style="{StaticResource SecTitle}"/>
@@ -182,6 +192,29 @@ XAML_RAMPAS = uit.montar_janela_duas_colunas_xaml(
                 <ComboBox x:Name="cb_nivel_base" Height="26" Margin="0,0,0,8"/>
                 <TextBlock Text="Tipo de piso (rampa e patamares)" Style="{StaticResource FieldLabel}"/>
                 <ComboBox x:Name="cb_floor_type" Height="26"/>
+                <CheckBox x:Name="ck_guia" Margin="0,10,0,0" IsChecked="True">
+                    <TextBlock Text="Guia de balizamento (NBR 9050)" TextWrapping="Wrap"/>
+                </CheckBox>
+                <Grid Margin="0,6,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="8"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Lados da guia" Style="{StaticResource FieldLabel}"/>
+                        <ComboBox x:Name="cb_guia_lados" Height="26"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Altura da guia (cm)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="tb_guia_altura" Height="26" VerticalContentAlignment="Center" Padding="6,0" Text="5"/>
+                    </StackPanel>
+                </Grid>
+                <CheckBox x:Name="ck_corrimao" Margin="0,10,0,0" IsChecked="True">
+                    <TextBlock Text="Corrimão duplo 70/92 cm com prolongamento de 30 cm" TextWrapping="Wrap"/>
+                </CheckBox>
+                <TextBlock Text="Lados do corrimão" Style="{StaticResource FieldLabel}" Margin="0,6,0,0"/>
+                <ComboBox x:Name="cb_corrimao_lados" Height="26"/>
                 <TextBlock x:Name="tx_avisos_nbr" Style="{StaticResource HintLabel}" Margin="0,8,0,0"/>
             </StackPanel>
         </Border>""",
@@ -204,11 +237,8 @@ def _nome_tipo(el):
     return unicode(getattr(el, "Name", u"") or u"")
 
 
-def modelar_rampa_pisos(doc, dados_rampa, floor_type_id, nivel_base_id, origem_pt, dir_xy):
-    """Cria pisos inclinados e patamares a partir de dados_rampa['pecas']."""
-    if not HAS_REVIT or not hasattr(Floor, "Create"):
-        raise RuntimeError(u"A criação automática de pisos inclinados requer Revit 2022 ou superior.")
 
+def _transformador(origem_pt, dir_xy):
     ux, uy = float(dir_xy[0]), float(dir_xy[1])
     ulen = math.sqrt(ux * ux + uy * uy)
     if ulen < 1e-6:
@@ -227,48 +257,181 @@ def modelar_rampa_pisos(doc, dados_rampa, floor_type_id, nivel_base_id, origem_p
             origem_pt.Z + lz,
         )
 
+    return _to_world
+
+
+def _criar_pisos(doc, dados_rampa, floor_type_id, nivel_base_id, _to_world):
+    """Cria os pisos inclinados/patamares (transacao ja aberta)."""
     criados = 0
-    with Transaction(doc, u"AutoBIM - Modelar Rampa NBR 9050") as t:
+    for pc in dados_rampa["pecas"]:
+        pts_2d = pc["pts"]
+        z0 = float(pc["z0"])
+        z1 = float(pc["z1"])
+        pts_w = [_to_world(p[0], p[1], 0.0) for p in pts_2d]
+        lst_c = List[Curve]()
+        for i in range(4):
+            lst_c.Add(Line.CreateBound(pts_w[i], pts_w[(i + 1) % 4]))
+        lst_lp = List[CurveLoop]()
+        lst_lp.Add(CurveLoop.Create(lst_c))
+        if pc["tipo"] == "rampa" and abs(z1 - z0) > 1e-4:
+            mid_ini = (pts_w[0] + pts_w[3]) * 0.5
+            mid_fim = (pts_w[1] + pts_w[2]) * 0.5
+            run_ft = mid_ini.DistanceTo(mid_fim)
+            slope = ((z1 - z0) * CM_TO_FT) / run_ft
+            slope_arrow = Line.CreateBound(mid_ini, mid_fim)
+            fl = Floor.Create(doc, lst_lp, floor_type_id, nivel_base_id, False, slope_arrow, slope)
+        else:
+            fl = Floor.Create(doc, lst_lp, floor_type_id, nivel_base_id)
+        if fl is None:
+            raise RuntimeError(u"O Revit não criou todos os pisos da rampa.")
+        p_off = fl.get_Parameter(BuiltInParameter.FLOOR_HEIGHTABOVELEVEL_PARAM)
+        if not p_off or p_off.IsReadOnly or not p_off.Set(z0 * CM_TO_FT):
+            raise RuntimeError(u"Não foi possível ajustar a altura de um piso da rampa.")
+        criados += 1
+    return criados
+
+
+def _solido_segmento(seg, _to_world):
+    """Prisma do segmento: perfil longitudinal vertical extrudado na largura.
+
+    Guia/corrimao acompanham a inclinacao; poste e caixa vertical.
+    """
+    p0 = seg["p0"]
+    p1 = seg["p1"]
+    largura_ft = float(seg["largura_cm"]) * CM_TO_FT
+    if seg["tipo"] == "poste":
+        meia = float(seg["largura_cm"]) * 0.5
+        cantos = [(p0[0] - meia, p0[1] - meia), (p0[0] + meia, p0[1] - meia),
+                  (p0[0] + meia, p0[1] + meia), (p0[0] - meia, p0[1] + meia)]
+        pts = [_to_world(cx, cy, p0[2]) for cx, cy in cantos]
+        direcao = XYZ(0.0, 0.0, 1.0)
+        distancia = float(seg["altura_cm"]) * CM_TO_FT
+    else:
+        altura = float(seg["altura_cm"]) if seg["tipo"] == "guia" else float(
+            seg.get("espessura_cm") or seg["largura_cm"])
+        ax = p1[0] - p0[0]
+        ay = p1[1] - p0[1]
+        alen = math.sqrt(ax * ax + ay * ay)
+        if alen < 1e-6:
+            raise RuntimeError(u"Segmento de proteção sem comprimento.")
+        # Normal transversal no plano local; perfil deslocado -largura/2 e
+        # extrudado ao longo dela. A direcao de extrusao no mundo e obtida
+        # de dois pontos transformados para respeitar a rotacao da rampa.
+        nx, ny = -ay / alen, ax / alen
+        meia = float(seg["largura_cm"]) * 0.5
+        base = [(p0[0] - nx * meia, p0[1] - ny * meia, p0[2]),
+                (p1[0] - nx * meia, p1[1] - ny * meia, p1[2]),
+                (p1[0] - nx * meia, p1[1] - ny * meia, p1[2] + altura),
+                (p0[0] - nx * meia, p0[1] - ny * meia, p0[2] + altura)]
+        pts = [_to_world(b[0], b[1], b[2]) for b in base]
+        ref_a = _to_world(0.0, 0.0, 0.0)
+        ref_b = _to_world(nx, ny, 0.0)
+        direcao = (ref_b - ref_a).Normalize()
+        distancia = largura_ft
+    lst_c = List[Curve]()
+    for i in range(4):
+        lst_c.Add(Line.CreateBound(pts[i], pts[(i + 1) % 4]))
+    lst_lp = List[CurveLoop]()
+    lst_lp.Add(CurveLoop.Create(lst_c))
+    return GeometryCreationUtilities.CreateExtrusionGeometry(lst_lp, direcao, distancia)
+
+
+def _criar_protecoes(doc, segmentos, _to_world):
+    """Cria guias/corrimaos/postes como DirectShape (transacao ja aberta).
+
+    Elementos gerados (sem depender de tipo de guarda-corpo do projeto):
+    guia em Modelo Generico; corrimao e postes em Guarda-corpos, com nome
+    AutoBIM identificando tipo e altura. Funciona tambem no Revit 2021.
+    """
+    criados = {"guia": 0, "corrimao": 0, "poste": 0}
+    ids = []
+    for seg in segmentos:
+        solido = _solido_segmento(seg, _to_world)
+        if seg["tipo"] == "guia":
+            categoria = BuiltInCategory.OST_GenericModel
+            nome = u"AutoBIM Guia de balizamento {0:.0f} cm".format(seg["altura_cm"])
+        else:
+            categoria = BuiltInCategory.OST_StairsRailing
+            nome = u"AutoBIM Corrimão {0:.0f} cm".format(seg["altura_cm"]) \
+                if seg["tipo"] == "corrimao" else u"AutoBIM Poste de corrimão"
+        ds = DirectShape.CreateElement(doc, ElementId(categoria))
+        formas = List[GeometryObject]()
+        formas.Add(solido)
+        ds.SetShape(formas)
+        try:
+            ds.Name = nome
+        except Exception:
+            pass
+        criados[seg["tipo"]] += 1
+        ids.append(ds.Id)
+    return criados, ids
+
+
+def _executar_modelagem(doc, dados_rampa, floor_type_id, nivel_base_id,
+                        origem_pt, dir_xy, opcoes, confirmar):
+    opcoes = opcoes or {}
+    segmentos = rp.planejar_protecoes(dados_rampa, **opcoes)
+    _to_world = _transformador(origem_pt, dir_xy)
+    resultado = {"pisos": 0, "guia": 0, "corrimao": 0, "poste": 0,
+                 "ids": [], "avisos": [], "previa": not confirmar}
+    nome_tx = u"AutoBIM - Modelar Rampa NBR 9050" if confirmar \
+        else u"AutoBIM - Prévia 3D da Rampa (sem gravar)"
+    with Transaction(doc, nome_tx) as t:
         if t.Start() != TransactionStatus.Started:
             raise RuntimeError(u"Não foi possível iniciar a modelagem da rampa.")
         try:
-            for pc in dados_rampa["pecas"]:
-                pts_2d = pc["pts"]
-                z0 = float(pc["z0"])
-                z1 = float(pc["z1"])
-                pts_w = [_to_world(p[0], p[1], 0.0) for p in pts_2d]
-
-                lst_c = List[Curve]()
-                for i in range(4):
-                    lst_c.Add(Line.CreateBound(pts_w[i], pts_w[(i + 1) % 4]))
-                lst_lp = List[CurveLoop]()
-                lst_lp.Add(CurveLoop.Create(lst_c))
-
-                if pc["tipo"] == "rampa" and abs(z1 - z0) > 1e-4:
-                    mid_ini = (pts_w[0] + pts_w[3]) * 0.5
-                    mid_fim = (pts_w[1] + pts_w[2]) * 0.5
-                    run_ft = mid_ini.DistanceTo(mid_fim)
-                    slope = ((z1 - z0) * CM_TO_FT) / run_ft
-                    slope_arrow = Line.CreateBound(mid_ini, mid_fim)
-                    fl = Floor.Create(doc, lst_lp, floor_type_id, nivel_base_id, False, slope_arrow, slope)
-                else:
-                    fl = Floor.Create(doc, lst_lp, floor_type_id, nivel_base_id)
-
-                if fl is None:
-                    raise RuntimeError(u"O Revit não criou todos os pisos da rampa.")
-
-                p_off = fl.get_Parameter(BuiltInParameter.FLOOR_HEIGHTABOVELEVEL_PARAM)
-                if not p_off or p_off.IsReadOnly or not p_off.Set(z0 * CM_TO_FT):
-                    raise RuntimeError(u"Não foi possível ajustar a altura de um piso da rampa.")
-                criados += 1
-            if t.Commit() != TransactionStatus.Committed:
-                raise RuntimeError(u"A modelagem da rampa não foi confirmada pelo Revit.")
+            if floor_type_id is not None and nivel_base_id is not None \
+                    and hasattr(Floor, "Create"):
+                resultado["pisos"] = _criar_pisos(
+                    doc, dados_rampa, floor_type_id, nivel_base_id, _to_world)
+            elif floor_type_id is not None:
+                resultado["avisos"].append(
+                    u"Pisos inclinados requerem Revit 2022 ou superior; "
+                    u"somente guias e corrimãos foram gerados.")
+            criados, ids = _criar_protecoes(doc, segmentos, _to_world)
+            resultado.update(criados)
+            resultado["ids"] = ids
+            if confirmar:
+                if t.Commit() != TransactionStatus.Committed:
+                    raise RuntimeError(u"A modelagem da rampa não foi confirmada pelo Revit.")
+            else:
+                # Previa 3D no modelo: cria, confere e reverte sem residuo.
+                if t.RollBack() != TransactionStatus.RolledBack:
+                    raise RuntimeError(u"A prévia da rampa não foi revertida pelo Revit.")
+                resultado["ids"] = []
         except Exception:
             if t.GetStatus() == TransactionStatus.Started:
                 t.RollBack()
             raise
+    return resultado
 
-    return criados
+
+def modelar_rampa_completa(doc, dados_rampa, floor_type_id, nivel_base_id,
+                           origem_pt, dir_xy, opcoes=None):
+    """Modela pisos (2022+) + guias de balizamento + corrimao duplo."""
+    if not HAS_REVIT:
+        raise RuntimeError(u"Modelagem de rampa requer o Revit.")
+    return _executar_modelagem(doc, dados_rampa, floor_type_id, nivel_base_id,
+                               origem_pt, dir_xy, opcoes, confirmar=True)
+
+
+def prever_rampa_3d(doc, dados_rampa, floor_type_id, nivel_base_id,
+                    origem_pt, dir_xy, opcoes=None):
+    """Previa 3D no modelo: gera tudo em transacao e reverte (sem residuo)."""
+    if not HAS_REVIT:
+        raise RuntimeError(u"Prévia de rampa requer o Revit.")
+    return _executar_modelagem(doc, dados_rampa, floor_type_id, nivel_base_id,
+                               origem_pt, dir_xy, opcoes, confirmar=False)
+
+
+def modelar_rampa_pisos(doc, dados_rampa, floor_type_id, nivel_base_id, origem_pt, dir_xy):
+    """Compatibilidade: cria somente pisos inclinados e patamares."""
+    if not HAS_REVIT or not hasattr(Floor, "Create"):
+        raise RuntimeError(u"A criação automática de pisos inclinados requer Revit 2022 ou superior.")
+    resultado = _executar_modelagem(
+        doc, dados_rampa, floor_type_id, nivel_base_id, origem_pt, dir_xy,
+        {"guia": False, "corrimao": False}, confirmar=True)
+    return resultado["pisos"]
 
 
 def executar():
@@ -313,13 +476,28 @@ def executar():
     cb_giro = win.FindName("cb_giro")
     cb_niv = win.FindName("cb_nivel_base")
     cb_fl = win.FindName("cb_floor_type")
+    ck_guia = win.FindName("ck_guia")
+    cb_guia_lados = win.FindName("cb_guia_lados")
+    tb_guia_altura = win.FindName("tb_guia_altura")
+    ck_corrimao = win.FindName("ck_corrimao")
+    cb_corrimao_lados = win.FindName("cb_corrimao_lados")
     bd_mod = win.FindName("bd_modelar")
     tx_av = win.FindName("tx_avisos_nbr")
     btn_sug = win.FindName("btn_sugerir")
     btn_ok = win.FindName("btn_ok")
 
     cb_op.Items.Add(u"Calcular e visualizar (NBR 9050)")
-    cb_op.Items.Add(u"Modelar rampa (Pisos inclinados + Patamares)")
+    cb_op.Items.Add(u"Modelar rampa (pisos + guias + corrimão duplo)")
+    cb_op.Items.Add(u"Prévia 3D no modelo (gerar e reverter, sem gravar)")
+    for _cb in (cb_guia_lados, cb_corrimao_lados):
+        for _nm in (u"Ambos os lados", u"Somente esquerdo", u"Somente direito"):
+            _cb.Items.Add(_nm)
+        _cb.SelectedIndex = 0
+    ck_guia.IsChecked = bool(prefs.get("guia", True))
+    ck_corrimao.IsChecked = bool(prefs.get("corrimao", True))
+    cb_guia_lados.SelectedIndex = int(prefs.get("guia_lados_idx", 0))
+    cb_corrimao_lados.SelectedIndex = int(prefs.get("corrimao_lados_idx", 0))
+    tb_guia_altura.Text = unicode(prefs.get("guia_altura", u"5"))
     cb_op.SelectedIndex = int(prefs.get("op_idx", 0))
 
     cb_regra.Items.Add(u"Dimensionamento ordinário (Tabela 4)")
@@ -347,7 +525,7 @@ def executar():
     tb_pat.Text = unicode(prefs.get("patamar", u"120"))
     tb_vao_u.Text = unicode(prefs.get("vao_u", u"20"))
 
-    estado = {"confirmado": False, "dados": None, "op_idx": 0, "floor_idx": 0, "nivel_idx": 0}
+    estado = {"confirmado": False, "dados": None, "op_idx": 0, "floor_idx": 0, "nivel_idx": 0, "opcoes": None}
 
     def _ler_dados():
         regra = rp.REGRA_REFORMA if cb_regra.SelectedIndex == 1 else rp.REGRA_OBRA_NOVA
@@ -365,23 +543,34 @@ def executar():
             reforma_excepcional=cb_regra.SelectedIndex == 1 and bool(ck_excepcional.IsChecked),
         )
 
+    def _opcoes_protecoes():
+        lados = (rp.LADOS_AMBOS, rp.LADO_ESQUERDO, rp.LADO_DIREITO)
+        return {
+            "guia": bool(ck_guia.IsChecked),
+            "guia_lados": lados[cb_guia_lados.SelectedIndex] if 0 <= cb_guia_lados.SelectedIndex < 3 else rp.LADOS_AMBOS,
+            "guia_altura_cm": tb_guia_altura.Text,
+            "corrimao": bool(ck_corrimao.IsChecked),
+            "corrimao_lados": lados[cb_corrimao_lados.SelectedIndex] if 0 <= cb_corrimao_lados.SelectedIndex < 3 else rp.LADOS_AMBOS,
+        }
+
     def _render():
         try:
             d = _ler_dados()
             estado["dados"] = d
             tx_av.Text = u"\n".join([u"• " + a for a in d["avisos"]])
-            if cb_op.SelectedIndex == 1:
-                return rpv.renderizar_corte_rampa_png(d)
+            if cb_op.SelectedIndex >= 1:
+                return rpv.renderizar_3d_rampa_png(d, rp.planejar_protecoes(d, **_opcoes_protecoes()))
             return rpv.renderizar_planta_rampa_png(d)
         except Exception as ex:
             tx_av.Text = unicode(ex)
             return (rpv._png_minimo_fallback(380, 260), unicode(ex))
 
     def _toggle_modo(s=None, e=None):
-        is_mod = (cb_op.SelectedIndex == 1)
+        is_mod = (cb_op.SelectedIndex >= 1)
         cb_niv.IsEnabled = is_mod
         cb_fl.IsEnabled = is_mod
-        btn_ok.Content = u"Modelar no Revit" if is_mod else u"Fechar"
+        btn_ok.Content = (u"Modelar no Revit" if cb_op.SelectedIndex == 1
+                          else u"Gerar prévia 3D" if cb_op.SelectedIndex == 2 else u"Fechar")
         bd_mod.Opacity = 1.0 if is_mod else 0.85
 
     def _toggle_regra(s=None, e=None):
@@ -408,20 +597,14 @@ def executar():
     uit.conectar_preview_ao_vivo(
         win,
         _render,
-        controles_texto=(tb_desn, tb_inc, tb_larg, tb_pat, tb_vao_u),
-        controles_combo=(cb_op, cb_regra, cb_trac, cb_giro),
-        controles_check=(ck_excepcional,),
+        controles_texto=(tb_desn, tb_inc, tb_larg, tb_pat, tb_vao_u, tb_guia_altura),
+        controles_combo=(cb_op, cb_regra, cb_trac, cb_giro, cb_guia_lados, cb_corrimao_lados),
+        controles_check=(ck_excepcional, ck_guia, ck_corrimao),
     )
 
     def _on_ok(s, e):
         if cb_op.SelectedIndex == 0:
             win.Close()
-            return
-        if not hasattr(Floor, "Create"):
-            forms.alert(
-                u"A modelagem automática de rampas por pisos inclinados requer Revit 2022 ou superior.",
-                title=u"Gerador de Rampas",
-            )
             return
         f_idx = sc_fl.selected_index()
         if f_idx < 0 or not floor_types:
@@ -440,8 +623,14 @@ def executar():
             title=u"Revisar dimensões da rampa", yes=True, no=True, ok=False,
         ):
             return
+        try:
+            rp.planejar_protecoes(d, **_opcoes_protecoes())
+        except Exception as ex:
+            forms.alert(unicode(ex), title=u"Gerador de Rampas")
+            return
         estado["dados"] = d
-        estado["op_idx"] = 1
+        estado["opcoes"] = _opcoes_protecoes()
+        estado["op_idx"] = cb_op.SelectedIndex
         estado["floor_idx"] = f_idx
         estado["nivel_idx"] = cb_niv.SelectedIndex
         estado["confirmado"] = True
@@ -461,6 +650,11 @@ def executar():
         "largura": tb_larg.Text,
         "patamar": tb_pat.Text,
         "vao_u": tb_vao_u.Text,
+        "guia": bool(ck_guia.IsChecked),
+        "corrimao": bool(ck_corrimao.IsChecked),
+        "guia_lados_idx": cb_guia_lados.SelectedIndex,
+        "corrimao_lados_idx": cb_corrimao_lados.SelectedIndex,
+        "guia_altura": tb_guia_altura.Text,
     })
 
     if not estado["confirmado"]:
@@ -482,19 +676,27 @@ def executar():
         return
 
     try:
-        criados = modelar_rampa_pisos(
+        funcao = prever_rampa_3d if estado["op_idx"] == 2 else modelar_rampa_completa
+        resultado = funcao(
             doc,
             estado["dados"],
             floor_types[estado["floor_idx"]].Id,
             niveis[estado["nivel_idx"]].Id,
             p0,
             (dx, dy),
+            opcoes=estado.get("opcoes"),
         )
     except Exception as ex:
         forms.alert(unicode(ex), title=u"Gerador de Rampas", warn_icon=True)
         return
+    titulo = u"Prévia 3D gerada e revertida (nada gravado)" if estado["op_idx"] == 2 \
+        else u"Rampa modelada com sucesso!"
     forms.alert(
-        u"Rampa modelada com sucesso!\n\n✔ Pisos/patamares criados: {0}".format(criados),
+        u"{0}\n\n✔ Pisos/patamares: {1}\n✔ Guias de balizamento: {2}\n"
+        u"✔ Corrimãos (70/92 cm): {3} trechos, {4} postes{5}".format(
+            titulo, resultado["pisos"], resultado["guia"], resultado["corrimao"],
+            resultado["poste"],
+            (u"\n\n" + u"\n".join(resultado["avisos"])) if resultado["avisos"] else u""),
         title=u"Gerador de Rampas",
         warn_icon=False,
     )
