@@ -162,6 +162,64 @@ class TestRampasNBR9050(unittest.TestCase):
                and x["peca_tipo"] == "patamar"][0]
         self.assertAlmostEqual(fim["p1"][0], d["total_x_cm"] + 30.0, delta=0.1)
 
+    def test_postes_criados_onde_lances_encontram_patamares_em_curva(self):
+        for tracado in (rp.TRACADO_L, rp.TRACADO_U):
+            for giro in rp.GIROS:
+                dados = rp.calcular_rampa(160, tracado=tracado, giro=giro)
+                segmentos = rp.planejar_protecoes(dados)
+                postes = set(tuple(round(v, 6) for v in x["p0"]) for x in segmentos
+                             if x["tipo"] == "poste")
+                for corrimao in (x for x in segmentos if x["tipo"] == "corrimao"
+                                 and x["peca_tipo"] == "rampa"):
+                    base = (round(corrimao["p0"][0], 6), round(corrimao["p0"][1], 6),
+                            round(corrimao["p0"][2] - corrimao["altura_cm"]
+                                  + corrimao["espessura_cm"], 6))
+                    self.assertIn(base, postes)
+
+    def test_protecoes_continuas_em_curvas_e_lados_individuais(self):
+        for tracado in (rp.TRACADO_L, rp.TRACADO_U):
+            for giro in rp.GIROS:
+                for lados in (rp.LADOS_AMBOS, rp.LADO_ESQUERDO, rp.LADO_DIREITO):
+                    for vao in (0, 20, 100, 500):
+                        dados = rp.calcular_rampa(320, tracado=tracado, giro=giro,
+                                                  vao_u_cm=vao)
+                        segs = rp.planejar_protecoes(dados, guia_lados=lados,
+                                                     corrimao_lados=lados)
+                        for tipo in ("guia", "corrimao"):
+                            niveis = (5.0,) if tipo == "guia" else (70.0, 92.0)
+                            for lado in rp._lados_selecionados(lados):
+                                for altura in niveis:
+                                    trechos = [s for s in segs if s["tipo"] == tipo
+                                               and s["lado"] == lado
+                                               and s["altura_cm"] == altura]
+                                    grafo = {}
+                                    for seg in trechos:
+                                        a = tuple(round(v, 5) for v in seg["p0"])
+                                        b = tuple(round(v, 5) for v in seg["p1"])
+                                        grafo.setdefault(a, set()).add(b)
+                                        grafo.setdefault(b, set()).add(a)
+                                    self.assertTrue(grafo)
+                                    visitados, pendentes = set(), [next(iter(grafo))]
+                                    while pendentes:
+                                        ponto = pendentes.pop()
+                                        if ponto not in visitados:
+                                            visitados.add(ponto)
+                                            pendentes.extend(grafo[ponto] - visitados)
+                                    self.assertEqual(set(grafo), visitados,
+                                                     (tracado, giro, lados, vao, tipo, lado))
+
+    def test_curva_u_com_vao_grande_separa_lados_interno_e_externo(self):
+        for giro in rp.GIROS:
+            dados = rp.calcular_rampa(160, tracado=rp.TRACADO_U,
+                                      giro=giro, vao_u_cm=500)
+            segs = rp.planejar_protecoes(dados)
+            transversais = [s for s in segs if s["tipo"] == "guia"
+                            and s["peca_tipo"] == "patamar"
+                            and abs(s["p0"][1] - s["p1"][1]) > 1]
+            self.assertEqual(len(transversais), 2)
+            self.assertNotAlmostEqual(transversais[0]["p0"][0],
+                                      transversais[1]["p0"][0])
+
     def test_planejar_protecoes_opcoes_e_validacao(self):
         d = rp.calcular_rampa(80.0, tracado=rp.TRACADO_L)
         so_guia_esq = rp.planejar_protecoes(
@@ -198,6 +256,49 @@ class TestRampasNBR9050(unittest.TestCase):
         self.assertIn("arr = uit._sd_pointf_array(", trecho)
         self.assertNotIn("arr.append(SD.PointF", trecho)
         self.assertNotIn("arr = []", trecho)
+
+
+class TestPreviaTemporaria(unittest.TestCase):
+    def test_previa_visivel_antes_do_rollback_e_revertida_em_erro(self):
+        from unittest.mock import patch
+        class Status(object):
+            Started = "started"
+            Committed = "committed"
+            RolledBack = "rolledback"
+        eventos = []
+        class Tx(object):
+            def __init__(self, doc, nome):
+                self.estado = None
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def Start(self):
+                self.estado = Status.Started
+                return self.estado
+            def GetStatus(self):
+                return self.estado
+            def Commit(self):
+                eventos.append("commit")
+                self.estado = Status.Committed
+                return self.estado
+            def RollBack(self):
+                eventos.append("rollback")
+                self.estado = Status.RolledBack
+                return self.estado
+        def mostrar(resultado):
+            self.assertEqual(eventos, ["commit"])
+            self.assertEqual(resultado["ids"], [42])
+            eventos.append("visivel")
+            raise ValueError("fechado")
+        with patch.object(rui, "Transaction", Tx), patch.object(rui, "TransactionGroup", Tx), \
+                patch.object(rui, "TransactionStatus", Status), \
+                patch.object(rui, "_transformador", return_value=None), \
+                patch.object(rui, "_criar_protecoes", return_value=({"guia": 1}, [42])):
+            with self.assertRaises(ValueError):
+                rui._executar_modelagem(None, rp.calcular_rampa(80), None, None,
+                                        None, None, {}, False, mostrar)
+        self.assertEqual(eventos, ["commit", "visivel", "rollback"])
 
 
 if __name__ == "__main__":

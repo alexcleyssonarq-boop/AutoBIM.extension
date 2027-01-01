@@ -315,3 +315,24 @@ class TestRegrasEstaticasClonarAcabamentos(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestExclusaoAprovada(unittest.TestCase):
+    def test_dependente_fora_da_previa_causa_erro(self):
+        from unittest.mock import patch
+        from Snippets import _clonar_acabamentos as motor
+        class Id(object):
+            def __init__(self, valor): self.Value = valor
+        class Resultado(list):
+            def Contains(self, item): return any(x.Value == item.Value for x in self)
+        class Documento(object):
+            def Delete(self, eid): return Resultado([eid, Id(99)])
+        import sys
+        import types
+        sistema = types.ModuleType("System")
+        sistema.Int32 = int
+        sistema.Int64 = int
+        with patch.dict(sys.modules, {"System": sistema}):
+            with patch.object(motor, "ElementId", Id):
+                with self.assertRaises(RuntimeError):
+                    motor._deletar_ids(Documento(), [3])

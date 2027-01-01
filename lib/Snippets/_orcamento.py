@@ -160,6 +160,19 @@ def coletar(doc, fase_id):
         if room.Area > 1e-4 and fase is not None and fase.AsElementId() == fase_id:
             rooms.append(room)
     cache = clonar.construir_cache_documento(doc) if rooms else None
+    if cache:
+        for chave, candidatos in cache.items():
+            validos = []
+            for item in candidatos:
+                elemento = item.get("el")
+                if elemento is None:
+                    elemento = doc.GetElement(diagnostico._revit_id(item["id"]))
+                try:
+                    if elemento is not None and unicode(elemento.GetPhaseStatus(fase_id)) in (u"Existing", u"New"):
+                        validos.append(item)
+                except Exception:
+                    continue
+            cache[chave] = validos
     registros, avisos = [], []
     unidade_por_cat = {"piso": "m2", "forro": "m2", "revestimento": "m2", "rodape": "m"}
     for room in rooms:
@@ -171,6 +184,8 @@ def coletar(doc, fase_id):
             continue
         if not info["detectados"]:
             avisos.append(u"{} · sem acabamento detectado".format(ambiente))
+        for mensagem in info.get("diagnostico") or []:
+            avisos.append(u"{} · {}".format(ambiente, mensagem))
         for categoria, detectado in info["detectados"].items():
             atual = info["existentes"][categoria]
             for eid in atual["element_ids"]:

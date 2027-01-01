@@ -1213,10 +1213,16 @@ def _curveloop_from_items(itens):
 def _deletar_ids(doc, ids):
     from System import Int32, Int64
     inteiro = Int64 if hasattr(ElementId, "Value") else Int32
+    aprovados = set(_eid_int(valor) for valor in (ids or []))
     for eid_val in (ids or []):
         eid = eid_val if isinstance(eid_val, ElementId) else ElementId(inteiro(eid_val))
-        if not doc.Delete(eid).Contains(eid):
+        removidos = doc.Delete(eid)
+        if not removidos.Contains(eid):
             raise RuntimeError(u"O acabamento existente não pôde ser removido.")
+        extras = sorted(_eid_int(item) for item in removidos if _eid_int(item) not in aprovados)
+        if extras:
+            raise RuntimeError(u"A substituição atingiria elementos dependentes não aprovados: {}.".format(
+                u", ".join(unicode(item) for item in extras)))
 
 
 def _coletar_vaos_porta_room(doc, outer_items, z0, base_z, ext_modo):

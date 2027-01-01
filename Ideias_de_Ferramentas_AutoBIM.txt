@@ -224,6 +224,8 @@ FERRAMENTAS JA IMPLEMENTADAS NO PLUGIN (73 ferramentas / 6 paineis):
 ENTREGAS PRIORITARIAS (em ordem)
 
 [x] 1. Clonar Acabamentos entre Ambientes (primeira entrega)
+    - Auditoria concluida: exclusao com dependentes nao aprovados e
+      revertida; protecao validada no Revit 2021 e 2026.
     - Selecionar um ambiente modelo e os destinos. Reaplicar a receita
       de piso, rodape, revestimento e forro conforme a geometria de cada
       destino.
@@ -287,6 +289,11 @@ DEMAIS FRENTES (escopo inicial)
       permite a uniao com zero cortes. O trecho atingido recebe o corte.
 
 [x] Gerador de Rampas (NBR 9050:2020) - calculo, previa 2D e pisos
+    - Auditoria concluida: guias e corrimaos continuos nos patamares L/U,
+      postes nas curvas e previa exibida antes da reversao. No Revit 2021
+      e 2026, projetos temporarios validaram as vistas 3D e a reversao;
+      no 2021 a previa gera somente as protecoes. O roteiro interativo usou
+      dialogo auxiliar e exigiu retomar o modo interativo do journal.
     - Auditoria: manter lances em U em faixas distintas e incluir os
       patamares de inicio e fim na previa e na modelagem. A verificacao
       dimensional usa a Tabela 4 e exige confirmacao da condicao
@@ -447,6 +454,9 @@ CICLO POSTERIOR COM ESCOPO PROPRIO
       no Revit 2026. Projetos descartaveis e 260 testes aprovados.
 
 [x] 3. Quantitativos e orcamento de acabamentos
+    - Auditoria concluida: candidatos filtrados por fase antes da escolha
+      e diagnosticos exibidos. Pisos coincidentes em fases diferentes
+      validados em projetos temporarios no Revit 2021 e 2026.
     - Extrair medidas por ambiente ou pavimento com IDs no modelo.
     - Aplicar perdas, importar composicoes SINAPI preparadas em CSV ou
       precos do escritorio e exportar planilha rastreavel.
@@ -513,3 +523,6 @@ CICLO POSTERIOR COM ESCOPO PROPRIO
       familias ou substituir conteudo existente.
 
 [x] Perfil do Escritorio e presets locais ja implementados.
+
+Auditoria de Clonar, Rampas e Quantitativos: 333 testes aprovados;
+Ruff e py_compile aprovados. Projetos temporarios; modelo ativo preservado.

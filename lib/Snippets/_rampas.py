@@ -406,7 +406,18 @@ def planejar_protecoes(
     pecas = dados.get("pecas") or []
     largura = float(dados.get("largura_cm") or 120.0)
     segmentos = []
+    postes_criados = set()
+    curvas = []
     for idx, pc in enumerate(pecas):
+        if (pc["tipo"] == "patamar" and 0 < idx < len(pecas) - 1
+                and pecas[idx - 1]["tipo"] == "rampa"
+                and pecas[idx + 1]["tipo"] == "rampa"):
+            anterior, seguinte = pecas[idx - 1], pecas[idx + 1]
+            produto = (anterior["dir_x"] * seguinte["dir_x"]
+                       + anterior["dir_y"] * seguinte["dir_y"])
+            if produto < 0.5:
+                curvas.append((idx, produto))
+                continue
         dx = float(pc.get("dir_x", 1.0))
         dy = float(pc.get("dir_y", 0.0))
         nx, ny = -dy, dx  # normal a esquerda do sentido de subida
@@ -418,13 +429,14 @@ def planejar_protecoes(
         if guia:
             recuo = max(0.0, largura * 0.5 - largura_guia * 0.5)
             for lado in _lados_selecionados(guia_lados):
+                sinal = -lado if dados.get("tracado") == TRACADO_U and dx < -0.5 else lado
                 segmentos.append({
                     "tipo": "guia",
                     "lado": lado,
                     "peca_tipo": pc["tipo"],
                     "peca_indice": pc["indice"],
-                    "p0": (ini[0] + nx * lado * recuo, ini[1] + ny * lado * recuo, z0),
-                    "p1": (fim[0] + nx * lado * recuo, fim[1] + ny * lado * recuo, z1),
+                    "p0": (ini[0] + nx * sinal * recuo, ini[1] + ny * sinal * recuo, z0),
+                    "p1": (fim[0] + nx * sinal * recuo, fim[1] + ny * sinal * recuo, z1),
                     "altura_cm": altura_guia,
                     "largura_cm": largura_guia,
                 })
@@ -434,10 +446,11 @@ def planejar_protecoes(
             ext_ini = prolong if idx == 0 else 0.0
             ext_fim = prolong if idx == len(pecas) - 1 else 0.0
             for lado in _lados_selecionados(corrimao_lados):
-                bx0 = ini[0] + nx * lado * recuo_c - dx * ext_ini
-                by0 = ini[1] + ny * lado * recuo_c - dy * ext_ini
-                bx1 = fim[0] + nx * lado * recuo_c + dx * ext_fim
-                by1 = fim[1] + ny * lado * recuo_c + dy * ext_fim
+                sinal = -lado if dados.get("tracado") == TRACADO_U and dx < -0.5 else lado
+                bx0 = ini[0] + nx * sinal * recuo_c - dx * ext_ini
+                by0 = ini[1] + ny * sinal * recuo_c - dy * ext_ini
+                bx1 = fim[0] + nx * sinal * recuo_c + dx * ext_fim
+                by1 = fim[1] + ny * sinal * recuo_c + dy * ext_fim
                 for alt in alturas:
                     segmentos.append({
                         "tipo": "corrimao",
@@ -453,12 +466,14 @@ def planejar_protecoes(
                 # Postes verticais da superficie ate a maior altura
                 n_vaos = max(1, int(math.ceil(comp / espac_poste))) if comp > 0 else 1
                 for k in range(n_vaos + 1):
-                    if idx > 0 and k == 0:
-                        continue  # poste da junta ja criado pela peca anterior
                     t = float(k) / float(n_vaos)
-                    px = ini[0] + (fim[0] - ini[0]) * t + nx * lado * recuo_c
-                    py = ini[1] + (fim[1] - ini[1]) * t + ny * lado * recuo_c
+                    px = ini[0] + (fim[0] - ini[0]) * t + nx * sinal * recuo_c
+                    py = ini[1] + (fim[1] - ini[1]) * t + ny * sinal * recuo_c
                     pz = z0 + (z1 - z0) * t
+                    chave_poste = (round(px, 6), round(py, 6), round(pz, 6))
+                    if chave_poste in postes_criados:
+                        continue
+                    postes_criados.add(chave_poste)
                     segmentos.append({
                         "tipo": "poste",
                         "lado": lado,
@@ -470,6 +485,63 @@ def planejar_protecoes(
                         "largura_cm": espessura,
                         "espessura_cm": espessura,
                     })
+    for indice, produto in curvas:
+        pat = pecas[indice]
+        anterior, seguinte = pecas[indice - 1], pecas[indice + 1]
+        for tipo in ("guia", "corrimao"):
+            origens = [seg for seg in segmentos
+                       if seg["tipo"] == tipo and seg["peca_tipo"] == "rampa"
+                       and seg["peca_indice"] == anterior["indice"]]
+            for origem in origens:
+                alvos = [seg for seg in segmentos
+                         if seg["tipo"] == tipo and seg["peca_tipo"] == "rampa"
+                         and seg["peca_indice"] == seguinte["indice"]
+                         and seg["lado"] == origem["lado"]
+                         and seg["altura_cm"] == origem["altura_cm"]]
+                if not alvos:
+                    continue
+                a, b = origem["p1"], alvos[0]["p0"]
+                if produto > -0.5:
+                    if abs(anterior["dir_x"]) > 0.5:
+                        pontos = [a, (b[0], a[1], a[2]), b]
+                    else:
+                        pontos = [a, (a[0], b[1], a[2]), b]
+                else:
+                    # Os lados interiores atravessam junto à entrada; os
+                    # exteriores contornam a borda oposta do patamar.
+                    centro_y = (pat["y0"] + pat["y1"]) * 0.5
+                    interno = abs(a[1] - centro_y) < (pat["y1"] - pat["y0"] - largura) * 0.5
+                    margem = (largura_guia * 0.5 if tipo == "guia"
+                              else afast + espessura * 0.5)
+                    comprimento = float(pat["comprimento_cm"])
+                    desloc = margem if interno else comprimento - margem
+                    xcurva = a[0] + anterior["dir_x"] * desloc
+                    pontos = [a, (xcurva, a[1], a[2]),
+                              (xcurva, b[1], a[2]), b]
+                for p0, p1 in zip(pontos, pontos[1:]):
+                    comprimento = math.sqrt(sum((p1[i] - p0[i]) ** 2 for i in range(3)))
+                    if comprimento < 1e-6:
+                        continue
+                    novo = dict(origem)
+                    novo.update({"p0": p0, "p1": p1,
+                                 "peca_tipo": "patamar", "peca_indice": pat["indice"]})
+                    segmentos.append(novo)
+                    if tipo == "corrimao" and origem["altura_cm"] == alturas[-1]:
+                        n_vaos = max(1, int(math.ceil(comprimento / espac_poste)))
+                        for k in range(n_vaos + 1):
+                            t = float(k) / n_vaos
+                            px = p0[0] + (p1[0] - p0[0]) * t
+                            py = p0[1] + (p1[1] - p0[1]) * t
+                            pz = float(pat["z0"])
+                            chave = (round(px, 6), round(py, 6), round(pz, 6))
+                            if chave in postes_criados:
+                                continue
+                            postes_criados.add(chave)
+                            segmentos.append({"tipo": "poste", "lado": origem["lado"],
+                                              "peca_tipo": "patamar", "peca_indice": pat["indice"],
+                                              "p0": (px, py, pz), "p1": (px, py, pz + alturas[-1]),
+                                              "altura_cm": alturas[-1], "largura_cm": espessura,
+                                              "espessura_cm": espessura})
     return segmentos
 
 

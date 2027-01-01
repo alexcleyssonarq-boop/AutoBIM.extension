@@ -34,6 +34,7 @@ try:
         Level,
         Line,
         Transaction,
+        TransactionGroup,
         TransactionStatus,
         XYZ,
     )
@@ -55,6 +56,7 @@ except Exception:
     Level = None
     Line = None
     Transaction = None
+    TransactionGroup = None
     TransactionStatus = None
     XYZ = None
     ObjectSnapTypes = None
@@ -368,7 +370,7 @@ def _criar_protecoes(doc, segmentos, _to_world):
 
 
 def _executar_modelagem(doc, dados_rampa, floor_type_id, nivel_base_id,
-                        origem_pt, dir_xy, opcoes, confirmar):
+                        origem_pt, dir_xy, opcoes, confirmar, ao_exibir=None):
     opcoes = opcoes or {}
     segmentos = rp.planejar_protecoes(dados_rampa, **opcoes)
     _to_world = _transformador(origem_pt, dir_xy)
@@ -376,33 +378,42 @@ def _executar_modelagem(doc, dados_rampa, floor_type_id, nivel_base_id,
                  "ids": [], "avisos": [], "previa": not confirmar}
     nome_tx = u"AutoBIM - Modelar Rampa NBR 9050" if confirmar \
         else u"AutoBIM - Prévia 3D da Rampa (sem gravar)"
-    with Transaction(doc, nome_tx) as t:
-        if t.Start() != TransactionStatus.Started:
-            raise RuntimeError(u"Não foi possível iniciar a modelagem da rampa.")
-        try:
-            if floor_type_id is not None and nivel_base_id is not None \
-                    and hasattr(Floor, "Create"):
-                resultado["pisos"] = _criar_pisos(
-                    doc, dados_rampa, floor_type_id, nivel_base_id, _to_world)
-            elif floor_type_id is not None:
-                resultado["avisos"].append(
-                    u"Pisos inclinados requerem Revit 2022 ou superior; "
-                    u"somente guias e corrimãos foram gerados.")
-            criados, ids = _criar_protecoes(doc, segmentos, _to_world)
-            resultado.update(criados)
-            resultado["ids"] = ids
-            if confirmar:
+    grupo = None
+    try:
+        if not confirmar:
+            if ao_exibir is None:
+                raise RuntimeError(u"A prévia exige uma função para exibir o resultado antes da reversão.")
+            grupo = TransactionGroup(doc, nome_tx)
+            if grupo.Start() != TransactionStatus.Started:
+                raise RuntimeError(u"Não foi possível iniciar a prévia da rampa.")
+        with Transaction(doc, nome_tx) as t:
+            if t.Start() != TransactionStatus.Started:
+                raise RuntimeError(u"Não foi possível iniciar a modelagem da rampa.")
+            try:
+                if floor_type_id is not None and nivel_base_id is not None \
+                        and hasattr(Floor, "Create"):
+                    resultado["pisos"] = _criar_pisos(
+                        doc, dados_rampa, floor_type_id, nivel_base_id, _to_world)
+                elif floor_type_id is not None:
+                    resultado["avisos"].append(
+                        u"Pisos inclinados requerem Revit 2022 ou superior; "
+                        u"somente guias e corrimãos foram gerados.")
+                criados, ids = _criar_protecoes(doc, segmentos, _to_world)
+                resultado.update(criados)
+                resultado["ids"] = ids
                 if t.Commit() != TransactionStatus.Committed:
                     raise RuntimeError(u"A modelagem da rampa não foi confirmada pelo Revit.")
-            else:
-                # Previa 3D no modelo: cria, confere e reverte sem residuo.
-                if t.RollBack() != TransactionStatus.RolledBack:
-                    raise RuntimeError(u"A prévia da rampa não foi revertida pelo Revit.")
-                resultado["ids"] = []
-        except Exception:
-            if t.GetStatus() == TransactionStatus.Started:
-                t.RollBack()
-            raise
+            except Exception:
+                if t.GetStatus() == TransactionStatus.Started:
+                    t.RollBack()
+                raise
+        if not confirmar:
+            ao_exibir(resultado)
+    finally:
+        if grupo is not None and grupo.GetStatus() == TransactionStatus.Started:
+            if grupo.RollBack() != TransactionStatus.RolledBack:
+                raise RuntimeError(u"A prévia da rampa não foi revertida pelo Revit.")
+            resultado["ids"] = []
     return resultado
 
 
@@ -416,12 +427,13 @@ def modelar_rampa_completa(doc, dados_rampa, floor_type_id, nivel_base_id,
 
 
 def prever_rampa_3d(doc, dados_rampa, floor_type_id, nivel_base_id,
-                    origem_pt, dir_xy, opcoes=None):
-    """Previa 3D no modelo: gera tudo em transacao e reverte (sem residuo)."""
+                    origem_pt, dir_xy, opcoes=None, ao_exibir=None):
+    """Exibe a prévia temporária e reverte o grupo ao fechá-la."""
     if not HAS_REVIT:
         raise RuntimeError(u"Prévia de rampa requer o Revit.")
     return _executar_modelagem(doc, dados_rampa, floor_type_id, nivel_base_id,
-                               origem_pt, dir_xy, opcoes, confirmar=False)
+                               origem_pt, dir_xy, opcoes, confirmar=False,
+                               ao_exibir=ao_exibir)
 
 
 def modelar_rampa_pisos(doc, dados_rampa, floor_type_id, nivel_base_id, origem_pt, dir_xy):
@@ -677,6 +689,14 @@ def executar():
 
     try:
         funcao = prever_rampa_3d if estado["op_idx"] == 2 else modelar_rampa_completa
+        def mostrar_previa(_resultado):
+            uidoc.RefreshActiveView()
+            forms.alert(
+                u"Confira a rampa temporária na vista ativa. Ao fechar esta mensagem, "
+                u"a prévia será removida sem gravar alterações.",
+                title=u"Prévia da rampa")
+
+        argumentos_previa = {"ao_exibir": mostrar_previa} if estado["op_idx"] == 2 else {}
         resultado = funcao(
             doc,
             estado["dados"],
@@ -685,6 +705,7 @@ def executar():
             p0,
             (dx, dy),
             opcoes=estado.get("opcoes"),
+            **argumentos_previa
         )
     except Exception as ex:
         forms.alert(unicode(ex), title=u"Gerador de Rampas", warn_icon=True)
