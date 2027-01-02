@@ -283,7 +283,7 @@ DEMAIS FRENTES (escopo inicial)
     - Auditoria: detectar na previa familias de vazio que cortam a
       hospedeira, replicar o corte no revestimento e contar as operacoes
       apos a confirmacao da transacao pelo Revit.
-    - Pendente: Gerador de Nichos Parametricos.
+    - Gerador de Nichos Parametricos concluido no item 6.
     - Vazios fora do trecho revestido validados no Revit 2021.2 e 2026.5.10.
       O trecho distante fica fora da previa padrao e o modo completo
       permite a uniao com zero cortes. O trecho atingido recebe o corte.
@@ -407,10 +407,14 @@ REDESIGN DAS JANELAS — OPCAO C
 
 CICLO POSTERIOR COM ESCOPO PROPRIO
 
-[ ] Catalogo Online da Biblioteca AutoBIM (Supabase)
-    - Definir sincronizacao e permissoes antes de publicar metadados e
-      miniaturas das familias geradas pelo Conversor de Blocos e pelo
-      Gerador de Esquadrias. Incluir busca e download sob demanda.
+[x] Catalogo Online da Biblioteca AutoBIM (Supabase)
+    - Etapas 1 a 4 concluidas e validadas ao vivo no Supabase e no Revit:
+      motor de sincronizacao/SHA-256 (_catalogo_online.py), tabela e
+      bucket publico, aba Online na Biblioteca com cache/exibicao de
+      miniaturas (_biblioteca_autobim.py) e CLI administrativo
+      (scripts/publicar_familia_catalogo.py + publicar_lote.py).
+    - Primeira publicacao real validada: auto-bim-porta-madeira-giro-com-visor
+      v1.0.0 (revit_min 2021), com miniatura, download e insercao no Revit.
 ===========================================================================
 
 [x] Padronizacao das janelas WPF
@@ -522,9 +526,11 @@ CICLO POSTERIOR COM ESCOPO PROPRIO
       2D/3D, integracao com Biblioteca AutoBIM e validacao no Revit 2021 e
       2026 (342 testes aprovados).
 
-[ ] 7. Catalogo Online — versionamento de familias
-    - Planejar versoes, sincronizacao e permissoes antes de distribuir
-      familias ou substituir conteudo existente.
+[x] 7. Catalogo Online — versionamento de familias
+    - Motor SemVer/SHA-256, permissoes somente leitura no plugin
+      (chave publishable), publicacao administrativa separada via
+      SUPABASE_SECRET_KEY e guia em docs/catalogo-online.md.
+    - Publicacao em lote facilitada via scripts/publicar_lote.py.
 
 [x] Perfil do Escritorio e presets locais ja implementados.
 
