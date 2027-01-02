@@ -536,3 +536,69 @@ CICLO POSTERIOR COM ESCOPO PROPRIO
 
 Auditoria de Clonar, Rampas e Quantitativos: 333 testes aprovados;
 Ruff e py_compile aprovados. Projetos temporarios; modelo ativo preservado.
+
+
+5. PROXIMO CICLO — IDEIAS PARA v1.4 / v2.0 (POS-v1.3.0)
+---------------------------------------------------------------------------
+Planejamento para retomar apos 1 mes de uso real da v1.3.0. Priorizar os
+itens abaixo com base no feedback pratico em projetos.
+
+PRIORIDADE ALTA (maior retorno no dia a dia de arquitetura BR)
+
+[ ] 1. Quadro Grafico de Esquadrias (ABNT NBR 6492)
+    - Gerar prancha/vista com elevacoes esquematicas das portas e janelas
+      do projeto + tabela quantitativa (codigo, L x H, peitoril, vidro,
+      acabamento, quantidade e folha/tipo).
+
+[ ] 2. Auditoria de Iluminacao e Ventilacao Natural (NBR 15575 / Cod. Obras)
+    - Cruzar area util dos ambientes com as areas de iluminacao/ventilacao
+      das esquadrias vinculadas, comparar com minimos configuraveis e
+      destacar visualmente em planta os ambientes fora da norma.
+
+[ ] 3. Editor de Parametros em Lote (Revit <-> CSV/Excel)
+    - Exportar tabela limpa por categoria (ElementId + parametros), editar
+      no Excel/Calc e reimportar com previa de alteracoes, validacao de
+      tipo e transacao revertivel (estilo SheetLink).
+
+[ ] 4. Validador de Acessibilidade NBR 9050
+    - Complementar Rampas e AutoBIM Check verificando vao livre de portas
+      (>= 0,80 m), larguras minimas de circulacao e circulo de giro
+      diam. 1,50 m em banheiros/ambientes acessiveis.
+
+PRIORIDADE MEDIA (gestao BIM, documentacao e saude do modelo)
+
+[ ] 5. Limpeza Profunda de Estilos e Padroes (estilo StyleManager)
+    - Ampliar DiagnosticoModelo para listar e mesclar/remover estilos de
+      linha importados de CAD, hachuras, templates/filtros nao usados e
+      materiais duplicados (com previa e confirmacao).
+
+[ ] 6. Gerador de Pranchas em Lote por CSV + Mapa de Emissoes
+    - Criar dezenas de pranchas a partir de planilha (Numero, Nome,
+      Disciplina, Carimbo) e exportar historico de revisoes/emissoes em CSV.
+
+[ ] 7. Sync Views e Overkill
+    - Sync Views: sincronizar zoom e pan entre plantas/disciplinas.
+    - Overkill: detectar e limpar linhas de detalhe e separadores de
+      ambiente sobrepostos ou duplicados.
+
+[ ] 8. Assistente openBIM / IFC + NBR 15965
+    - Mapeamento guiado de categorias para classes IFC, preenchimento em
+      lote de codigos NBR 15965 e checklist de dados minimos na exportacao.
+
+[ ] 9. Expansao do Catalogo Online (conforme crescimento)
+    - Carregamento assincrono da aba Online, paginacao/busca no servidor
+      e eventual fluxo de rascunhos/curadoria para novos colaboradores.
+
+POLIMENTO TECNICO (dividas pequenas)
+
+[ ] Substituicao estritamente atomica no download em _catalogo_online.py
+    (fallback sem remove antes de rename no IronPython 2.7).
+[ ] Limpar avisos ResourceWarning e DeprecationWarning (codecs.open) nos
+    testes automatizados.
+[ ] Metrica local opcional (sem telemetria externa) dos comandos mais
+    usados no mes para orientar prioridades da v1.4.
+
+ROTEIRO DO MES DE USO REAL
+    - Anotar: (1) top 5 ferramentas mais usadas; (2) passos manuais que
+      ainda obrigam a sair do AutoBIM; (3) erros/alertas entre Revit 2021
+      e 2026; (4) familias mais uteis para subir com publicar_lote.py.
