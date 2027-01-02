@@ -149,6 +149,39 @@ class TestCatalogoOnline(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.dst_dir, item_corrompido["nome_arquivo"])))
         self.assertFalse(os.path.exists(os.path.join(self.dst_dir, item_corrompido["nome_arquivo"] + u".part")))
 
+    def test_config_badges_e_filtro_nichos(self):
+        old = os.environ.pop("AUTOBIM_CATALOG_URL", None)
+        try:
+            url, hdrs, local_ok = bib.obter_config_catalogo_online()
+            self.assertTrue(url.startswith(u"https://xnnaqrkaelipxiiekilm.supabase.co/"))
+            self.assertIn("apikey", hdrs)
+            self.assertFalse(local_ok)
+
+            os.environ["AUTOBIM_CATALOG_URL"] = self.rfa_v1_path
+            url2, hdrs2, local_ok2 = bib.obter_config_catalogo_online()
+            self.assertEqual(url2, self.rfa_v1_path)
+            self.assertEqual(hdrs2, {})
+            self.assertTrue(local_ok2)
+        finally:
+            if old is not None:
+                os.environ["AUTOBIM_CATALOG_URL"] = old
+            else:
+                os.environ.pop("AUTOBIM_CATALOG_URL", None)
+
+        self.assertEqual(bib._badge_status_online(u"novo", {"versao": u"1.0.0"})[0], u"NOVO")
+        self.assertEqual(bib._badge_status_online(u"atualizado", {"versao": u"1.0.0"})[0], u"ATUALIZADO")
+        self.assertEqual(bib._badge_status_online(u"desatualizado", {"versao": u"1.2.0"})[0], u"ATUALIZAR v1.2.0")
+        self.assertEqual(bib._badge_status_online(u"conflito_local", {})[0], u"CONFLITO")
+        self.assertEqual(bib._badge_status_online(u"incompativel_revit", {"revit_min": 2022})[0], u"REVIT 2022+")
+
+        itens = [
+            {"titulo": u"Nicho A", "origem": "nichos", "categoria": u"Nichos"},
+            {"titulo": u"Porta A", "origem": "esquadrias", "categoria": u"Portas"},
+        ]
+        filt = bib.filtrar_catalogo_familias(itens, colecao="nichos")
+        self.assertEqual(len(filt), 1)
+        self.assertEqual(filt[0]["titulo"], u"Nicho A")
+
     def test_bom_e_marcas(self):
         p = os.path.join(LIB_DIR, "Snippets", "_catalogo_online.py")
         with open(p, "rb") as f:

@@ -125,6 +125,49 @@ CATALOGO_PATH = os.path.join(GENERATED_DIR, "catalogo_autobim.json")
 THUMBS_DIR = os.path.join(GENERATED_DIR, ".thumbs")
 PASTAS_IGNORADAS_SCAN = set(["_subfamilias", ".thumbs", "texturas"])
 
+SUPABASE_CATALOG_URL = (
+    u"https://xnnaqrkaelipxiiekilm.supabase.co/rest/v1/familias_catalogo"
+    u"?select=id,titulo,nome_arquivo,origem,categoria,tipo_produto,dimensoes,"
+    u"versao,revit_min,sha256,tamanho_bytes,url_rfa,url_thumb,changelog,publicado,receita"
+    u"&publicado=eq.true&order=atualizado_em.desc"
+)
+SUPABASE_PUBLISHABLE_KEY = u"sb_publishable_qPyCOARBgR1_ZhGjei_qlA_id6_5Gm0"
+ONLINE_DOWNLOAD_DIR = os.path.join(GENERATED_DIR, "Online")
+
+
+def obter_config_catalogo_online():
+    """Retorna (url, headers, permitir_local) respeitando override AUTOBIM_CATALOG_URL."""
+    override = os.environ.get("AUTOBIM_CATALOG_URL", u"").strip()
+    if override:
+        return (unicode(override), {}, True)
+    return (SUPABASE_CATALOG_URL, {"apikey": str(SUPABASE_PUBLISHABLE_KEY)}, False)
+
+
+def _obter_versao_revit_atual():
+    try:
+        app = getattr(__revit__, "Application", None)
+        if app is not None:
+            return int(getattr(app, "VersionNumber", 0) or 0) or None
+    except Exception:
+        pass
+    return None
+
+
+def _badge_status_online(status, item_remoto=None):
+    ver = unicode((item_remoto or {}).get("versao") or u"")
+    if status == u"novo":
+        return (u"NOVO", (2, 132, 199), (240, 249, 255), (186, 230, 253))
+    if status == u"atualizado":
+        return (u"ATUALIZADO", (21, 128, 61), (240, 253, 244), (187, 247, 208))
+    if status == u"desatualizado":
+        return (u"ATUALIZAR v%s" % ver if ver else u"ATUALIZAR", (180, 83, 9), (255, 251, 235), (253, 230, 138))
+    if status == u"conflito_local":
+        return (u"CONFLITO", (185, 28, 28), (254, 242, 242), (254, 202, 202))
+    if status == u"incompativel_revit":
+        rv_min = (item_remoto or {}).get("revit_min", 2022)
+        return (u"REVIT %s+" % rv_min, (100, 116, 139), (241, 245, 249), (203, 213, 225))
+    return (u"ONLINE", (51, 65, 85), (241, 245, 249), (203, 213, 225))
+
 
 def _init_ctx():
     global doc, uidoc
@@ -537,6 +580,8 @@ def filtrar_catalogo_familias(
             continue
         if col_l == "esquadrias" and it.get("origem") != "esquadrias":
             continue
+        if col_l == "nichos" and it.get("origem") != "nichos":
+            continue
         if col_l == "favoritas" and not bool(it.get("favorito", False)):
             continue
         if col_l == "recentes" and float(it.get("ultimo_uso", 0.0)) <= 0.0:
@@ -798,18 +843,23 @@ XAML_BIBLIOTECA_AUTOBIM = u"""<Window xmlns="http://schemas.microsoft.com/winfx/
             </DockPanel>
         </Border>
 
-        <!-- Barra de Busca, Contagem, Zoom e Ordem -->
+        <!-- Barra de Busca, Modo Local/Online, Contagem, Zoom e Ordem -->
         <Border Grid.Row="1" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1" Padding="18,10">
             <Grid>
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Grid Grid.Column="0" Margin="0,0,16,0">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <Button x:Name="btn_modo_local" Content="Local" Style="{StaticResource PillBtn}" Margin="0,0,4,0"/>
+                    <Button x:Name="btn_modo_online" Content="Online" Style="{StaticResource PillBtn}" Margin="0"/>
+                </StackPanel>
+                <Grid Grid.Column="1" Margin="0,0,16,0">
                     <TextBox x:Name="tb_busca" Height="32" VerticalContentAlignment="Center" Padding="10,0" FontSize="12.5"
                              ToolTip="Busque por produto, marca, modelo ou categoria"/>
                 </Grid>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock x:Name="lbl_contagem" Text="0 famílias" FontSize="11.5" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,14,0"/>
                     <TextBlock Text="Tamanho:" FontSize="11.5" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,6,0"/>
                     <Slider x:Name="sl_zoom" Minimum="168" Maximum="255" Value="196" Width="90" VerticalAlignment="Center" Margin="0,0,14,0"/>
@@ -860,8 +910,8 @@ XAML_BIBLIOTECA_AUTOBIM = u"""<Window xmlns="http://schemas.microsoft.com/winfx/
                     <WrapPanel x:Name="pnl_cards"/>
                     <Border x:Name="brd_vazio" Visibility="Collapsed" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="30" Margin="0,12,0,0">
                         <StackPanel HorizontalAlignment="Center">
-                            <TextBlock Text="Nenhuma família encontrada com esses filtros." FontSize="13.5" FontWeight="SemiBold" Foreground="#0F172A" HorizontalAlignment="Center" Margin="0,0,0,4"/>
-                            <TextBlock Text="Crie novas famílias com os botões acima ou limpe os filtros da barra lateral." FontSize="11.5" Foreground="#64748B" HorizontalAlignment="Center"/>
+                            <TextBlock x:Name="lbl_vazio_titulo" Text="Nenhuma família encontrada com esses filtros." FontSize="13.5" FontWeight="SemiBold" Foreground="#0F172A" HorizontalAlignment="Center" Margin="0,0,0,4"/>
+                            <TextBlock x:Name="lbl_vazio_sub" Text="Crie novas famílias com os botões acima ou limpe os filtros da barra lateral." FontSize="11.5" Foreground="#64748B" HorizontalAlignment="Center" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -922,7 +972,11 @@ class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
             pass
         self.acao = None
         self.item_alvo = None
+        self._modo_catalogo = "local"
         self._todos_itens = []
+        self._itens_online = []
+        self._erro_online = u""
+        self._online_carregado = False
         self._colecao = "todas"
         self._categoria = u""
         self._tipo_produto = u""
@@ -944,6 +998,7 @@ class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
         self._guia = conectar_guia(self, lambda: PASSOS_GUIA)
         self._conectar_eventos()
         self._suspend = False
+        self._atualizar_botoes_modo()
         self._recarregar_catalogo()
 
     @property
@@ -952,13 +1007,15 @@ class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
         return cards[0] if cards.Count else self.brd_vazio
 
     def _conectar_eventos(self):
+        self.btn_modo_local.Click += lambda s, e: self._alternar_modo_catalogo("local")
+        self.btn_modo_online.Click += lambda s, e: self._alternar_modo_catalogo("online")
         self.btn_novo_bloco.Click += lambda s, e: self._disparar_acao("novo_bloco", None)
         self.btn_nova_esquadria.Click += lambda s, e: self._disparar_acao("nova_esquadria", None)
         self.tb_busca.TextChanged += lambda s, e: self._atualizar_grade()
         self.cb_ordem.SelectionChanged += lambda s, e: self._atualizar_grade()
         self.sl_zoom.ValueChanged += self._on_zoom_changed
         self.btn_limpar_filtros.Click += self._on_limpar_filtros
-        self.btn_atualizar.Click += lambda s, e: self._recarregar_catalogo()
+        self.btn_atualizar.Click += self._on_atualizar_lista
         self.btn_fechar.Click += lambda s, e: self.Close()
 
         self.btn_abrir_editor.Click += lambda s, e: self._disparar_selecionado("abrir_editor")
@@ -973,6 +1030,111 @@ class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
             self._atualizar_grade()
         except Exception:
             pass
+
+    def _atualizar_botoes_modo(self):
+        if not HAS_WPF_BIB:
+            return
+        for btn, ativo in (
+            (self.btn_modo_local, self._modo_catalogo == "local"),
+            (self.btn_modo_online, self._modo_catalogo == "online"),
+        ):
+            btn.Background = SolidColorBrush(
+                WpfColor.FromRgb(Byte(2), Byte(132), Byte(199)) if ativo else WpfColor.FromRgb(Byte(255), Byte(255), Byte(255))
+            )
+            btn.Foreground = SolidColorBrush(
+                WpfColor.FromRgb(Byte(255), Byte(255), Byte(255)) if ativo else WpfColor.FromRgb(Byte(51), Byte(65), Byte(85))
+            )
+            btn.BorderBrush = SolidColorBrush(
+                WpfColor.FromRgb(Byte(2), Byte(132), Byte(199)) if ativo else WpfColor.FromRgb(Byte(203), Byte(213), Byte(225))
+            )
+
+    def _alternar_modo_catalogo(self, modo):
+        if modo == self._modo_catalogo:
+            return
+        self._modo_catalogo = modo
+        self._colecao = "todas"
+        self._categoria = u""
+        self._tipo_produto = u""
+        self._selecionado_chave = None
+        self._atualizar_botoes_modo()
+        if modo == "online" and not self._online_carregado:
+            self._recarregar_online()
+        else:
+            self._atualizar_filtros_sidebar()
+            self._atualizar_grade()
+
+    def _on_atualizar_lista(self, s, e):
+        if self._modo_catalogo == "online":
+            self._recarregar_online()
+        else:
+            self._recarregar_catalogo()
+
+    def _recarregar_online(self):
+        from Snippets import _catalogo_online as co
+        url, headers, permitir_local = obter_config_catalogo_online()
+        self._erro_online = u""
+        self._itens_online = []
+        man = co.carregar_manifesto(url, headers=headers, permitir_local=permitir_local, timeout=12.0)
+        self._online_carregado = True
+        if not man.get("ok"):
+            self._erro_online = u"; ".join(man.get("erros") or [u"Não foi possível consultar o catálogo online."])
+        else:
+            cat_local = carregar_catalogo_json()
+            rv = _obter_versao_revit_atual()
+            comp = co.comparar_catalogo_online(man, cat_local, ONLINE_DOWNLOAD_DIR, revit_version=rv)
+            self._itens_online = list(comp.get("itens") or [])
+        self._atualizar_filtros_sidebar()
+        self._atualizar_grade()
+
+    def _on_baixar_online(self, entry):
+        from Snippets import _catalogo_online as co
+        item = entry.get("item")
+        status = entry.get("status")
+        if not item:
+            return
+        url, headers, permitir_local = obter_config_catalogo_online()
+        rv = _obter_versao_revit_atual()
+        politica = co.POLITICA_BLOQUEAR
+
+        if status in (co.STATUS_DESATUALIZADO, co.STATUS_CONFLITO_LOCAL):
+            msg = u"%s\n\nComo deseja proceder?" % entry.get("motivo", u"Arquivo local diferente.")
+            if forms is not None:
+                escolha = forms.alert(
+                    msg,
+                    title=u"Catálogo Online — Conflito de Versão",
+                    options=[u"Substituir (criar backup .bak)", u"Salvar como cópia", u"Cancelar"],
+                )
+                if escolha == u"Substituir (criar backup .bak)":
+                    politica = co.POLITICA_SUBSTITUIR
+                elif escolha == u"Salvar como cópia":
+                    politica = co.POLITICA_COPIA
+                else:
+                    return
+            else:
+                return
+
+        res = co.baixar_item_catalogo(
+            item,
+            ONLINE_DOWNLOAD_DIR,
+            catalogo_path=CATALOGO_PATH,
+            politica_conflito=politica,
+            revit_version=rv,
+            headers=headers,
+            permitir_local=permitir_local,
+        )
+        if not res.get("ok"):
+            if forms is not None:
+                forms.alert(res.get("erro") or u"Falha ao baixar família.", title=u"Catálogo Online")
+            return
+
+        if forms is not None:
+            det = u"Família salva em:\n%s" % res.get("caminho_rfa")
+            if res.get("backup_path"):
+                det += u"\n\nBackup criado:\n%s" % res.get("backup_path")
+            forms.alert(det, title=u"Catálogo Online — Download Concluído")
+
+        self._recarregar_catalogo()
+        self._recarregar_online()
 
     def _on_limpar_filtros(self, s, e):
         self._colecao = "todas"
@@ -1097,29 +1259,51 @@ class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
         if not HAS_WPF_BIB:
             return
 
-        # 1) Colecoes
-        self.pnl_colecoes.Children.Clear()
-        total = len(self._todos_itens)
-        n_blocos = sum(1 for x in self._todos_itens if x.get("origem") == "blocos")
-        n_esq = sum(1 for x in self._todos_itens if x.get("origem") == "esquadrias")
-        n_fav = sum(1 for x in self._todos_itens if bool(x.get("favorito", False)))
-        n_rec = sum(1 for x in self._todos_itens if float(x.get("ultimo_uso", 0.0)) > 0.0)
+        if self._modo_catalogo == "online":
+            fonte_itens = [e["item"] for e in (self._itens_online or [])]
+            self.pnl_colecoes.Children.Clear()
+            total = len(self._itens_online)
+            n_blocos = sum(1 for x in fonte_itens if x.get("origem") == "blocos")
+            n_esq = sum(1 for x in fonte_itens if x.get("origem") == "esquadrias")
+            n_nichos = sum(1 for x in fonte_itens if x.get("origem") == "nichos")
+            n_atu = sum(1 for e in self._itens_online if e.get("status") == u"desatualizado")
+            for col_id, col_rot, cnt in (
+                ("todas", u"Todas online", total),
+                ("esquadrias", u"Esquadrias", n_esq),
+                ("nichos", u"Nichos", n_nichos),
+                ("blocos", u"Blocos 3D", n_blocos),
+                ("desatualizadas", u"Com atualização", n_atu),
+            ):
+                def _make_col_cb(cid):
+                    return lambda s, e: self._selecionar_colecao(cid)
+                self.pnl_colecoes.Children.Add(self._criar_btn_sidebar(col_rot, cnt, self._colecao == col_id, _make_col_cb(col_id)))
+        else:
+            fonte_itens = self._todos_itens
+            # 1) Colecoes
+            self.pnl_colecoes.Children.Clear()
+            total = len(self._todos_itens)
+            n_blocos = sum(1 for x in self._todos_itens if x.get("origem") == "blocos")
+            n_esq = sum(1 for x in self._todos_itens if x.get("origem") == "esquadrias")
+            n_nichos = sum(1 for x in self._todos_itens if x.get("origem") == "nichos")
+            n_fav = sum(1 for x in self._todos_itens if bool(x.get("favorito", False)))
+            n_rec = sum(1 for x in self._todos_itens if float(x.get("ultimo_uso", 0.0)) > 0.0)
 
-        for col_id, col_rot, cnt in (
-            ("todas", u"Todas as famílias", total),
-            ("blocos", u"Blocos 3D convertidos", n_blocos),
-            ("esquadrias", u"Esquadrias geradas", n_esq),
-            ("favoritas", u"Favoritas", n_fav),
-            ("recentes", u"Usadas recentemente", n_rec),
-        ):
-            def _make_col_cb(cid):
-                return lambda s, e: self._selecionar_colecao(cid)
-            self.pnl_colecoes.Children.Add(self._criar_btn_sidebar(col_rot, cnt, self._colecao == col_id, _make_col_cb(col_id)))
+            for col_id, col_rot, cnt in (
+                ("todas", u"Todas as famílias", total),
+                ("blocos", u"Blocos 3D convertidos", n_blocos),
+                ("esquadrias", u"Esquadrias geradas", n_esq),
+                ("nichos", u"Nichos gerados", n_nichos),
+                ("favoritas", u"Favoritas", n_fav),
+                ("recentes", u"Usadas recentemente", n_rec),
+            ):
+                def _make_col_cb(cid):
+                    return lambda s, e: self._selecionar_colecao(cid)
+                self.pnl_colecoes.Children.Add(self._criar_btn_sidebar(col_rot, cnt, self._colecao == col_id, _make_col_cb(col_id)))
 
         # 2) Categorias
         self.pnl_categorias.Children.Clear()
         cats = {}
-        for it in self._todos_itens:
+        for it in fonte_itens:
             c_nm = unicode(it.get("categoria") or u"Outros")
             cats[c_nm] = cats.get(c_nm, 0) + 1
         for c_nm in sorted(cats.keys()):
@@ -1130,7 +1314,7 @@ class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
 
         # 3) Chips de Tipo do Produto
         self.pnl_tipos.Children.Clear()
-        tipos = sorted(set(unicode(it.get("tipo_produto") or u"") for it in self._todos_itens if it.get("tipo_produto")))
+        tipos = sorted(set(unicode(it.get("tipo_produto") or u"") for it in fonte_itens if it.get("tipo_produto")))
         for tp in tipos:
             ativo_t = (self._tipo_produto.lower() == tp.lower())
             b = WpfButton()
@@ -1197,6 +1381,12 @@ class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
     def _atualizar_grade(self):
         if self._suspend or not HAS_WPF_BIB:
             return
+        if self._modo_catalogo == "online":
+            self._atualizar_grade_online()
+            return
+        if hasattr(self, "lbl_vazio_titulo"):
+            self.lbl_vazio_titulo.Text = u"Nenhuma família encontrada com esses filtros."
+            self.lbl_vazio_sub.Text = u"Crie novas famílias com os botões acima ou limpe os filtros da barra lateral."
         idx_ord = max(0, min(len(self._ordens) - 1, int(self.cb_ordem.SelectedIndex)))
         ord_key = self._ordens[idx_ord][0]
         itens_vis = filtrar_catalogo_familias(
@@ -1249,7 +1439,7 @@ class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
                 g_thumb.Children.Add(img)
             else:
                 tb_ph = WpfTextBlock()
-                tb_ph.Text = u"ESQ" if it.get("origem") == "esquadrias" else u"3D"
+                tb_ph.Text = u"NICHO" if it.get("origem") == "nichos" else (u"ESQ" if it.get("origem") == "esquadrias" else u"3D")
                 tb_ph.FontSize = 22
                 tb_ph.FontWeight = WpfFontWeights.Bold
                 tb_ph.Foreground = SolidColorBrush(WpfColor.FromRgb(Byte(148), Byte(163), Byte(184)))
@@ -1380,6 +1570,139 @@ class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
             self.pnl_cards.Children.Add(card)
 
         self._atualizar_barra_selecao()
+
+    def _atualizar_grade_online(self):
+        busca_norm = _norm_ascii(self.tb_busca.Text)
+        visiveis = []
+        for entry in (self._itens_online or []):
+            it = entry.get("item") or {}
+            st = entry.get("status")
+            if self._colecao == "desatualizadas" and st != u"desatualizado":
+                continue
+            elif self._colecao in ("blocos", "esquadrias", "nichos") and it.get("origem") != self._colecao:
+                continue
+            if self._categoria and unicode(it.get("categoria") or u"").lower() != self._categoria.lower():
+                continue
+            if self._tipo_produto and unicode(it.get("tipo_produto") or u"").lower() != self._tipo_produto.lower():
+                continue
+            if busca_norm:
+                blob = _norm_ascii(u" ".join([
+                    unicode(it.get("titulo") or u""),
+                    unicode(it.get("categoria") or u""),
+                    unicode(it.get("tipo_produto") or u""),
+                    unicode(it.get("dimensoes") or u""),
+                ]))
+                if busca_norm not in blob:
+                    continue
+            visiveis.append(entry)
+
+        self.lbl_contagem.Text = u"%d online" % len(visiveis)
+        self.pnl_cards.Children.Clear()
+        self.brd_vazio.Visibility = WpfVisibility.Collapsed if visiveis else WpfVisibility.Visible
+        if not visiveis:
+            if self._erro_online:
+                self.lbl_vazio_titulo.Text = u"Não foi possível carregar o Catálogo Online."
+                self.lbl_vazio_sub.Text = self._erro_online
+            else:
+                self.lbl_vazio_titulo.Text = u"Nenhuma família publicada no Catálogo Online ainda."
+                self.lbl_vazio_sub.Text = u"Quando novas famílias forem publicadas com revisão de versão, aparecerão aqui para download sob demanda."
+        self.btn_abrir_editor.Visibility = WpfVisibility.Collapsed
+        self.btn_abrir_pasta.Visibility = WpfVisibility.Collapsed
+        self.btn_excluir_rfa.Visibility = WpfVisibility.Collapsed
+        self.lbl_selecionado_info.Text = u"Catálogo Online (somente leitura) · Download verificado por SHA-256."
+
+        w_card = max(168.0, min(255.0, float(self._card_largura)))
+        h_thumb = w_card * 0.66
+        for entry in visiveis:
+            it = entry.get("item") or {}
+            st = entry.get("status")
+            b_txt, b_fg, b_bg, b_bd = _badge_status_online(st, it)
+
+            card = WpfBorder()
+            card.Width = w_card
+            card.Margin = WpfThickness(0, 0, 12, 12)
+            card.Padding = WpfThickness(8)
+            card.Background = SolidColorBrush(WpfColor.FromRgb(Byte(255), Byte(255), Byte(255)))
+            card.BorderBrush = SolidColorBrush(WpfColor.FromRgb(Byte(226), Byte(232), Byte(240)))
+            card.BorderThickness = WpfThickness(1)
+            card.CornerRadius = WpfCornerRadius(8)
+
+            sp = WpfStackPanel()
+            thumb_brd = WpfBorder()
+            thumb_brd.Height = h_thumb
+            thumb_brd.Background = SolidColorBrush(WpfColor.FromRgb(Byte(241), Byte(245), Byte(249)))
+            thumb_brd.CornerRadius = WpfCornerRadius(5)
+            thumb_brd.Margin = WpfThickness(0, 0, 0, 8)
+            g_th = WpfGrid()
+            tb_ph = WpfTextBlock()
+            tb_ph.Text = u"NICHO" if it.get("origem") == "nichos" else (u"ESQ" if it.get("origem") == "esquadrias" else u"3D")
+            tb_ph.FontSize = 18
+            tb_ph.FontWeight = WpfFontWeights.Bold
+            tb_ph.Foreground = SolidColorBrush(WpfColor.FromRgb(Byte(148), Byte(163), Byte(184)))
+            tb_ph.HorizontalAlignment = WpfHAlign.Center
+            tb_ph.VerticalAlignment = WpfVAlign.Center
+            g_th.Children.Add(tb_ph)
+
+            brd_st = WpfBorder()
+            brd_st.Background = SolidColorBrush(WpfColor.FromRgb(Byte(b_bg[0]), Byte(b_bg[1]), Byte(b_bg[2])))
+            brd_st.BorderBrush = SolidColorBrush(WpfColor.FromRgb(Byte(b_bd[0]), Byte(b_bd[1]), Byte(b_bd[2])))
+            brd_st.BorderThickness = WpfThickness(1)
+            brd_st.CornerRadius = WpfCornerRadius(4)
+            brd_st.Padding = WpfThickness(5, 2, 5, 2)
+            brd_st.HorizontalAlignment = WpfHAlign.Left
+            brd_st.VerticalAlignment = WpfVAlign.Top
+            brd_st.Margin = WpfThickness(5, 5, 0, 0)
+            tb_st = WpfTextBlock()
+            tb_st.Text = b_txt
+            tb_st.FontSize = 9.0
+            tb_st.FontWeight = WpfFontWeights.Bold
+            tb_st.Foreground = SolidColorBrush(WpfColor.FromRgb(Byte(b_fg[0]), Byte(b_fg[1]), Byte(b_fg[2])))
+            brd_st.Child = tb_st
+            g_th.Children.Add(brd_st)
+            thumb_brd.Child = g_th
+            sp.Children.Add(thumb_brd)
+
+            tb_tit = WpfTextBlock()
+            tb_tit.Text = unicode(it.get("titulo") or it.get("nome_arquivo"))
+            tb_tit.FontSize = 12
+            tb_tit.FontWeight = WpfFontWeights.SemiBold
+            tb_tit.Foreground = SolidColorBrush(WpfColor.FromRgb(Byte(15), Byte(23), Byte(42)))
+            tb_tit.TextTrimming = WpfTextTrimming.CharacterEllipsis
+            sp.Children.Add(tb_tit)
+
+            tb_sub = WpfTextBlock()
+            tb_sub.Text = u"v%s · %s" % (it.get("versao"), it.get("dimensoes") or it.get("categoria"))
+            tb_sub.FontSize = 10
+            tb_sub.Foreground = SolidColorBrush(WpfColor.FromRgb(Byte(100), Byte(116), Byte(139)))
+            tb_sub.Margin = WpfThickness(0, 2, 0, 8)
+            sp.Children.Add(tb_sub)
+
+            btn_act = WpfButton()
+            btn_act.Style = self.FindResource("SecondaryCta")
+            btn_act.FontSize = 11
+            btn_act.Padding = WpfThickness(6, 5, 6, 5)
+            btn_act.Cursor = WpfCursors.Hand
+            if st == u"incompativel_revit":
+                btn_act.Content = u"Requer Revit %s+" % it.get("revit_min", 2022)
+                btn_act.IsEnabled = False
+            elif st == u"atualizado":
+                btn_act.Content = u"Inserir"
+                btn_act.Background = SolidColorBrush(WpfColor.FromRgb(Byte(15), Byte(23), Byte(42)))
+                btn_act.Foreground = SolidColorBrush(WpfColor.FromRgb(Byte(255), Byte(255), Byte(255)))
+                cam_loc = entry.get("caminho_local")
+                def _make_ins_on(cpath, iref):
+                    return lambda s, e: self._disparar_acao("inserir", {"caminho_rfa": cpath, "origem": iref.get("origem"), "titulo": iref.get("titulo")})
+                btn_act.Click += _make_ins_on(cam_loc, it)
+            else:
+                btn_act.Content = u"Atualizar" if st == u"desatualizado" else (u"Resolver conflito" if st == u"conflito_local" else u"Baixar")
+                btn_act.Background = SolidColorBrush(WpfColor.FromRgb(Byte(2), Byte(132), Byte(199)))
+                btn_act.Foreground = SolidColorBrush(WpfColor.FromRgb(Byte(255), Byte(255), Byte(255)))
+                def _make_dl_cb(eref):
+                    return lambda s, e: self._on_baixar_online(eref)
+                btn_act.Click += _make_dl_cb(entry)
+            sp.Children.Add(btn_act)
+            card.Child = sp
+            self.pnl_cards.Children.Add(card)
 
     def _on_toggle_fav(self, caminho_rfa):
         alternar_favorito_catalogo(caminho_rfa)
