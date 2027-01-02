@@ -2,9 +2,9 @@
 
 Conjunto com **75 ferramentas automatizadas** divididas em 6 painéis no Revit (**2021 a 2027**), com tema visual unificado **AutoBIM** e prévias ao vivo nas janelas:
 
-- **AutoBIM (3)** — Sobre e Atualizações e **Perfil do Escritório** para exportar e importar preferências locais e presets de acabamento, além de **Buscar Comandos** com favoritos e recentes.
-- **Modelagem (28, em 7 itens na barra)**: **Clonar Acabamentos** com Presets Locais, **Pisos e Soleiras** (Sem Tratamento / Soleira / Contínuo + Soleiras e Peitoris), **Forros e Gesso** (Forros por Ambiente + **Planta de Forro Automática**, **Luminárias por Ambiente**, **Tabicas (Pé Solto)**, Cortineiros, Sancas e Rodameios), **Revestimento e Rodapé** (perfis paramétricos AutoBIM, famílias lineares do projeto com corte por vazio, corte esquemático ao vivo, **Cortar Revestimento e Gesso** em portas, janelas e nichos e **Gerador de Nichos Paramétricos** com dimensões de instância, moldura, prateleiras e prévia 2D/3D), **Paginação (Piso e Parede)** (hachura de modelo em pisos e em paredes planas com continuidade nas esquinas, nichos/aberturas e otimizador anti-filetes), **Estrutura de Cobertura** (Trama, Vidraça Inclinada, Tesouras, Pontaletes, Estrutura Metálica 3D/Vidraça, Treliças e Lista de Corte/Quantitativo com diagrama + prévia 3D e Tabela Revit/CSV) e **Ajustes e União** (Altura de Paredes em Lote + Unir Geometria).
-- **Criação e Biblioteca (10)**:
+- ⚙️ **AutoBIM (3)** — Sobre e Atualizações e **Perfil do Escritório** para exportar e importar preferências locais e presets de acabamento, além de **Buscar Comandos** com favoritos e recentes.
+- 🧱 **Modelagem (28, em 7 itens na barra)**: **Clonar Acabamentos** com Presets Locais, **Pisos e Soleiras** (Sem Tratamento / Soleira / Contínuo + Soleiras e Peitoris), **Forros e Gesso** (Forros por Ambiente + **Planta de Forro Automática**, **Luminárias por Ambiente**, **Tabicas (Pé Solto)**, Cortineiros, Sancas e Rodameios), **Revestimento e Rodapé** (perfis paramétricos AutoBIM, famílias lineares do projeto com corte por vazio, corte esquemático ao vivo, **Cortar Revestimento e Gesso** em portas, janelas e nichos e **Gerador de Nichos Paramétricos** com dimensões de instância, moldura, prateleiras e prévia 2D/3D), **Paginação (Piso e Parede)** (hachura de modelo em pisos e em paredes planas com continuidade nas esquinas, nichos/aberturas e otimizador anti-filetes), **Estrutura de Cobertura** (Trama, Vidraça Inclinada, Tesouras, Pontaletes, Estrutura Metálica 3D/Vidraça, Treliças e Lista de Corte/Quantitativo com diagrama + prévia 3D e Tabela Revit/CSV) e **Ajustes e União** (Altura de Paredes em Lote + Unir Geometria).
+- 🎨 **Criação e Biblioteca (10)**:
   - **Circulação e Proteções**: **Tipos de Escada** (cria/edita tipos e modela escadas retas, em L ou em U entre níveis), **Gerador de Rampas (NBR 9050:2020)** (Tabelas 4 e 5, traçados Reta/L/U, prévia em planta/corte e modelagem opcional de pisos inclinados com patamares) e **Guarda-Corpos e Corrimãos** (perfis, materiais e alturas, com travessas horizontais, montantes metálicos ou vidro modular).
   - **Gerador de Esquadrias**: **10 portas e 21 janelas** paramétricas com subfamílias 3D compartilhadas (`Correr`, `Maxim-ar`, `Giro`, `Fixa`, `Guilhotina`, `Pivotante`, `Oscilobatente` e `Basculante`), molduras monolíticas sem emendas, `Recuo Interno`, pingadeira externa, guarnição sobreposta, aberturas de instância (`Ângulo de Abertura 2D/3D` com arco tracejado e `Porcentagem de Abertura`), projeção em corte/elevação/planta ABNT e prévia ao vivo em Elevação, Planta 2D e 3D interativo;
   - **Criador de Materiais com guia interativo**: 34 paginações geométricas, hachura `.pat` exata (motor Bezout), texturas PBR *seamless* (Cor, Relevo e Normal), 4 bordas de peça, 10 texturas procedurais monolíticas, 20 tons de microcimento e modo **Pintar à mão** (supercélula 1×1 a 6×6);
@@ -12,29 +12,29 @@ Conjunto com **75 ferramentas automatizadas** divididas em 6 painéis no Revit (
   - **Furar Bancada**: corte automático de tampos, pisos e paredes em 1 clique com o vazio da peça;
   - **Exportar Texturas** e **Religar Texturas** transferem as imagens dos materiais entre computadores com prévia antes de religar.
   - **Biblioteca AutoBIM**: catálogo visual com miniaturas redimensionáveis, filtros, favoritos, inserção rápida, edição das famílias geradas e **aba Online** (Supabase somente leitura, download verificado por SHA-256 e miniaturas em cache).
-- **Cotas Automáticas (10)**: Cota por Linha com prévia ao vivo, Cotar por Ambiente, Cotar Paredes Selecionadas, Cotar Parede e Aberturas, **Cotar Luminárias** (eixos X/Y referenciados às paredes) e menu *Cotas em Corte* com diagrama visual (Cota Automática no Corte em 1 clique na vertical, Cotar Seleção no Corte levando alturas para fora do desenho, Cota Rápida no Corte com prévia do eixo dominante, Pé-Direito por Ambiente/Vão com suporte a telhado/madeiramento e Cotas de Esquadrias).
-- **Documentação (19)** inclui **Modo Projeto Executivo** e **Quantitativos e Orçamento** de acabamentos.
+- 📏 **Cotas Automáticas (10)**: Cota por Linha com prévia ao vivo, Cotar por Ambiente, Cotar Paredes Selecionadas, Cotar Parede e Aberturas, **Cotar Luminárias** (eixos X/Y referenciados às paredes) e menu *Cotas em Corte* com diagrama visual (Cota Automática no Corte em 1 clique na vertical, Cotar Seleção no Corte levando alturas para fora do desenho, Cota Rápida no Corte com prévia do eixo dominante, Pé-Direito por Ambiente/Vão com suporte a telhado/madeiramento e Cotas de Esquadrias).
+- 📐 **Documentação (19)** inclui **Modo Projeto Executivo** e **Quantitativos e Orçamento** de acabamentos.
   - **Tag Automática** em Lote;
   - **Ambientes e Vistas**: Centralizar Tags, Pé-Direito Automático para Tags (`PD = 2,80m` / `PD = 2,60 / 3,40m`), Vistas por Ambiente (2D/3D/Elevações com miniatura) e **Modo Corte Pronto** (no corte ou na elevação ativa, aplica um template de vista opcional, insere cotas, indicações de nível e tags e ajusta as bolhas de nível conforme as opções selecionadas).
   - **Cotas de Nível**: em Planta, em Corte e **Afastador de Bolhas de Nível** (ajuste automático de *elbow* em níveis próximos);
   - **Renumerar**: Por Clique e em Lote;
   - **Quadros e Tabelas**: Quadro de Acabamentos (+ Legenda Gráfica 1:1), **Quadro de Áreas de Prefeitura** (TO, CA, TP e Taxa de Impermeabilidade com Vista de Desenho + CSV Excel BR) e **Extrator de Memorial Descritivo** (rastreabilidade do texto + exportação para Presets Locais);
   - **Pranchas e Plotagem**: Pranchas Auto (Duplicar/Auto-Montagem com miniatura da folha), **Alinhar Vistas e Títulos (Viewports)**, **Carimbo e Revisões em Lote** e **Exportar Pranchas** (DWG Único via AutoCAD `accoreconsole.exe` + Lote PDF/DWG padronizado).
-- **Auditoria e Visualização (5)**: **Colorir Elementos** por Parâmetro/Tipo (paletas clicáveis com amostras, legenda e reset), **Section Box 3D Rápido** (por Seleção, Ambiente ou Pavimento), **Modo Fantasma (Ghost Mode)**, **Detector Rápido de Conflitos** na vista ativa (com destaque em vermelho e abertura direta do conflito no 3D) e **Diagnóstico e Limpeza Rápida do Modelo** com **AutoBIM Check** e conferência de memorial (CADs importados/vinculados, ambientes sem área, vistas fora de prancha e grupos vazios).
-- **MCP (`autobim-revit`, 18 ferramentas)**: consultas somente leitura (diagnóstico, acabamentos, rampas, cortes, memorial em PDF) e **ações de escrita seguras** com prévia dos elementos afetados e confirmação explícita antes de alterar o modelo.
+- 🔍 **Auditoria e Visualização (5)**: **Colorir Elementos** por Parâmetro/Tipo (paletas clicáveis com amostras, legenda e reset), **Section Box 3D Rápido** (por Seleção, Ambiente ou Pavimento), **Modo Fantasma (Ghost Mode)**, **Detector Rápido de Conflitos** na vista ativa (com destaque em vermelho e abertura direta do conflito no 3D) e **Diagnóstico e Limpeza Rápida do Modelo** com **AutoBIM Check** e conferência de memorial (CADs importados/vinculados, ambientes sem área, vistas fora de prancha e grupos vazios).
+- 🤖 **MCP (`autobim-revit`, 18 ferramentas)**: consultas somente leitura (diagnóstico, acabamentos, rampas, cortes, memorial em PDF) e **ações de escrita seguras** com prévia dos elementos afetados e confirmação explícita antes de alterar o modelo.
 
 > Todas as janelas com seletores de famílias, tipos, materiais, templates e estilos contam com **barra de pesquisa em tempo real** (tolerante a acentos e com múltiplos termos).
 
 ---
 
-## Requisitos
+## ✅ Requisitos
 
 - **Autodesk Revit** (compatível com 2021–2027; *criação automática de pisos, forros e modelagem de rampas requer Revit 2022 ou superior*)
 - **pyRevit** instalado ([pyrevitlabs.io](https://www.pyrevitlabs.io/))
 
 ---
 
-## Como Instalar
+## 📦 Como Instalar
 
 ### Opção A — Instalador `.exe` (Recomendado, Windows)
 1. Acesse a última versão em **[Releases](https://github.com/alexcleyssonarq-boop/AutoBIM.extension/releases/latest)** aqui no GitHub.
@@ -49,7 +49,7 @@ Conjunto com **75 ferramentas automatizadas** divididas em 6 painéis no Revit (
 
 ---
 
-## Atualizações Automáticas
+## 🔄 Atualizações Automáticas
 
 O **AutoBIM** verifica automaticamente atualizações no GitHub ao abrir o Revit (em segundo plano, sem atrasar a inicialização). Quando houver versão nova, ele oferece a atualização em 1 clique preservando todas as suas preferências locais (`*_settings.json`).
 
