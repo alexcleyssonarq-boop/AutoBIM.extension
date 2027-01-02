@@ -16,6 +16,7 @@ import tempfile
 import zlib
 
 from Snippets import _ui_theme as tema
+from Snippets._rfa_save import salvar_e_fechar_familia_seguro
 from Snippets._ui_guia import GuiaPassos
 
 try:
@@ -2903,6 +2904,7 @@ def construir_familia_bloco_rfa(app, out_rfa, partes_transf, op):
             break
 
     fdoc = app.NewFamilyDocument(rft_path)
+    fdoc_fechado = False
     try:
         with Transaction(fdoc, u"AutoBIM - Gerar Bloco 3D") as t:
             _eg._configurar_silenciador_avisos(t)
@@ -3146,18 +3148,15 @@ def construir_familia_bloco_rfa(app, out_rfa, partes_transf, op):
         except Exception:
             pass
 
-        pasta_out = os.path.dirname(out_rfa)
-        if pasta_out and not os.path.isdir(pasta_out):
-            os.makedirs(pasta_out)
-        opts_save = SaveAsOptions()
-        opts_save.OverwriteExistingFile = True
-        fdoc.SaveAs(out_rfa, opts_save)
+        salvar_e_fechar_familia_seguro(fdoc, out_rfa, save_as_options_cls=SaveAsOptions)
+        fdoc_fechado = True
         return mats_sync_projeto
     finally:
-        try:
-            fdoc.Close(False)
-        except Exception:
-            pass
+        if not fdoc_fechado:
+            try:
+                fdoc.Close(False)
+            except Exception:
+                pass
 
 
 def aplicar_furo_void_revit(doc_alvo, bloco_inst, alvos):

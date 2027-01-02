@@ -26,9 +26,12 @@ import json
 import math
 import os
 import re
+import shutil
+import tempfile
 import unicodedata
 import clr
 
+from Snippets._rfa_save import salvar_e_fechar_familia_seguro
 from Snippets._ui_theme import XAML_OPCAO_C, aplicar_cabecalho, aplicar_estilo_pilula
 
 clr.AddReference("System")
@@ -10656,9 +10659,7 @@ def _construir_janela_hospedeira_multitipo(
     fdoc.Regenerate()
 
     tem_gen = bool(rft_gen and os.path.exists(rft_gen))
-    sub_dir = os.path.join(os.path.dirname(out_path), "_subfamilias")
-    if tem_gen and not os.path.isdir(sub_dir):
-        os.makedirs(sub_dir)
+    sub_dir = tempfile.mkdtemp(prefix=u"autobim_sub_") if tem_gen else None
 
     usou_aninhadas = False
     usou_abert2d_param = False
@@ -10807,6 +10808,9 @@ def _construir_janela_hospedeira_multitipo(
             usou_aninhadas = (sym_marco is not None)
         except Exception:
             usou_aninhadas = False
+        finally:
+            if sub_dir:
+                shutil.rmtree(sub_dir, ignore_errors=True)
 
     if usou_aninhadas:
         v_plan, v_elev = _encontrar_vistas_alinhamento(fdoc)
@@ -11377,6 +11381,8 @@ def _construir_familia_rfa_multitipo(
 
     multi = (len(tipos_unicos) > 1)
     fdoc = app.NewFamilyDocument(rft_path)
+    sub_dir_porta = None
+    fdoc_fechado = False
     try:
         with Transaction(fdoc, u"AutoBIM - Gerar Esquadria") as t:
             _configurar_silenciador_avisos(t)
@@ -11474,9 +11480,8 @@ def _construir_familia_rfa_multitipo(
                         pass
 
                 tem_gen = bool(rft_gen and os.path.exists(rft_gen))
-                sub_dir = os.path.join(os.path.dirname(out_path), "_subfamilias")
-                if tem_gen and not os.path.isdir(sub_dir):
-                    os.makedirs(sub_dir)
+                sub_dir = tempfile.mkdtemp(prefix=u"autobim_sub_") if tem_gen else None
+                sub_dir_porta = sub_dir
 
                 # Fase B: Esqueleto parametrico de ReferencePlanes na hospedeira (1 conjunto unico)
                 v_plan, v_elev = _encontrar_vistas_alinhamento(fdoc)
@@ -12302,11 +12307,16 @@ def _construir_familia_rfa_multitipo(
             fdoc.Regenerate()
             t.Commit()
 
-        save_opts = SaveAsOptions()
-        save_opts.OverwriteExistingFile = True
-        fdoc.SaveAs(out_path, save_opts)
+        salvar_e_fechar_familia_seguro(fdoc, out_path, save_as_options_cls=SaveAsOptions)
+        fdoc_fechado = True
     finally:
-        fdoc.Close(False)
+        if not fdoc_fechado:
+            try:
+                fdoc.Close(False)
+            except Exception:
+                pass
+        if sub_dir_porta:
+            shutil.rmtree(sub_dir_porta, ignore_errors=True)
 
 
 def _construir_familia_rfa(

@@ -10,6 +10,8 @@ import json
 import os
 import re
 
+from Snippets._rfa_save import salvar_e_fechar_familia_seguro
+
 try:
     unicode
 except NameError:
@@ -1168,6 +1170,7 @@ def construir_familia_nicho_revit(doc, cfg, pasta_saida=None, registrar_catalogo
     caminho_rfa = os.path.join(pasta, nome_fam + u".rfa")
 
     fdoc = app.NewFamilyDocument(rft_path)
+    fdoc_fechado = False
     try:
         tx_f = Transaction(fdoc, u"AutoBIM - Gerar Nicho Paramétrico")
         tx_f.Start()
@@ -1179,14 +1182,14 @@ def construir_familia_nicho_revit(doc, cfg, pasta_saida=None, registrar_catalogo
                 tx_f.RollBack()
             raise
 
-        sao = SaveAsOptions()
-        sao.OverwriteExistingFile = True
-        fdoc.SaveAs(caminho_rfa, sao)
+        salvar_e_fechar_familia_seguro(fdoc, caminho_rfa, save_as_options_cls=SaveAsOptions)
+        fdoc_fechado = True
     finally:
-        try:
-            fdoc.Close(False)
-        except Exception:
-            pass
+        if not fdoc_fechado:
+            try:
+                fdoc.Close(False)
+            except Exception:
+                pass
 
     fam_loaded = None
     sub_tx_criado = False
