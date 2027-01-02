@@ -1,8 +1,8 @@
 {
-    "version": "1.2.5",
-    "release_date": "2026-12-31",
+    "version": "1.3.0",
+    "release_date": "2027-01-02",
     "repo_owner": "alexcleyssonarq-boop",
     "repo_name": "AutoBIM.extension",
     "branch": "main",
-    "notes": "v1.2.5: Perfil do Escritório, guias interativos, janelas redimensionáveis com tema revisado, prévias 3D suavizadas e linha temporária nas cotas rápidas."
+    "notes": "v1.3.0: Catalogo Online da Biblioteca AutoBIM, Gerador de Nichos Parametricos, Busca Universal, AutoBIM Check, Modo Projeto Executivo, Quantitativos SINAPI, expansao MCP (18 ferramentas), Rampas 3D, PDF no memorial e salvamento seguro de RFAs entre versoes."
 }
