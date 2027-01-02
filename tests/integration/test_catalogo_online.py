@@ -182,6 +182,59 @@ class TestCatalogoOnline(unittest.TestCase):
         self.assertEqual(len(filt), 1)
         self.assertEqual(filt[0]["titulo"], u"Nicho A")
 
+    def test_thumb_online_cache_download_e_falha(self):
+        from Snippets import _biblioteca_autobim as bib
+        tmp = tempfile.mkdtemp(prefix="autobim_thumb_test_")
+        try:
+            chamadas = []
+
+            def fake_ok(url):
+                chamadas.append(url)
+                return b"png_bytes_simulados"
+
+            item = {
+                "id": u"porta-visor",
+                "versao": u"1.0.0",
+                "url_thumb": u"https://exemplo.invalid/miniatura.png",
+            }
+            falhos = set()
+            p1 = bib._obter_caminho_thumb_online(item, thumbs_dir=tmp, falhos=falhos, fetcher=fake_ok)
+            self.assertTrue(os.path.isfile(p1))
+            self.assertFalse(os.path.exists(p1 + u".part"))
+            self.assertEqual(len(chamadas), 1)
+            with open(p1, "rb") as f:
+                self.assertEqual(f.read(), b"png_bytes_simulados")
+
+            # Segunda chamada usa cache local sem baixar novamente
+            p2 = bib._obter_caminho_thumb_online(item, thumbs_dir=tmp, falhos=falhos, fetcher=fake_ok)
+            self.assertEqual(p1, p2)
+            self.assertEqual(len(chamadas), 1)
+
+            # Falha memoiza URL para nao repetir em redraws
+            chamadas_erro = []
+
+            def fake_err(url):
+                chamadas_erro.append(url)
+                raise IOError("timeout")
+
+            item_err = {
+                "id": u"porta-erro",
+                "versao": u"1.0.0",
+                "url_thumb": u"https://exemplo.invalid/erro.png",
+            }
+            self.assertEqual(bib._obter_caminho_thumb_online(item_err, thumbs_dir=tmp, falhos=falhos, fetcher=fake_err), u"")
+            self.assertEqual(bib._obter_caminho_thumb_online(item_err, thumbs_dir=tmp, falhos=falhos, fetcher=fake_err), u"")
+            self.assertEqual(len(chamadas_erro), 1)
+            self.assertIn(item_err["url_thumb"], falhos)
+
+            # Fallback local quando download falha
+            fb = os.path.join(tmp, u"porta-erro.png")
+            with open(fb, "wb") as f:
+                f.write(b"fallback_local")
+            self.assertEqual(bib._obter_caminho_thumb_online(item_err, thumbs_dir=tmp, falhos=falhos, fetcher=fake_err), fb)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
     def test_bom_e_marcas(self):
         p = os.path.join(LIB_DIR, "Snippets", "_catalogo_online.py")
         with open(p, "rb") as f:

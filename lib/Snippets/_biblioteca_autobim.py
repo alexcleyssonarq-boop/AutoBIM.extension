@@ -958,6 +958,78 @@ def _thumb_para_bitmap_wpf(thumb_path):
         return None
 
 
+def _baixar_bytes_thumb_https(url, timeout=5.0, max_bytes=5 * 1024 * 1024):
+    try:
+        from urllib.request import Request as _Req, urlopen as _open
+    except ImportError:
+        from urllib2 import Request as _Req, urlopen as _open
+    req = _Req(url, headers={"User-Agent": "AutoBIM-Catalog/1.0"})
+    resp = _open(req, timeout=timeout)
+    try:
+        dados = resp.read(max_bytes + 1)
+    finally:
+        try:
+            resp.close()
+        except Exception:
+            pass
+    if not dados or len(dados) > max_bytes:
+        return None
+    return dados
+
+
+def _obter_caminho_thumb_online(item, thumbs_dir=THUMBS_DIR, falhos=None, fetcher=None):
+    """Resolve miniatura de um item online usando cache local ou download HTTPS."""
+    item_id = unicode(item.get("id") or u"").strip()
+    if not item_id:
+        return u""
+    versao = unicode(item.get("versao") or u"0").strip()
+    url_thumb = unicode(item.get("url_thumb") or u"").strip()
+
+    ext = u".png"
+    if url_thumb:
+        low_url = url_thumb.lower().split(u"?", 1)[0]
+        for cand in (u".png", u".jpg", u".jpeg", u".webp"):
+            if low_url.endswith(cand):
+                ext = cand
+                break
+
+    id_seg = re.sub(r"[^a-zA-Z0-9_-]+", u"_", item_id)
+    ver_seg = re.sub(r"[^a-zA-Z0-9_.-]+", u"_", versao)
+    cache_path = os.path.join(thumbs_dir, u"online_%s_%s%s" % (id_seg, ver_seg, ext))
+    if os.path.isfile(cache_path) and os.path.getsize(cache_path) > 0:
+        return cache_path
+
+    if url_thumb and url_thumb.lower().startswith(u"https://"):
+        if falhos is None or url_thumb not in falhos:
+            try:
+                fn = fetcher if fetcher is not None else _baixar_bytes_thumb_https
+                dados = fn(url_thumb)
+                if dados:
+                    if not os.path.isdir(thumbs_dir):
+                        os.makedirs(thumbs_dir)
+                    part_path = cache_path + u".part"
+                    with open(part_path, "wb") as ft:
+                        ft.write(dados)
+                    replace_fn = getattr(os, "replace", None)
+                    if replace_fn is not None:
+                        replace_fn(part_path, cache_path)
+                    else:
+                        if os.path.exists(cache_path):
+                            os.remove(cache_path)
+                        os.rename(part_path, cache_path)
+                    return cache_path
+            except Exception:
+                pass
+            if falhos is not None:
+                falhos.add(url_thumb)
+
+    # Fallback: miniatura ja salva localmente durante o download da familia
+    fallback_path = os.path.join(thumbs_dir, id_seg + u".png")
+    if os.path.isfile(fallback_path) and os.path.getsize(fallback_path) > 0:
+        return fallback_path
+    return u""
+
+
 _BaseWPFWindowBib = forms.WPFWindow if (forms is not None and hasattr(forms, "WPFWindow")) else object
 
 
@@ -977,6 +1049,7 @@ class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
         self._itens_online = []
         self._erro_online = u""
         self._online_carregado = False
+        self._thumbs_falhos = set()
         self._colecao = "todas"
         self._categoria = u""
         self._tipo_produto = u""
@@ -1633,15 +1706,24 @@ class BibliotecaAutoBIMWindow(_BaseWPFWindowBib):
             thumb_brd.Background = SolidColorBrush(WpfColor.FromRgb(Byte(241), Byte(245), Byte(249)))
             thumb_brd.CornerRadius = WpfCornerRadius(5)
             thumb_brd.Margin = WpfThickness(0, 0, 0, 8)
+            thumb_brd.ClipToBounds = True
             g_th = WpfGrid()
-            tb_ph = WpfTextBlock()
-            tb_ph.Text = u"NICHO" if it.get("origem") == "nichos" else (u"ESQ" if it.get("origem") == "esquadrias" else u"3D")
-            tb_ph.FontSize = 18
-            tb_ph.FontWeight = WpfFontWeights.Bold
-            tb_ph.Foreground = SolidColorBrush(WpfColor.FromRgb(Byte(148), Byte(163), Byte(184)))
-            tb_ph.HorizontalAlignment = WpfHAlign.Center
-            tb_ph.VerticalAlignment = WpfVAlign.Center
-            g_th.Children.Add(tb_ph)
+            thumb_p = _obter_caminho_thumb_online(it, falhos=self._thumbs_falhos)
+            bmp = _thumb_para_bitmap_wpf(thumb_p)
+            if bmp is not None and WpfImage is not None:
+                img = WpfImage()
+                img.Source = bmp
+                img.Stretch = WpfStretch.Uniform
+                g_th.Children.Add(img)
+            else:
+                tb_ph = WpfTextBlock()
+                tb_ph.Text = u"NICHO" if it.get("origem") == "nichos" else (u"ESQ" if it.get("origem") == "esquadrias" else u"3D")
+                tb_ph.FontSize = 18
+                tb_ph.FontWeight = WpfFontWeights.Bold
+                tb_ph.Foreground = SolidColorBrush(WpfColor.FromRgb(Byte(148), Byte(163), Byte(184)))
+                tb_ph.HorizontalAlignment = WpfHAlign.Center
+                tb_ph.VerticalAlignment = WpfVAlign.Center
+                g_th.Children.Add(tb_ph)
 
             brd_st = WpfBorder()
             brd_st.Background = SolidColorBrush(WpfColor.FromRgb(Byte(b_bg[0]), Byte(b_bg[1]), Byte(b_bg[2])))
